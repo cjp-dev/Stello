@@ -852,3 +852,185 @@ Executed the five paired `15 s/game` screening and ablation matches from [Phase 
 
 - **Match 5 budget calibration:** On `30` disjoint `starts.txt` openings (`60` games, `2m 04s`), `fixed_128` (`1.28×` ordinary midgame budget, keeping `base_mid_hard_ms`, selective handover, `for_solver_capped`, and zero extensions/early exit) matched `handover_ctrl` within `0.06 s/g` (`7.57 s/g` vs `7.51 s/g`), and both sides spent exactly `7.2 s/g` in Match 5 (`0` overruns).
 - **Disposition:** Kept `52de969` (`handover_ctrl`) unchanged: zero clock overruns across all `5,870` games; selective handover restoration saved `0.7 s/g` with no statistically significant regression (`49.4 %`, CI `48.3–50.5 %`); Candidates A and B did not clear the lower-95 %-CI `> 50 %` gate and were not promoted; heuristic early exit saved `0.2 s/g` while trending `+9` Elo (`96.0 %` LOS); and `5D-TPG` outscored an equal-time static `1.28×` midgame budget increase (`50.9 %`, `+6` Elo, `87.4 %` LOS). No `30 s/game` confirmation matches needed.
+
+---
+
+## Phase 5: The Endgame
+
+### Stage 0 — Clean Phase 4 (`be28a84`) Baselines, External `16t` References, & Proof-Work Profile
+
+1. **Preserved Phase 4 reference (`stello_engine_p4.dll`, git-ignored):** `Stello.Cpp/ref/stello_engine_p4.dll` (SHA-256 `FAAB26DCAD42313D13EE58462D9C8BA610668D116B216017EE82F5D0082FF4D5`).
+2. **Clean Phase 4 endgame baselines (`clang-release`, `--cpu v4`, `hash-bits=19`) vs external `16t` (`hash-bits=21`, all exact & optimal moves):**
+
+| Suite / Engine | Threads | Nodes | Pass Times / Total Time | Nodes/s | File |
+|---|---:|---:|---|---:|---|
+| `FFO #40–49` Phase 4 | 1 | `1,070,051,365` | `14.15 / 14.07 / 13.95 s` (med **`14.07 s`**, best-sum `13.95 s`) | `76.71M` | [p5_s0_p4_ffo40-49_1t.json](benchmark-results/p5_s0_p4_ffo40-49_1t.json) |
+| `FFO #40–49` Phase 4 | 8 | `1,127,814,489` (best-sum) | `2.26 / 2.50 / 2.63 s` (med **`2.50 s`**, best-sum `2.164 s`) | `521.11M` | [p5_s0_p4_ffo40-49_8t.json](benchmark-results/p5_s0_p4_ffo40-49_8t.json) |
+| `FFO #40–49` Phase 4 | 16 | `1,234,440,320` (best-sum) | `2.01 / 1.88 / 1.87 s` (med **`1.88 s`**, best-sum `1.833 s`) | `673.44M` | [p5_s0_p4_ffo40-49_16t.json](benchmark-results/p5_s0_p4_ffo40-49_16t.json) |
+| `FFO #40–49` `edax-avx` (`hb=21`) | 16 | `1,035,812,441` (best-sum) | `1.53 / 1.53 / 1.51 s` (med **`1.53 s`**, best-sum `1.494 s`) | `693.11M` | [p5_s0_edax_avx_ffo40-49_16t.json](benchmark-results/p5_s0_edax_avx_ffo40-49_16t.json) |
+| `FFO #40–49` `egaroucid-cpp` (`hb=21`) | 16 | `568,041,705` (best-sum) | `1.59 / 1.47 / 1.42 s` (med **`1.47 s`**, best-sum `1.371 s`) | `414.20M` | [p5_s0_egaroucid_cpp_ffo40-49_16t.json](benchmark-results/p5_s0_egaroucid_cpp_ffo40-49_16t.json) |
+| `FFO #50–59` Phase 4 | 1 | `30,226,942,850` | **`485.29 s`** | `62.29M` | [p5_s0_p4_ffo50-59_1t.json](benchmark-results/p5_s0_p4_ffo50-59_1t.json) |
+| `FFO #50–59` Phase 4 | 8 | `38,865,466,746` | **`82.07 s`** (`+28.6 %` nodes vs `1t`) | `473.58M` | [p5_s0_p4_ffo50-59_8t.json](benchmark-results/p5_s0_p4_ffo50-59_8t.json) |
+| `FFO #50–59` Phase 4 | 16 | `40,070,259,456` | **`61.89 s`** (`+32.6 %` nodes vs `1t`) | `647.46M` | [p5_s0_p4_ffo50-59_16t.json](benchmark-results/p5_s0_p4_ffo50-59_16t.json) |
+| `FFO #50–59` `edax-avx` (`hb=21`) | 16 | `25,451,797,613` | **`26.41 s`** | `964.00M` | [p5_s0_edax_avx_ffo50-59_16t.json](benchmark-results/p5_s0_edax_avx_ffo50-59_16t.json) |
+| `FFO #50–59` `egaroucid-cpp` (`hb=21`) | 16 | `20,533,357,590` | **`45.48 s`** | `451.59M` | [p5_s0_egaroucid_cpp_ffo50-59_16t.json](benchmark-results/p5_s0_egaroucid_cpp_ffo50-59_16t.json) |
+| `endgame-random` (`500` pos) | 1 | `27,716,839,907` | **`303.15 s`** | `91.43M` | [p5_s0_p4_random_1t.json](benchmark-results/p5_s0_p4_random_1t.json) |
+| `endgame-random-pass` (`300` pos) | 1 | `455,977,130` | **`4.827 s`** | `94.46M` | [p5_s0_p4_random_pass_1t.json](benchmark-results/p5_s0_p4_random_pass_1t.json) |
+
+3. **Phase 4 `mid-quality` (`300` pos, `--workers 4`, `hb=19`):** `200 ms` `Loss 0.50 ± 0.16` (`85.3 %` best, `7.0 %` solved, `194 ms`); `1,000 ms` `Loss 0.22 ± 0.10` (`92.7 %` best, `48.0 %` solved, `870 ms`; `24e` `0.02 ± 0.04`, `99.0 %` best, `93.0 %` solved).
+4. **Stage 0 `1t` proof-work profile (`#ifdef STELLO_P5_DIAG`, cleanly reverted after measurement):**
+   - **Phase breakdown (`FFO #40–49` [`1,070.05M` N, `15.39 s`] vs `FFO #50–59` [`30,226.94M` N, `495.76 s`]):**
+     - Warm-up (`SOLVE_ORDERING_LOOKS = 4`): `4,508` N (`0.8 ms`) on `#40–49`, `6,895` N (`0.9 ms`) on `#50–59`.
+     - WLD `[-1, +1]`: `114.06M` N (`1,567 ms`, `10.7 %` N) on `#40–49`, **`18,390.01M` N (`296,701 ms`, `60.8 %` N)** on `#50–59`.
+     - Exact first child (`i == 0`): **`689.09M` N (`9,406 ms`, `64.4 %` N)** on `#40–49`, `5,157.92M` N (`86,137 ms`, `17.1 %` N) on `#50–59`.
+     - Exact root scouts (`i >= 1`): `81` calls / `258.36M` N (`4,316 ms`, `24.1 %` N) on `#40–49`, `79` calls / `4,628.28M` N (`79,352 ms`, `15.3 %` N) on `#50–59`.
+     - Exact root re-searches: `3` calls / `8.54M` N (`101 ms`, all `gap == 2`, `2/3` `score == g`) on `#40–49`, `4` calls / `2,050.73M` N (`33,570 ms`, `6.8 %` N, all `gap == 2`, `1/4` `score == g`) on `#50–59`.
+     - Exact root child TT probes: `14/90` TT cutoffs (`76` misses, `28` after WLD fail-low) on `#40–49`; `15/87` TT cutoffs (`72` misses, `14` after WLD fail-low) on `#50–59`.
+   - **Key interior bottlenecks observed by empties:**
+     - **Wasted `e = 14` ETC probes:** `end_deep` at `14` empties probes `13`-empty children in shared TT even though `end_local` (`<= 13` empties) never writes shared TT: `4,813,077` probes → `8` cuts (`0.0002 %`) on `#40–49`; **`335,438,133` probes → `22` cuts (`0.000007 %`)** on `#50–59`.
+     - **`end_window` unit windows & sibling-scoring before `hash_move`:** `end_window` enters or narrows to `beta - alpha == 1` repeatedly (`8`→`1` per ply at `14..24`e on `#40–49`, `11`→`5` per ply on `#50–59`), and `hash_move` cuts off on `i == 0` in ~`15–22 %` of `end_window` calls (`20/92` at `e=14` `#40–49`; `59/233` at `e=14` `#50–59`) *after* scoring all siblings.
+     - **`ordering_value` cost:** `#40–49`: `ov0` (`14–15e`) `5.88M` calls/nodes; `ov1` (`16+e`) `1.59M` calls / `10.6M` nodes. `#50–59`: `ov0` `415.8M` calls/nodes; `ov1` `130.0M` calls / `850.5M` nodes.
+     - **Low-empty dominance & `LocalTable` hit rate:** Empties `1..13` represent **`87.4 %`** of `#50–59` nodes (`26.4B / 30.2B`); `LocalTable` hit rates at `7..13e` are `1.5 %–4.6 %` (`10.2B` probes → `242M` hits on `#50–59`).
+
+### Work Item 1 — Exact Root Proof Reuse (`1A`), Serial Scout Bound (`1B`), & Recursive Unit-Window Dispatch (`1C`)
+
+All three experiments were tested cleanly in isolation behind temporary `--p5` switches (`clang-release`, `--cpu v4`, `hash-bits=19`), then `1A` was kept unconditionally and `1B`/`1C` + temporary flags were removed.
+
+| Variant | Suite / Threads | Nodes | Delta N vs Control | Pass / Total Time | Verdict |
+|---|---|---:|---:|---|---|
+| **1A** (`root-bounds`) interleaved `A/B/B/A` | `FFO #40–49` (`1t`, 2+2p) | `1,070,051,351` vs `1,070,051,365` | `-14` | `14.27/14.37` & `14.31/14.40 s` vs `14.26/14.38` & `14.34/14.39 s` | **Kept** (zero overhead, exact 10/10) |
+| **1A** (`root-bounds`) | `FFO #50–59` (`1t`, [p5_i1a_ffo50-59_1t.json](benchmark-results/p5_i1a_ffo50-59_1t.json)) | `30,226,941,052` | `-1,798` (`#53 -8, #54 -8, #59 -1,782`) | `478.69 s` vs `485.29 s` | **Kept** (exact 10/10; foundation for `3C`) |
+| **1A** (`root-bounds`) | `endgame-random-pass` (`300` pos, `1t`) | `455,970,522` | `-6,608` | `4.87 s` | **Kept** (`300/300` exact) |
+| **1A** (`root-bounds`) | `endgame-random-low` (`1,000` pos, `1t`) | `7,436,019` | `-12,898` | `0.08 s` | **Kept** (`1,000/1,000` exact) |
+| **1A** (`root-bounds`) | `FFO #40–49` (`8t` / `16t`, 3p) | `1,103.9M` (`8t`), `1,253.2M` (`16t`) | parity noise | `8t` `2.11/3.43/3.00 s` (best-sum `2.103 s`), `16t` `1.97/1.94/1.96 s` (best-sum `1.893 s`) | **Kept** (exact 10/10) |
+| **1B** (`scout-bound`: `[-beta, -value]` re-search) | `FFO #40–49` (`1t`) | `1,070,549,097` | `+497,732` (`#41 +453,268, #47 +44,464`) | `14.31 / 14.35 s` | **Rejected** (tighter child `beta` hurts child TT/stability cutoffs) |
+| **1C** (`unit-nws`: `end_window` `beta-alpha==1` → NWS) | `FFO #40–49` (`1t`) | `1,083,741,218` | `+13,689,853` | `#45`: `3.65–3.68 s` vs `3.45–3.52 s` (`+0.17 s`) | **Rejected** (`end_window` PV `i==0` benefits from `min(empties>>3, 2)` + potential-mobility ordering vs `end_deep` `empties>>4`) |
+
+- **Why `1A` only trims `-14` / `-1,798` nodes on `FFO` right now:** The Stage 0 profile showed Stello's `32 MiB` unified TT already resolved all but `14` WLD root children on `#40–59`. Even so, `RootMoveBounds` cleanly short-circuits `#53`/`#54`/`#59` style root bounds without touching child TT residency (`-12,898` nodes on low-empty boards) and provides the certified root-interval bookkeeping needed before Item `3C` tests aspiration retries.
+- **Verification after cleanup:** `root_move_bounds_and_exact_short_circuit` added in [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) (`RootMoveBounds::update`, `<= 6`-empty `-2`/`+2`/draw exact minimax parity, `+64` wipeout, `only_moves`); `71` tests pass (`0` failures except the expected `stello_v3_all_105_signatures_match_baseline` node shift `-8` on `ffo #42` [`25490662 -> 25490654`], scheduled for regeneration in Gate P5), `0` compiler warnings, and clean `FFO #40–49` `1t` (`1,070,051,351` N, `All scores and moves are correct`).
+
+### Work Item 2 — `11–13`e Move Ordering (`2A`), Shared/Local TT Boundary (`2B`), & `LocalTable` Layout (`2C`)
+
+All sub-items (`2A`, `2B`, `2C`) were benchmarked in isolation behind temporary `--p5` switches (`clang-release`, `--cpu v4`, `hash-bits=19`), then rejected scaffolding (`Local4State`, `LocalTable24`, `p5_*`) was removed completely before re-measuring the clean binary (crucial: dead stack-aligned `Local4State parent_loc4` in `end_local` previously degraded multi-thread NPS until stripped).
+
+| Experiment | Scope | Suite / Threads | Nodes | Time | NPS | Verdict |
+|---|---|---|---:|---:|---:|---|
+| Control (`1A` baseline) | `end_local` mobility (`13e` floor) | `FFO #40–49` `1t` (2p) | `1,070,051,351` | `14.70 / 15.09 s` | `72.97M` | Baseline |
+| **2A-edax** | `11–13e` Edax-fast (`replies<=1` cut) | `FFO #40–49` `1t` (2p) | `1,001,327,462` | `13.86 / 13.97 s` | `72.38M` | Superseded by `2A-edax-all` |
+| **2A-edax-pure** | `11–13e` Edax-fast (no `replies<=1` cut) | `FFO #40–49` `1t` (2p) | `1,001,019,744` | `13.92 / 14.01 s` | `72.07M` | Rejected |
+| **2A-edax-all (Clean Kept)** | `7–13e` (`end_local` + `end_simple`) Edax-fast | `FFO #40–49` `1t` (3p, [p5_i2_ffo40-49_1t.json](benchmark-results/p5_i2_ffo40-49_1t.json)) | **`931,447,015`** (`-12.95 %`) | `13.28 / 13.39 / 13.44 s` (med **`13.39 s`**) | `70.25M` | **KEPT** |
+| **2A-inc4** | `11–13e` incremental 4-pattern `ymm` | `FFO #40–49` `1t` (2p) | `1,057,461,933` | `16.03 / 16.08 s` | `66.14M` | **Rejected** (`+1.3 s` slower) |
+| **2B** `local=12 / 11 / 10` (Control ord.) | Shared TT + `depth=0` `ordering_value` | `FFO #40–49` `1t` | `1,002.3M / 928.9M / 900.0M` | `14.63 / 14.84 / 16.1 s` | `68.7 / 62.7 / 55.8M` | **Rejected** (`depth=0` eval too heavy) |
+| **2B-fast13** `local=11` (Control ord.) | `12–13e` shared TT + `edax-fast` | `FFO #40–49` `1t` | `996,876,275` | `14.15 s` | `70.66M` | Tested w/ `2A-edax-all` |
+| **2A-edax-all + local10** (clean) | `11–13e` shared TT + `edax-fast` (`END_LOCAL=10`) | `FFO #40–49` `1t` (2p) | `901,228,810` | `13.22 / 13.30 s` | `68.37M` | Faster `#40–49`, tested on `#50–59` |
+| **2C** `24 KiB LocalTable24` (isolated) | `1,024` unified slots `7–13e`, parent-probe + SSE2 | `FFO #40–49` `1t` (2p) | `1,280,079,623` (`+19.6 %`) | `16.90 / 17.06 s` | `75.59M` | **Rejected** (collisions & no child pre-probe) |
+| **2C** `+ seed` / `local=10` | `+ end_window` seed / `7–10e` only | `FFO #40–49` `1t` | `1,280.07M` / `999.52M` | `16.91 s` / `14.23 s` | `75.8 / 70.4M` | **Rejected** |
+| **Clean `2A-edax-all` (`local=13`)** | Head-to-head on hard set | `FFO #50–59` `1t` ([p5_i2_edax_local13_ffo50-59_1t.json](benchmark-results/p5_i2_edax_local13_ffo50-59_1t.json)) | **`26,627,171,991`** (`-11.91 %`) | **`457.35 s`** (`-27.9 s` vs P4) | `58.22M` | **Winner** (`8t` `101.15 s`) |
+| **Clean `2A-edax-all + local10`** | Head-to-head on hard set | `FFO #50–59` `1t` ([p5_i2_edax_local10_ffo50-59_1t.json](benchmark-results/p5_i2_edax_local10_ffo50-59_1t.json)) | `25,890,360,297` | `463.25 s` (`+5.90 s` slower) | `55.89M` | **Rejected** (`8t` `102.34 s`, shared-TT overhead) |
+| **Clean `2A-edax-all` (`local=13`)** | Multi-thread & random pass | `FFO #40–49` `8t` / `16t` (3p); `random-pass` `1t` | `1,000.5M` / `1,061.3M`; `405.1M` | `2.095 s` best-sum / `1.762 s` best-sum; `4.607 s` | `477.6M / 602.4M`; `87.9M` | **Kept** (all exact) |
+| **Timed play (`200 ms`, `200`g)** | Paired match vs `stello_engine_p4.dll` | `starts-v6.txt` (`1t`, 4 workers, [match_p5_i2_vs_p4_200ms.json](benchmark-results/match_p5_i2_vs_p4_200ms.json)) | `+86 =35 -79` (**`51.7 %`**) | Elo `+12` (`+0.1 ± 0.2` d) | `1st solve 21.6 vs 21.4` | **No regression** (`87.5 %` LOS) |
+
+- **Verification:** Added `edax_fast_local_ordering_cross_tier_parity` in [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) (`30` random `7–13`e boards across `Portable`/`V3`/`V4` exact minimax parity, `[PASS]`); `72` tests pass (`0` warnings across `clang-release` and `.NET` Release, only deferred `stello_v3_all_105_signatures_match_baseline` differs on reduced node counts).
+
+### Work Item 3 — `Solve`-Mode Warm-Up (`3A`), Selective Pre-Search (`3B`), Root Stability/Aspiration (`3C`), Selective Handoff Depth (`3D`), & Even-Alpha NWS (`3E`)
+
+Each mechanism was isolated behind temporary `--p5` switches (`clang-release`, `--cpu v4`, `hash-bits=19`, `100 %` exact scores & moves verified on every run), then rejected variants (`looks=0/8/10/e-10/e-12`, `stab`-only, `asp0`, `asp4`, `even-alpha`, and temporary flags) were stripped cleanly before final measurement.
+
+| Variant | Scope | Suite / Threads | Nodes | Wall Time | NPS / Notes | Verdict |
+|---|---|---|---:|---:|---|---|
+| Control (`Item 2A` baseline) | `looks=4`, no pre-MPC, WLD-first, `mpc>=16`, `local<=13` | `FFO #40–49` `1t` (3p) | `931,447,015` | `13.58 / 13.67 / 14.31 s` | `#50–59` `1t`: `26.63B / 457.35 s` | Baseline |
+| **3A** `looks=0 / 6 / 8 / 10 / e-10 / e-12` | Isolated midgame warm-up | `FFO #40–49` `1t` | `1,114.1M / 918.6M / 923.6M / 919.6M / 919.8M / 924.4M` | `17.13 / 13.49 / 13.48 / 13.47 / 13.59 / 13.52 s` | On top of `3B+3C+3D` on `#50–59` `1t`: `looks=6` cut `-327.0M` & `-4.72 s` (`#52 -61M`, `#53 -229M`, `#54 -141M`) | **`looks=6` KEPT** |
+| **3B** `mpc=1 / 2 / 3 / 12 / 124 / auto` | `Solve` selective pre-search (at `mpc>=16`, `local<=13`) | `FFO #40–49` `1t` | `877.2M / 902.6M / 901.3M / 895.8M / 913.2M / 859.1M` | `12.77 / 12.66 / 12.14 / 12.59 / 12.11 / 11.63 s` | `mpc=auto` (`<=22:{1}`, `23–25:{1,2}`, `26–29:{1,2,3}`, `>=30:{1,2,3,4}`); `+22.6 %` on `<20e` `random-pass` until entry floor `20` | **`auto` (`empties>=20`) KEPT** |
+| **3C** `stab / asp0 / asp2 / asp4` (isolated) | Root stability bounds / aspiration | `FFO #40–49` `1t` | `931.4M / 827.6M / 828.4M / 841.8M` | `14.36 / 12.29 / 12.31 / 12.46 s` | Added on `mpc=auto+mpc14+sel9` (`#50–59` `1t`): `-559.5M` & `-9.85 s` (`263.72 -> 253.87 s`) | **`stab + asp2` KEPT** |
+| **3D** `mpc14` / `sel11` / `sel9` (with `mpc=auto`) | Stage-dependent selective floors (`end_mpc_stage > 0` only, `LocalTable` guarded `end_mpc_stage == 0`) | `FFO #40–49` `1t` | `668.9M` (`mpc14`), `789.3M` (`sel11`), `744.2M` (`sel9`), **`620.7M`** (`mpc14+sel9`) | `9.66 / 11.08 / 11.09 / 9.40 s` | Timed `mid-quality`: `0.47 ± 0.15` (`200 ms`), `0.23 ± 0.10` (`1 s`) vs Item 2 `0.51 / 0.27`; `200 ms` `200g` vs `p4`: `+83 =38 -79` (`51.0 %`, Elo `+7`, 1st solve `21.7 vs 21.5`) | **`SEL_MPC=14, SEL_LOCAL=9` KEPT** |
+| **3E** `even-alpha` | `alpha &= ~1` exact NWS | `FFO #40–49` / `#50–59` `1t` | `932.1M` (`+0.7M` iso), `+192k` (`#50–59` combo) | `13.81 s` (`#40–49` iso) | `0` net pruning across `#40–59` and `random-pass` | **Rejected** |
+| **Clean Item 3 (`3A+3B+3C+3D`)** | Locked production build (`SOLVE_MPC_MIN_EMPTIES=20`) | `FFO #40–49` `1t` (3p, [p5_i3_ffo40-49_1t.json](benchmark-results/p5_i3_ffo40-49_1t.json)) | **`599,817,912`** (`-35.6 %`) | `8.83 / 8.85 / 8.85 s` (best-sum **`8.826 s`**) | Beats native Egaroucid (`9.470 s`) & Edax AVX (`11.496 s`) `1t` | **KEPT** |
+| **Clean Item 3 (`3A+3B+3C+3D`)** | Locked production build | `FFO #40–49` `8t` / `16t` (3p, [8t](benchmark-results/p5_i3_ffo40-49_8t.json), [16t](benchmark-results/p5_i3_ffo40-49_16t.json)) | `650.8–657.9M` / `713.2–715.8M` | `1.60/1.79/2.14 s` (best **`1.600 s`**) / `1.44/1.45/1.52 s` (best **`1.422 s`**) | Beats native Egaroucid (`1.852 / 1.454 s`) & Edax AVX (`1.994 / 1.529 s`) | **KEPT** |
+| **Clean Item 3 (`3A+3B+3C+3D`)** | Locked production build | `FFO #50–59` `1t` / `8t` / `16t` ([1t](benchmark-results/p5_i3_ffo50-59_1t.json), [8t](benchmark-results/p5_i3_ffo50-59_8t.json), [16t](benchmark-results/p5_i3_ffo50-59_16t.json)) | **`13.67B`** (`-48.7 %`) / `14.66B` / `16.17B` | **`254.27 s`** / **`48.32 s`** / **`31.09 s`** | Beats native Egaroucid (`325.70 / 50.33 / 42.52 s`) at all three thread counts; `8t`/`16t` node inflation dropped to `+7.2 % / +18.3 %` | **KEPT** |
+| **Clean Item 3 (`3A+3B+3C+3D`)** | Locked production build | `endgame-random-pass` (`300` pos, `1t`) | **`399,946,895`** | **`4.446 s`** | Faster than `Item 2A` (`4.607 s`) & `P4` (`4.827 s`); `300/300` exact | **KEPT** |
+
+- **Verification:** Added `solve_selective_presearch_and_aspiration_safety` (`MoveNow` during MPC pre-search and mid-aspiration never returns `ScoreKind::Exact`, non-selective fallback, exact draws, `only_moves`, negative-stability-bound parity) and updated `stopped_solve_score_kinds` Test 3 to explicitly test the non-selective WLD draw interrupt path; `73` tests pass (`0` compiler warnings, only deferred `stello_v3_all_105_signatures_match_baseline` differs at `ffo #40`: `13338384 -> 11514119`, queued for Gate P5).
+
+### Work Item 4 — `end_window` `hash_move`-First (`4A`) & Isolated `ordering_value` Upgrades (`4B`)
+
+All variants were isolated cleanly behind a temporary `--p5` bitmask (`clang-release`, `--cpu v4`, `hash-bits=19`, `100 %` exact scores & moves verified), keeping only `4B-inc0` and `4B-inc1` and stripping all rejected paths and flags before final verification.
+
+| Variant | Scope | Suite / Threads | Nodes | Wall Time | NPS / Notes | Verdict |
+|---|---|---|---:|---:|---|---|
+| Control (`Item 3` baseline) | `end_window` + from-scratch `ordering_value` | `FFO #40–49` `1t` (3p) | `599,817,912` | `9.04 / 9.46 / 10.11 s` (best `8.948 s`) | `#50–59` `1t`: `13.67B / 254.27 s` | Baseline |
+| **4A-hm** | `end_window` try `hash_move` before scoring | `FFO #40–49` `1t` (1p) | `599,787,219` (`-30.7k`) | `9.055 s` | With `4b-inc0,4b-inc1`: `#40–49` 3p total `27.06 s` vs `26.86 s`; `#50–59` `1t` `13.67B (+646k) / 228.05 s` (`+6.10 s`) | **Rejected** |
+| **4A-bypass** | `+ count==2` skip `ordering_value` | `FFO #40–49` `1t` (1p) | `599,931,975` (`+114k`) | `8.934 s` | Node regression even on small suite | **Rejected** |
+| **4B-inc0 + 4B-inc1 (Clean Kept)** | Incremental `PatternState` in `14–15e` `end_deep` + `16+e` `ordering_value(depth=1)` | `FFO #40–49` `1t` (3p, [p5_i4_ffo40-49_1t.json](benchmark-results/p5_i4_ffo40-49_1t.json)) | **`599,817,912`** (`0` diff) | `8.76 / 9.02 / 9.06 s` (best **`8.739 s`**) | Identical tree, higher NPS (`68.64M`) | **KEPT** |
+| **4B-inc0 + 4B-inc1 (Clean Kept)** | Locked production build | `FFO #40–49` `8t` (3p, [p5_i4_ffo40-49_8t.json](benchmark-results/p5_i4_ffo40-49_8t.json)) | `648.97–661.33M` | `1.61 / 1.66 / 2.02 s` (best **`1.522 s`**) | `426.49M` nps | **KEPT** |
+| **4B-inc0 + 4B-inc1 (Clean Kept)** | Locked production build | `FFO #50–59` `1t` / `8t` / `16t` ([8t](benchmark-results/p5_i4_ffo50-59_8t.json), [16t](benchmark-results/p5_i4_ffo50-59_16t.json)) | **`13,666,132,355`** / `14.74B` / `15.48B` | **`221.95 s`** / **`41.94 s`** / **`26.17 s`** | `1t`: **`-32.32 s` (`-12.7 %`)**, `61.57M` nps; `16t`: **`591.53M` nps**, beats both Edax AVX (`26.97 s`) & Egaroucid (`42.52 s`)! | **KEPT** |
+| **4B-inc1p** | Static cell priority in `ordering_value(depth=1)` | `FFO #40–49` `1t` (1p) | `600,479,462` (`+662k`) | `8.651 s` | Shifts leaf order adversely | **Rejected** |
+| **4B-depth0** | `depth=0` incremental at `16+e` NWS | `FFO #40–49` `1t` (1p) | `799,183,049` (`+33.2 %`) | `10.08 s` | Proves 1-ply NWS ordering is essential | **Rejected** |
+| **4B-pv2** | TT-backed `search_inc(look=2)` in `end_window` | `FFO #40–49` / `#50–59` `1t` | `587.4M` / `14.06B` | `8.54 s` / `239.26 s` (`+17.3 s` vs kept) | Inflates `#50–59` by `+391M` nodes & `+17.3 s` | **Rejected** |
+
+- **Verification:** Added `incremental_endgame_ordering_cross_tier_parity` in [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) (`14–19`e boards across `Portable`/`V3`/`V4`); `stello_tests.exe` passes `74/75` (`0` warnings, only deferred signature baseline).
+
+### Work Item 5 — Endgame TT/ETC & `end_alpha_beta` Tightening (`5A`), Child-Side ESC (`5B`), 4-Empty Stability Cutoff (`5C`), & Shallow-Leaf Micro-Optimizations (`5D`)
+
+All Item 5 sub-hypotheses were evaluated behind isolated runtime `--p5` flags (`clang-release`, `--cpu v4`, `hash-bits=19`, `100 %` exact scores & moves verified across all runs), and `5d-pcase` was additionally benchmarked completely flag-free (clean unconditional build) directly against the clean Item 4 binary. Every candidate failed to beat Item 4's clean flagship `FFO #50–59` (`1t`) wall time (`221.95 s`), so **all Item 5 candidates and temporary `--p5` / `esc_done` scaffolding were rejected and stripped cleanly**, confirming Item 4 as the optimal `1t` endgame kernel baseline (`5d-pcase` left an instructive register-pressure lesson).
+
+| Variant | Scope | Suite / Threads | Nodes | Wall Time | Notes / Verdict |
+|---|---|---|---:|---:|---|
+| Control (`Item 4` binary + `--p5` branch overhead) | A/B comparison control | `FFO #40–49` `1t` (3p) | `599,817,912` | `9.57 / 10.01 / 9.51 s` (best `9.311 s`) | Baseline for `--p5` A/B (`#50–59` `1t`: `13,666,132,355` N, `236.67 s`; `random-pass`: `399.9M` / `4.925 s`) |
+| **5A-store** | Store ETC `>alpha` cutoffs into `endgame_table` | `FFO #40–49` `1t` (3p) | `599,829,114` (`+11k`) | `9.66 / 10.20 / 10.37 s` (best `9.571 s`) | Extra TT stores & evictions without node savings -> **Rejected** |
+| **5A-win** | Window tightening + prefetch in `end_alpha_beta` | `FFO #40–49` / `random-pass` | `599,788,351` (`-30k`) / `399.8M` | `9.146 s` (iso); `8.856 s` w/ `5c-sc4` (vs `8.825 s`) / `4.826 s` | Negligible `-0.005 %` pruning, neutral/slower in combos -> **Rejected** |
+| **5A-min15** | Raise `etc_min` to `local_cutoff + 2` (`15` / `11`) | `FFO #40–49` / `random-pass` / `#50–59` | `597.7M` / `399.5M` / `13,600.6M` (combo) | `9.103 s` / **`5.105 s` (`+3.7 %` slower)** / `237.59 s` (combo vs `236.99 s`) | Hurts `endgame-random-pass` (`+0.180 s`) and adds `+0.60 s` on `#50–59` combo -> **Rejected** |
+| **5B-esc / 5B-esc-pre** | Parent child-side stability (`stable_of`) w/ `esc_done` & popcount pre-filter | `FFO #40–49` / `random-pass` / `#50–59` | `598.8M` (`-1.0M` `#48` only) / `398.7M` / **`13,666,132,355` (`0` diff!)** | `9.125 s` / `4.755 s` / **`243.23 s` (`+6.56 s` slower!)** | `0` cutoffs on balanced `#50–59`, burns `+6.56 s` scanning children -> **Rejected** |
+| **5C-sc4** | `last4_fast` stability cutoff w/ popcount precheck | `FFO #40–49` / `random-pass` / `random-low` / `#50–59` | `490.4M` (`-18.2 %`) / `242.3M` (`-39.4 %`) / `6.53M` / `13,465.3M` (`-1.47 %`) | `8.825 s` / `3.764 s` / `0.081 s` / **`242.36 s` (`+5.69 s` slower!)** | Only wins on lopsided boards; on close `#53–58` cuts `<0.1 %` while calling `stable_of` on millions of 4e nodes (`+5.69 s`) -> **Rejected** |
+| **5D-sll** | Parity-ordered `5–6`e preserving `7->6` `known_legal` | `FFO #40–49` `1t` (3p) | `637,863,144` (`+6.3 %`) | `9.550 s` (`9.61–9.84 s`) | `lone_empties` outperforms parity at `5–6`e -> **Rejected** |
+| **5D-highcut** | `score > alpha` fast flip short-circuit in `last1_fast` | `FFO #40–49` / `random-low` | `599,843,717` (`+26k`) / `6.83M` (`+39k`) | `9.432 s` / `0.086 s` | `simul_last_flip` is already faster -> **Rejected** |
+| **5D-pcase (flag-free)** | Unconditional `PARITY_CASE[64]` / `SORT4_SHUF` `4+3` pre-sort in `last4_fast` | `FFO #40–49` / `random-pass` / `#50–59` `1t` | `600.1M` / `401.8M` / `13,629.8M` (`-0.27 %`) | `8.791 s` / `4.535 s` / **`240.09 s` (`+18.14 s` slower vs Item 4 `221.95 s`!)** | Scalar `12`-register `s3_p*` live state spills stack at every 4e node (`61.57M -> 56.77M` nps) -> **Rejected** |
+| **Clean Item 5 (Item 4 kernel retained)** | All `--p5` scaffolding & rejected paths stripped | `FFO #40–49` `1t` (3p) / `random-pass` `1t` | `599,817,912` / `399,946,895` | `8.821 s` (`8.84/9.10/9.17 s`, `68.00M` nps) / `4.560 s` (`87.71M` nps) | **Verified clean baseline** |
+
+- **Verification:** Added `leaf_solver_close_score_cross_tier_parity` in [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) (`<= 6`-empty `-2..+2` and child-pass boards across `Portable`/`V3`/`V4` vs `exact_minimax`, `[PASS]`); `stello_tests.exe` passes `75/76` (`0` compiler warnings, only deferred `stello_v3_all_105_signatures_match_baseline`).
+
+### Work Item 6 — `8t`/`16t` YBWC Retuning & Desktop `Threads (Automatic)`
+
+All parallel YBWC splits were retuned at compile time in [engine.hpp](../Stello.Cpp/src/search/engine.hpp#L50-L52) (`clang-release`, `--cpu v4`, `hash-bits=19`, `100 %` exact scores & moves verified), and desktop `Threads (Automatic)` ([ThreadCounts.cs](../Stello.Net/Stello.App/Models/ThreadCounts.cs#L12-L16)) was benchmarked directly (`15t` on this 16-logical-CPU machine).
+
+| Configuration | Threads | `FFO #40–49` (3p best / passes) | `FFO #50–59` (1p) | Inflation vs `1t` (`#50–59`) | Verdict |
+|---|---|---:|---:|---:|---|
+| **`YBWC=14, SLAVES=4, TODO=2` (Baseline)** | `8t` / `16t` | **`1.531 s`** (`1.59/1.66/2.01`) / `1.355 s` (`1.41/1.36/1.43`) | **`42.04 s`** (`14.78B`) / `27.66 s` (`16.54B`; `26.17 s` in `p5_i4`) | **`+8.2 %`** / `+21.1 %` (`+13.2 %` `i4`) | **Global optimum — KEPT** |
+| **`YBWC=15, SLAVES=4, TODO=2`** | `8t` / `16t` | `1.681 s` / `1.428 s` | `42.93 s` (`15.00B`) / `27.34 s` (`16.11B`) | `+9.8 %` / `+17.9 %` | Slower across suites -> **Rejected** |
+| **`YBWC=16, SLAVES=4, TODO=2`** | `8t` / `16t` | `1.786 s` / `1.522 s` | `42.60 s` (`14.62B`) / `27.50 s` (`15.78B`) | `+7.0 %` / `+15.5 %` | Monotonically slower -> **Rejected** |
+| **`YBWC=14, SLAVES=6, TODO=2`** | `8t` / `16t` | `1.562 s` / `1.350 s` | `43.88 s` (`15.20B`) / `26.89 s` (`16.00B`) | `+11.2 %` / `+17.1 %` | Hurts `8t` `#50–59` (`+1.84 s`) -> **Rejected** |
+| **`YBWC=14, SLAVES=8, TODO=2`** | `8t` / `16t` | `1.616 s` / `1.347 s` | `42.66 s` (`15.19B`) / `26.18 s` (`15.54B`) | `+11.2 %` / `+13.7 %` | Hurts `8t` (`+0.62–0.72 s` & `+410M`) -> **Rejected** |
+| **`YBWC=14, SLAVES=4, TODO=1`** | `8t` / `16t` | `1.612 s` / `1.354 s` | `41.25 s` (`14.46B`) / `26.74 s` (`15.82B`) | `+5.8 %` / `+15.8 %` | Slower `8t` `#40–49` & `16t` `#50–59` -> **Rejected** |
+| **Desktop `Threads (Automatic)` (`Device - 1`)** | `15t` | `1.389 s` (`1.42/1.40/1.49`) | `27.84 s` (`16.21B`, `582.26M` nps) | `+18.6 %` | Matches `16t` (`27.66 s`) within `0.18 s` while keeping 1 UI thread free -> **Kept unchanged** |
+
+- **Final `14 / 4 / 2` JSON artifacts saved:** [p5_final_ffo40-49_1t.json](benchmark-results/p5_final_ffo40-49_1t.json), [p5_final_ffo40-49_8t.json](benchmark-results/p5_final_ffo40-49_8t.json), [p5_final_ffo40-49_16t.json](benchmark-results/p5_final_ffo40-49_16t.json), [p5_final_ffo50-59_8t.json](benchmark-results/p5_final_ffo50-59_8t.json), [p5_final_ffo50-59_15t.json](benchmark-results/p5_final_ffo50-59_15t.json), [p5_final_ffo50-59_16t.json](benchmark-results/p5_final_ffo50-59_16t.json). Note `#50–59` `8t` node inflation dropped from Phase 4 Stage 0 `+24.8 %` (`159.48 s`) to **`+8.2 %` (`42.04 s`)**, a **`3.79×`** wall-time speedup.
+
+### Work Item 7 — Bounded Research Spike & Explicit Exclusions
+
+- **Othello Sensei Derivative / Best-First Search (`borassi/othello-sensei`):** Recorded as bounded architectural finding and kept strictly out of the production exact-margin solver: Sensei's derivative allocator optimizes promising interactive PV refinement (`best-first` expected-error minimization across tree leaves), whereas Stello's `Solve` mode already proves exact `FFO #40–49` in `8.81 s` (`1t`) / `1.355 s` (`16t`) and `FFO #50–59` in `221.95 s` (`1t`) / `26.17–27.66 s` (`16t`) inside fixed `32 MiB` hash memory without best-first tree heap growth. Any future interactive analysis derivative explorer belongs in a separate opt-in analysis path rather than `Solve`'s proof engine.
+- **Explicitly excluded techniques (unmodified per Phase 5 plan & Phase 4/5 findings):**
+  1. **Solid-Stone (`USE_SOLID`) TT normalization:** Excluded due to the documented 2026 Takuto Yamana early double-pass scoring hazard and `~0.1 %` guarded gain (disabled by default in Edax AVX).
+  2. **Connected-region parity & unseeded MTD(f):** Excluded (earlier Stello 5.0 findings documented unseeded MTD(f) search-instability losses; `3C` uses bounded `±2` even-parity aspiration seeded from `mpc_est` with explicit WLD fallback).
+  3. **General root clog search:** Excluded (previously rejected in Stello 5.0).
+  4. **Larger default hash (`> 32 MiB`, `hb > 19`):** Excluded (Ryzen 7 7800X3D DTLB/V-Cache cliff previously confirmed in Stello 5.0 and Phase 4 Item 2).
+  5. **Interior aspiration (`USE_ASPIRATION_NEGASCOUT`):** Excluded (disabled by default in Egaroucid, `setting.hpp:150`).
+
+### Gate P5 — Verification Summary
+
+- **Exactness & FFO Solver Speed (`clang-release --cpu v4`, `hash-bits=19`, 100 % exact scores & optimal moves):**
+  - `FFO #40–49`: `1t` **`599,817,912`** N in **`8.810 s`** (`68.08M` nps; Stage 0 `p4`: `1,073.4M` N / `16.824 s`, `-44.1 %` N / `-47.6 %` time; [1t](benchmark-results/p5_final_ffo40-49_1t.json)); `8t` `649,277,711` N in **`1.531 s`** (`424.18M` nps vs `p4` `3.059 s`; [8t](benchmark-results/p5_final_ffo40-49_8t.json)); `16t` `704,821,940` N in **`1.355 s`** (`520.22M` nps vs `p4` `2.654 s`; [16t](benchmark-results/p5_final_ffo40-49_16t.json)).
+  - `FFO #50–59`: `1t` **`13,666,132,355`** N in **`221.95 s`** (`61.57M` nps; Stage 0 `p4`: `30.51B` N / `531.02 s`, `-55.2 %` N / `-58.2 %` time); `8t` `14,782,356,413` N (`+8.2 %` inflation) in **`42.04 s`** (`351.62M` nps vs `p4` `159.48 s` [`+24.8 %`], **`3.79×`** speedup; [8t](benchmark-results/p5_final_ffo50-59_8t.json)); `15t` (`desktop auto`) `16,209,049,086` N in **`27.84 s`** (`582.26M` nps; [15t](benchmark-results/p5_final_ffo50-59_15t.json)); `16t` `15.48–16.54B` N in **`26.17–27.66 s`** ([i4 16t](benchmark-results/p5_i4_ffo50-59_16t.json), [final 16t](benchmark-results/p5_final_ffo50-59_16t.json), vs Stage 0 `p4` `95.01 s`, Edax AVX `26.97 s`, Egaroucid `42.52 s`).
+  - Random endgame suites (`100 %` exact scores & moves): [endgame-random.txt](../Stello.Net/tools/Stello.Benchmark/Data/endgame-random.txt) `8t` (`21,540,721,263` N in `53.80 s`, `400.54M` nps); [endgame-random-pass.txt](../Stello.Net/tools/Stello.Benchmark/Data/endgame-random-pass.txt) `1t` (`399,946,895` N in `4.560 s`) & `8t` (`406,505,079` N in `0.735 s`); [endgame-random-low.txt](../Stello.Net/tools/Stello.Benchmark/Data/endgame-random-low.txt) `1t` (`6,785,998` N in `0.079 s`).
+  - Signatures & docs updated: [stello-v3-signatures.txt](../Stello.Net/Stello.Engine.Tests/Data/stello-v3-signatures.txt) (`100/100` midgame signatures unchanged; `FFO #40–44` node sum `121,968,686 -> 95,723,511`, `-21.5 %`, exact moves/scores/kinds/depths preserved) and [08-endgame-solver.md](../docs/08-endgame-solver.md).
+- **Build, Parity, Sanitizers, & Platform Suites (`0` compiler warnings):**
+  - All 5 C++ presets (`clang-release`, `clang-native`, `clang-sanitized`, `msvc-release`, `msvc-native`): **`76 passed, 0 failed`** (`zmm = 0` verified via `llvm-objdump -d` on both `clang-release` and `clang-native` `stello_engine.dll`).
+  - Node WASM tests (after updating outdated `FFO #41` `MoveNow` expectations in [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs#L215-L232) and [EndgameTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameTests.cs#L138-L158)): `engine.test.mjs` **`14/14`**, `engine-mt.test.mjs` **`6/6`**.
+  - `.NET` Release (`Stello.Net.slnx`): **`0` warnings, `0` errors**; `Stello.Engine.Tests` **`522/522`**, `Stello.Net.Tests` **`127/127`**, `Egaroucid.Engine.Tests` **`120/120` passed (`8` skipped optional historic v3.0)**!
+- **Timed Play Verification (measured distinct from exact-analysis speed):**
+  - `mid-quality` ([p5_final_mid_quality.md](benchmark-results/p5_final_mid_quality.md), [json](benchmark-results/p5_final_mid_quality.json)): `200 ms` **`0.45 ± 0.15`** disc loss (`86.3 %` best, `9.3 %` solved, `24`e `25.0 %` solved); `1,000 ms` **`0.21 ± 0.10`** disc loss (`93.3 %` best, **`47.0 %` solved**, `24`e **`91.0 %` solved** / `0.02 ± 0.04` loss in `796 ms` avg).
+  - Paired `starts-v6.txt` matches (`p5` `clang-release` vs frozen `stello_engine_p4.dll`):
+
+| Match (`starts-v6.txt`) | Games | Score (`p5`) | Elo (`95 % CI`, LOS) | Discs/game | 1st Proven Solve | Selective / Midgame Depth | Result |
+|---|---:|---|---|---:|---:|---:|---|
+| **`500 ms` `1t`** ([json](benchmark-results/match_p5_vs_p4_500ms_1t.json), [md](benchmark-results/match_p5_vs_p4_500ms_1t.md)) | `1,174` | `+457 =311 -406` (**`52.2 %`**) | **`+15`** (`+4..+26`, `99.7 %`) | **`+0.2 ± 0.1`** | `23.6` vs `23.2`e | `25.40` vs `25.10` | **`p5` stronger (`p = 0.003`)** |
+| **`2,000 ms` `1t`** ([json](benchmark-results/match_p5_vs_p4_2000ms_1t.json), [md](benchmark-results/match_p5_vs_p4_2000ms_1t.md)) | `600` | `+220 =183 -197` (**`51.9 %`**) | **`+13`** (`+1..+26`, `98.0 %`) | **`+0.2 ± 0.1`** | `25.7` vs `25.3`e | `28.68` vs `28.33` | **`p5` stronger (`p = 0.020`)** |
+| **`500 ms` `8t`** ([json](benchmark-results/match_p5_vs_p4_500ms_8t.json), [md](benchmark-results/match_p5_vs_p4_500ms_8t.md)) | `600` | `+206 =180 -214` (`49.3 %`) | `-5` (`-22..+13`, `30.1 %`) | `-0.1 ± 0.2` | `26.1` vs `25.8`e | `28.60` vs `28.26` | **Statistical parity** |

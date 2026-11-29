@@ -47,14 +47,25 @@ inline size_t lazy_smp_helpers(size_t workers) noexcept {
     return (workers + 2U) / 4U;
 }
 
-inline void apply_solve_best(ScoreKind kind, int32_t empties, int32_t mv, int32_t score, Best& best) noexcept {
+inline void apply_solve_best(
+    ScoreKind kind,
+    int32_t empties,
+    int32_t mv,
+    int32_t score,
+    bool proven_lower,
+    Best& best
+) noexcept {
     if (kind == ScoreKind::WinLossDraw && score > 0) {
         best = Best{mv, score, kind, empties};
     } else if (kind == ScoreKind::WinLossDraw && score == 0) {
         best = Best{mv, score, ScoreKind::Heuristic, best.depth};
-    } else if (kind == ScoreKind::Exact && best.kind == ScoreKind::WinLossDraw) {
-        // Keep WinLossDraw/empties until all moves finish, while retaining any strictly higher Exact move.
-        best.mv = mv;
+    } else if (kind == ScoreKind::Exact) {
+        if (proven_lower && score > 0) {
+            best = Best{mv, score, ScoreKind::WinLossDraw, empties};
+        } else if (best.kind == ScoreKind::WinLossDraw) {
+            // Keep WinLossDraw/empties until all moves finish, while retaining any strictly higher Exact move.
+            best.mv = mv;
+        }
     }
 }
 
@@ -195,6 +206,8 @@ AbortVoid Kernel<Tier>::iterate(
     int64_t solver_t0 = 0;
     int64_t tpg_wld_max_span = -1;
     int64_t tpg_exact_hard_cap = (std::numeric_limits<int64_t>::max)();
+    int32_t mpc_est = 0;
+    bool has_mpc_est = false;
 
     if (limits.mode() != TimeControlMode::Solve
         && limits.mode() != TimeControlMode::FixedDepth
@@ -254,6 +267,44 @@ AbortVoid Kernel<Tier>::iterate(
                 : (std::numeric_limits<int64_t>::max)();
             tpg_exact_hard_cap = time::clamp_add_ms(solver_t0, (std::min)(rem_solve_ms, exact_span));
         }
+    } else if (limits.mode() == TimeControlMode::Solve
+        && s.end_probcut_errors != nullptr
+        && empties >= SOLVE_MPC_MIN_EMPTIES)
+    {
+        std::array<int32_t, 4> stages{};
+        size_t stage_count = 0;
+        if (empties <= 22) {
+            stages = {1, 0, 0, 0};
+            stage_count = 1;
+        } else if (empties <= 25) {
+            stages = {1, 2, 0, 0};
+            stage_count = 2;
+        } else if (empties <= 29) {
+            stages = {1, 2, 3, 0};
+            stage_count = 3;
+        } else {
+            stages = {1, 2, 3, 4};
+            stage_count = 4;
+        }
+        ResetEndMpcStage reset_stage{s.end_mpc_stage};
+        for (size_t si = 0; si < stage_count; ++si) {
+            s.end_mpc_stage = stages[si];
+            s.hash_get_height = 64;
+            s.hash_put_height = 64;
+            Best stage_best = best;
+            STELLO_TRY_ASSIGN_IN_STATUS(
+                const ScoreMove stage_res,
+                solve_iteration(s, board, player, -64, 64, ScoreKind::Heuristic, root_moves, stage_best, nullptr));
+            mpc_est = stage_res.score;
+            has_mpc_est = true;
+            best = Best{
+                stage_res.mv,
+                stage_res.score * eval::PATTERN_UNITS_PER_DISC,
+                ScoreKind::Heuristic,
+                empties,
+            };
+        }
+        s.end_mpc_stage = 0;
     }
 
     budget = (limits.mode() == TimeControlMode::TimePerGame && has_stage4)
@@ -261,10 +312,73 @@ AbortVoid Kernel<Tier>::iterate(
         : time::for_solver(limits, budget, s.elapsed_ms(), s.soft_time_percent);
     s.hard_limit_ms = budget.hard_ms;
 
+    std::array<RootMoveBounds, MAX_MOVES> root_bounds{};
+    int32_t root_stab_lo = -64;
+    int32_t root_stab_hi = 64;
+    if (limits.mode() == TimeControlMode::Solve) {
+        const uint64_t own_d = board.discs(player);
+        const uint64_t opp_d = board.discs(opponent(player));
+        root_stab_hi = 64 - 2 * static_cast<int32_t>(std::popcount(stable_of(opp_d, own_d)));
+        root_stab_lo = 2 * static_cast<int32_t>(std::popcount(stable_of(own_d, opp_d))) - 64;
+    }
+
+    if (limits.mode() == TimeControlMode::Solve && has_mpc_est) {
+        int32_t dom_lo = root_stab_lo;
+        int32_t dom_hi = root_stab_hi;
+        int32_t est = ((mpc_est >= 0 ? mpc_est + 1 : mpc_est - 1) / 2) * 2;
+        est = std::clamp(est, dom_lo, dom_hi);
+        int32_t a = (std::max)(dom_lo - 1, est - 2);
+        int32_t b = (std::min)(dom_hi + 1, est + 2);
+        if (a >= b) {
+            a = dom_lo - 1;
+            b = dom_hi + 1;
+        }
+        for (int32_t retry = 0; retry < 4; ++retry) {
+            STELLO_TRY_ASSIGN_IN_STATUS(
+                const ScoreMove res,
+                solve_iteration(s, board, player, a, b, ScoreKind::Exact, root_moves, best, &root_bounds));
+            int32_t root_hi = -64;
+            for (const int32_t rmv : root_moves) {
+                root_hi = (std::max)(root_hi, root_bounds[static_cast<size_t>(rmv)].hi);
+            }
+            root_hi = (std::min)(root_hi, dom_hi);
+            if (res.score > a && res.score < b) {
+                best = Best{res.mv, res.score, ScoreKind::Exact, empties};
+                STELLO_RETURN_OK_VOID();
+            }
+            if (res.score >= b && res.mv >= 0) {
+                const auto& wb = root_bounds[static_cast<size_t>(res.mv)];
+                if (wb.has_witness && wb.lo >= root_hi) {
+                    best = Best{res.mv, wb.lo, ScoreKind::Exact, empties};
+                    STELLO_RETURN_OK_VOID();
+                }
+            }
+            const int32_t step = (retry == 0) ? 8 : 130;
+            if (res.score <= a) {
+                dom_hi = (std::min)(dom_hi, res.score);
+                a = (std::max)(dom_lo - 1, res.score - step);
+                b = (std::min)(root_hi + 1, dom_hi + 1);
+            } else {
+                dom_lo = (std::max)(dom_lo, res.score);
+                a = dom_lo - 1;
+                b = (std::min)(root_hi + 1, (std::min)(dom_hi + 1, res.score + step));
+            }
+            if (a >= b) {
+                a = dom_lo - 1;
+                b = (std::min)(root_hi + 1, dom_hi + 1);
+            }
+        }
+        STELLO_TRY_ASSIGN_IN_STATUS(
+            const ScoreMove exact,
+            solve_iteration(s, board, player, dom_lo - 1, dom_hi + 1, ScoreKind::Exact, root_moves, best, &root_bounds));
+        best = Best{exact.mv, exact.score, ScoreKind::Exact, empties};
+        STELLO_RETURN_OK_VOID();
+    }
+
     const int64_t wld_t0 = s.elapsed_ms();
     STELLO_TRY_ASSIGN_IN_STATUS(
         const ScoreMove wld,
-        solve_iteration(s, board, player, -1, 1, ScoreKind::WinLossDraw, root_moves, best));
+        solve_iteration(s, board, player, -1, 1, ScoreKind::WinLossDraw, root_moves, best, &root_bounds));
     const int64_t wld_ms = (std::max<int64_t>)(s.elapsed_ms() - wld_t0, 0);
     const bool keep_midgame_move = (wld.score < 0 && best.kind == ScoreKind::Heuristic);
     best = Best{
@@ -292,11 +406,24 @@ AbortVoid Kernel<Tier>::iterate(
         detail::move_to_front(root_moves, front);
     }
 
-    const int32_t alpha = (wld.score > 0) ? (wld.score - 1) : -65;
-    const int32_t beta = (wld.score > 0) ? 65 : (wld.score + 1);
+    int32_t root_hi = -64;
+    for (const int32_t rmv : root_moves) {
+        root_hi = (std::max)(root_hi, root_bounds[static_cast<size_t>(rmv)].hi);
+    }
+    root_hi = (std::min)(root_hi, root_stab_hi);
+    if (wld.score > 0 && wld.mv >= 0) {
+        const auto& wb = root_bounds[static_cast<size_t>(wld.mv)];
+        if (wb.has_witness && wb.lo >= root_hi) {
+            best = Best{wld.mv, wb.lo, ScoreKind::Exact, empties};
+            STELLO_RETURN_OK_VOID();
+        }
+    }
+
+    int32_t alpha = (wld.score > 0) ? (std::max)(wld.score - 1, root_stab_lo - 1) : (root_stab_lo - 1);
+    int32_t beta = (wld.score > 0) ? (std::min)(65, root_hi) : (std::min)(wld.score + 1, root_stab_hi + 1);
     STELLO_TRY_ASSIGN_IN_STATUS(
         const ScoreMove exact,
-        solve_iteration(s, board, player, alpha, beta, ScoreKind::Exact, root_moves, best));
+        solve_iteration(s, board, player, alpha, beta, ScoreKind::Exact, root_moves, best, &root_bounds));
     best = Best{exact.mv, exact.score, ScoreKind::Exact, empties};
     STELLO_RETURN_OK_VOID();
 }
@@ -310,14 +437,15 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_iteration(
     int32_t beta,
     ScoreKind kind,
     std::span<int32_t> root_moves,
-    Best& best
+    Best& best,
+    std::array<RootMoveBounds, MAX_MOVES>* root_bounds
 ) {
     using namespace detail::midgame;
 
     const size_t helper_count =
         (s.helpers.has_value() && !s.ybwc) ? (std::min)(s.helpers->count, SOLVE_HELPERS) : 0;
     if (helper_count == 0) {
-        return solve_root(s, board, player, alpha, beta, kind, root_moves, best);
+        return solve_root(s, board, player, alpha, beta, kind, root_moves, best, root_bounds);
     }
 
     const Helpers active_helpers = *s.helpers;
@@ -381,7 +509,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_iteration(
             }
         }
 
-        return solve_root(s, board_copy, player, alpha, beta, kind, root_moves, best);
+        return solve_root(s, board_copy, player, alpha, beta, kind, root_moves, best, root_bounds);
     });
 }
 
@@ -1755,25 +1883,36 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
     int32_t beta,
     ScoreKind kind,
     std::span<int32_t> root_moves,
-    Best& best
+    Best& best,
+    std::array<RootMoveBounds, MAX_MOVES>* root_bounds
 ) {
     const uint64_t own = board.discs(player);
     const uint64_t opp = board.discs(opponent(player));
     const int32_t empties = static_cast<int32_t>(board.empty_count());
     const int32_t report_scale = (kind == ScoreKind::Heuristic) ? eval::PATTERN_UNITS_PER_DISC : 1;
+    const int32_t alpha_start = alpha;
     int32_t best_score = -INFINITY_SCORE;
     int32_t best_move = -1;
     std::array<int32_t, MAX_MOVES> improvements;
     size_t improved = 0;
 
     for (size_t i = 0; i < root_moves.size(); ++i) {
-        if (i >= 1 && empties > YBWC_END_MIN_EMPTIES && s.may_split(root_moves.size() - i)) {
+        const int32_t mv = root_moves[i];
+        if (root_bounds != nullptr && best_move >= 0 && (*root_bounds)[static_cast<size_t>(mv)].hi <= alpha) {
+            continue;
+        }
+
+        if (i >= 1 && empties > YBWC_END_MIN_EMPTIES) {
             const std::span<const int32_t> tail = root_moves.subspan(i);
             std::array<EndgameChild, MAX_MOVES> children;
+            size_t child_count = 0;
             for (size_t c = 0; c < tail.size(); ++c) {
                 const int32_t cmv = tail[c];
+                if (root_bounds != nullptr && best_move >= 0 && (*root_bounds)[static_cast<size_t>(cmv)].hi <= alpha) {
+                    continue;
+                }
                 const uint64_t cf = flips(own, opp, static_cast<uint32_t>(cmv));
-                children[c] = EndgameChild{
+                children[child_count++] = EndgameChild{
                     opp & ~cf,
                     own | cf | (uint64_t{1} << cmv),
                     empties - 1,
@@ -1781,41 +1920,53 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
                     cmv,
                 };
             }
-
-            const bool has_solved_move = (best_move >= 0 || best.kind == ScoreKind::WinLossDraw || best.kind == ScoreKind::Exact);
-            s.report_depth = has_solved_move ? empties : best.depth;
-            s.report_move = tail[0];
-            s.report_best_move = (best_move >= 0) ? best_move : best.mv;
-            s.report_score = (best_move >= 0) ? (best_score * report_scale) : best.score;
-            s.report_kind = (best_move >= 0) ? kind : best.kind;
-
-            const int32_t score_before_split = best_score;
-            struct CommitSolveBest {
-                Best& best;
-                ScoreKind kind;
-                int32_t empties;
-                int32_t& best_move;
-                int32_t& best_score;
-                int32_t threshold;
-                ~CommitSolveBest() noexcept {
-                    if (best_score > threshold && best_move >= 0) {
-                        detail::midgame::apply_solve_best(kind, empties, best_move, best_score, best);
-                    }
-                }
-            } commit{best, kind, empties, best_move, best_score, score_before_split};
-
-            STELLO_TRY_VOID_R(
-                ScoreMove,
-                s.split(std::span<const EndgameChild>(children.data(), tail.size()), alpha, beta, best_score, best_move, true));
-            if (best_score > score_before_split && best_move >= 0) {
-                improvements[improved] = best_move;
-                ++improved;
+            if (child_count == 0) {
+                break;
             }
-            s.report(empties, tail.back(), best_move, best_score * report_scale, kind);
-            break;
+            if (s.may_split(child_count)) {
+                const bool has_solved_move = (best_move >= 0 || best.kind == ScoreKind::WinLossDraw || best.kind == ScoreKind::Exact);
+                s.report_depth = has_solved_move ? empties : best.depth;
+                s.report_move = children[0].square();
+                s.report_best_move = (best_move >= 0) ? best_move : best.mv;
+                s.report_score = (best_move >= 0) ? (best_score * report_scale) : best.score;
+                s.report_kind = (best_move >= 0) ? kind : best.kind;
+
+                const int32_t score_before_split = best_score;
+                struct CommitSolveBest {
+                    Best& best;
+                    ScoreKind kind;
+                    int32_t empties;
+                    int32_t& best_move;
+                    int32_t& best_score;
+                    int32_t threshold;
+                    int32_t alpha_start;
+                    ~CommitSolveBest() noexcept {
+                        if (best_score > threshold && best_move >= 0) {
+                            detail::midgame::apply_solve_best(
+                                kind, empties, best_move, best_score, best_score > alpha_start, best);
+                        }
+                    }
+                } commit{best, kind, empties, best_move, best_score, score_before_split, alpha_start};
+
+                STELLO_TRY_VOID_R(
+                    ScoreMove,
+                    s.split(
+                        std::span<const EndgameChild>(children.data(), child_count),
+                        alpha,
+                        beta,
+                        best_score,
+                        best_move,
+                        true,
+                        root_bounds));
+                if (best_score > score_before_split && best_move >= 0) {
+                    improvements[improved] = best_move;
+                    ++improved;
+                }
+                s.report(empties, children[child_count - 1].square(), best_move, best_score * report_scale, kind);
+                break;
+            }
         }
 
-        const int32_t mv = root_moves[i];
         const bool has_solved_move = (best_move >= 0 || best.kind == ScoreKind::WinLossDraw || best.kind == ScoreKind::Exact);
         s.report_depth = has_solved_move ? empties : best.depth;
         s.report_move = mv;
@@ -1831,26 +1982,36 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
         if (i == 0) {
             STELLO_TRY_ASSIGN_R(ScoreMove, const int32_t sc, solve_child(s, child_opp, child_own, -beta, -alpha, empties - 1));
             score = -sc;
+            if (root_bounds != nullptr) {
+                (*root_bounds)[static_cast<size_t>(mv)].update(alpha, beta, score);
+            }
         } else {
             STELLO_TRY_ASSIGN_R(ScoreMove, const int32_t s_null, solve_child(s, child_opp, child_own, -alpha - 1, -alpha, empties - 1));
             const int32_t value = -s_null;
+            if (root_bounds != nullptr) {
+                (*root_bounds)[static_cast<size_t>(mv)].update(alpha, alpha + 1, value);
+            }
             if (value > alpha && value < beta) {
                 STELLO_TRY_ASSIGN_R(ScoreMove, const int32_t s_full, solve_child(s, child_opp, child_own, -beta, -alpha, empties - 1));
                 score = -s_full;
+                if (root_bounds != nullptr) {
+                    (*root_bounds)[static_cast<size_t>(mv)].update(alpha, beta, score);
+                }
             } else {
                 score = value;
             }
         }
 
         if (score > best_score) {
+            const bool raised = (score > alpha);
             best_score = score;
             best_move = mv;
-            if (score > alpha) {
+            if (raised) {
                 alpha = score;
             }
             improvements[improved] = mv;
             ++improved;
-            detail::midgame::apply_solve_best(kind, empties, mv, score, best);
+            detail::midgame::apply_solve_best(kind, empties, mv, score, raised, best);
         }
 
         s.report(empties, mv, best_move, best_score * report_scale, kind);

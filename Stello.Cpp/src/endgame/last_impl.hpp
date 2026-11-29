@@ -62,7 +62,12 @@ STELLO_FORCEINLINE uint64_t probe_flips_fast(uint64_t own, uint64_t opponent, ui
 }
 
 template <cpu::CpuTier Tier>
-STELLO_FORCEINLINE int32_t last1_fast(LastStats& st, uint64_t own, int32_t alpha, uint32_t square) noexcept {
+STELLO_FORCEINLINE int32_t last1_fast(
+    LastStats& st,
+    uint64_t own,
+    int32_t alpha,
+    uint32_t square
+) noexcept {
     const uint16_t op_flip = Kernel<Tier>::simul_last_flip(own, square);
     const int32_t p2 = static_cast<int32_t>(op_flip & 0xFFU);
     int32_t score = 2 * static_cast<int32_t>(std::popcount(own)) - 62 + p2;
@@ -244,20 +249,17 @@ inline int32_t last4_fast(
     if (lone == 0) {
         lone = empties;
     }
-
     const uint64_t rest = empties & ~lone;
     const uint32_t p0 = static_cast<uint32_t>(std::countr_zero(lone));
     lone &= (lone - 1ULL);
     if (lone == 0) {
         lone = rest;
     }
-
     const uint32_t p1 = static_cast<uint32_t>(std::countr_zero(lone));
     lone &= (lone - 1ULL);
     if (lone == 0) {
         lone = rest;
     }
-
     const uint32_t p2 = static_cast<uint32_t>(std::countr_zero(lone));
     lone &= (lone - 1ULL);
     const uint32_t p3 = static_cast<uint32_t>(std::countr_zero((lone != 0) ? lone : rest));

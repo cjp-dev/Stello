@@ -22,6 +22,21 @@ inline constexpr std::array<uint64_t, 4> QUADRANTS = {
     0xF0F0'F0F0'0000'0000ULL,
 };
 
+constexpr std::array<uint64_t, 16> create_parity_masks() noexcept {
+    std::array<uint64_t, 16> masks{};
+    for (size_t p = 0; p < 16; ++p) {
+        uint64_t m = 0;
+        for (size_t q = 0; q < 4; ++q) {
+            if ((p & (size_t{1} << q)) != 0) {
+                m |= QUADRANTS[q];
+            }
+        }
+        masks[p] = m;
+    }
+    return masks;
+}
+inline constexpr auto PARITY_MASKS = create_parity_masks();
+
 inline constexpr size_t DEEP_MOVES = MAX_MOVES;
 inline constexpr size_t LOCAL_MOVES = static_cast<size_t>(END_LOCAL_EMPTIES);
 
@@ -92,6 +107,64 @@ inline size_t undone_first(std::span<MoveT> moves, uint64_t done) noexcept {
     return remaining;
 }
 
+template <cpu::CpuTier Tier>
+STELLO_FORCEINLINE int32_t disc_score_after_move(
+    const eval::EvalWeights& weights,
+    const eval::PatternState& parent_state,
+    uint32_t parent_discs,
+    uint32_t square,
+    uint64_t move_flips,
+    uint64_t child_own,
+    uint64_t child_opponent,
+    uint64_t child_legal
+) noexcept {
+    const uint32_t child_discs = parent_discs + 1U;
+    const int32_t* const child_w = weights.packed_weights_for_discs(child_discs);
+    const bool parent_is_even = (parent_discs & 1U) == 0U;
+    int32_t raw = Kernel<Tier>::sum_eval_after_move(
+        weights.set(), parent_state, parent_is_even, square, move_flips, child_w, parent_is_even,
+        weights.packed_vpaddw_safe());
+    if (weights.has_mobility()) {
+        const uint32_t m_own = static_cast<uint32_t>(std::popcount(child_legal));
+        const uint32_t m_opp = static_cast<uint32_t>(std::popcount(Kernel<Tier>::legal_moves(child_opponent, child_own)));
+        raw += weights.mobility_bonus_for_discs(child_discs, m_own, m_opp);
+    }
+    return std::clamp(raw / weights.units_per_disc(), -64, 64);
+}
+
+inline constexpr std::array<int32_t, 64> EDAX_SQUARE_VALUE = {
+    18,  4, 16, 12, 12, 16,  4, 18,
+     4,  2,  6,  8,  8,  6,  2,  4,
+    16,  6, 14, 10, 10, 14,  6, 16,
+    12,  8, 10,  0,  0, 10,  8, 12,
+    12,  8, 10,  0,  0, 10,  8, 12,
+    16,  6, 14, 10, 10, 14,  6, 16,
+     4,  2,  6,  8,  8,  6,  2,  4,
+    18,  4, 16, 12, 12, 16,  4, 18,
+};
+
+inline int32_t edax_corner_stability(uint64_t p) noexcept {
+    const uint32_t p2187 = static_cast<uint32_t>((p >> 48) | (p << 16));
+    uint32_t stable = 0x0081'8100U & p2187;
+    stable |= ((((stable * 5U) >> 1) & 0x0042'4200U) | (stable << 8) | (stable >> 8)) & p2187;
+    return static_cast<int32_t>(std::popcount(stable));
+}
+
+inline int32_t edax_fast_value(
+    uint32_t square,
+    uint64_t child_opponent,
+    int32_t weighted_replies,
+    int32_t pot_mob,
+    int32_t par,
+    int32_t parity_weight
+) noexcept {
+    return (36 - weighted_replies) * (1 << 15)
+         + edax_corner_stability(child_opponent) * (1 << 11)
+         + (36 - pot_mob) * (1 << 5)
+         + EDAX_SQUARE_VALUE[square]
+         + (((par & endgame::bits::QUADRANT_BIT[square]) != 0) ? parity_weight : 0);
+}
+
 inline size_t make_end_children(
     uint64_t own,
     uint64_t opponent,
@@ -149,7 +222,8 @@ AbortResult<int32_t> Kernel<Tier>::end_null(
     if (empties <= 4) {
         return solve_shallow(s, own, opponent, alpha, alpha + 1, empties, false);
     }
-    if (empties <= END_LOCAL_EMPTIES) {
+    const int32_t local_cutoff = (s.end_mpc_stage > 0) ? SEL_END_LOCAL_EMPTIES : END_LOCAL_EMPTIES;
+    if (empties <= local_cutoff) {
         return end_local(s, own, opponent, alpha, false, legal, empties);
     }
     return end_deep(s, own, opponent, alpha, empties, false, legal);
@@ -221,7 +295,7 @@ AbortResult<int32_t> Kernel<Tier>::end_window(
         hash_move = static_cast<int32_t>(entry->mv);
     }
 
-    if (!passed && empties >= END_MPC_MIN_EMPTIES && s.end_mpc_stage > 0 && s.probcut_level == 0 && s.end_probcut_errors != nullptr) {
+    if (!passed && empties >= SEL_END_MPC_MIN_EMPTIES && s.end_mpc_stage > 0 && s.probcut_level == 0 && s.end_probcut_errors != nullptr) {
         STELLO_TRY_ASSIGN_I32(const auto cut, try_end_probcut(s, own, opponent, alpha, beta, empties));
         if (cut.has_value()) {
             STELLO_RETURN_OK_R(int32_t, *cut);
@@ -235,27 +309,36 @@ AbortResult<int32_t> Kernel<Tier>::end_window(
         STELLO_RETURN_OK_R(int32_t, 64);
     }
 
+    const int32_t alpha_start = alpha;
+    int32_t best = -END_INFINITY;
+    int32_t best_move = -1;
+    uint64_t done = 0;
+
     if (empties >= END_ETC_MIN_EMPTIES) {
         for (const auto& mv : moves) {
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
             if (const auto entry = s.endgame_table->get_at_root(child_own, child_opponent, ENDGAME_TT_TAG, s.root_empties)) {
-                if (static_cast<int32_t>(entry->depth) >= empties - 1
-                    && entry->selectivity >= req_sel
-                    && entry->upper < TT_SCORE_MAX
-                    && -static_cast<int32_t>(entry->upper) >= beta)
-                {
-                    STELLO_RETURN_OK_R(int32_t, -static_cast<int32_t>(entry->upper));
+                if (static_cast<int32_t>(entry->depth) >= empties - 1 && entry->selectivity >= req_sel) {
+                    if (entry->upper < TT_SCORE_MAX) {
+                        const int32_t low_bound = -static_cast<int32_t>(entry->upper);
+                        if (low_bound >= beta) {
+                            STELLO_RETURN_OK_R(int32_t, low_bound);
+                        }
+                    }
                 }
             }
         }
     }
 
-    if (count > 1) {
+    const size_t rem_count = (done != 0) ? undone_first(moves, done) : count;
+    std::span<EndMove> remaining = moves.subspan(0, rem_count);
+
+    if (rem_count > 1) {
         const int32_t depth = (std::min)(empties >> 3, 2);
         const int32_t order_alpha = -(std::min)(beta + 8, 64);
         const int32_t order_beta = -(std::max)(alpha - 12, -64);
 
-        for (auto& mv : moves) {
+        for (auto& mv : remaining) {
             if (static_cast<int32_t>(mv.square) == hash_move) {
                 mv.value = ORDER_HASH_MOVE;
                 continue;
@@ -273,18 +356,14 @@ AbortResult<int32_t> Kernel<Tier>::end_window(
         }
     }
 
-    const int32_t alpha_start = alpha;
-    int32_t best = -END_INFINITY;
-    int32_t best_move = -1;
-
-    for (size_t i = 0; i < count; ++i) {
-        if (i >= 1 && empties > YBWC_END_MIN_EMPTIES && s.may_split(count - i)) {
-            STELLO_TRY_VOID_I32(split_endgame(s, own, opponent, empties, moves, i, 0, alpha, beta, best, best_move));
+    for (size_t i = 0; i < rem_count; ++i) {
+        if (i >= 1 && empties > YBWC_END_MIN_EMPTIES && s.may_split(rem_count - i)) {
+            STELLO_TRY_VOID_I32(split_endgame(s, own, opponent, empties, remaining, i, 0, alpha, beta, best, best_move));
             break;
         }
 
-        swap_next_best(moves, i);
-        const EndMove mv = moves[i];
+        swap_next_best(remaining, i);
+        const EndMove mv = remaining[i];
         const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
         int32_t score = 0;
 
@@ -332,7 +411,8 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
 ) {
     using namespace detail::endgame_search;
 
-    if (empties <= END_LOCAL_EMPTIES) {
+    const int32_t local_cutoff = (s.end_mpc_stage > 0) ? SEL_END_LOCAL_EMPTIES : END_LOCAL_EMPTIES;
+    if (empties <= local_cutoff) {
         return end_local(s, own, opponent, alpha, passed, legal, empties);
     }
 
@@ -373,7 +453,7 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
         hash_move = static_cast<int32_t>(entry->mv);
     }
 
-    if (!passed && empties >= END_MPC_MIN_EMPTIES && s.end_mpc_stage > 0 && s.probcut_level == 0 && s.end_probcut_errors != nullptr) {
+    if (!passed && empties >= SEL_END_MPC_MIN_EMPTIES && s.end_mpc_stage > 0 && s.probcut_level == 0 && s.end_probcut_errors != nullptr) {
         STELLO_TRY_ASSIGN_I32(const auto cut, try_end_probcut(s, own, opponent, alpha, alpha + 1, empties));
         if (cut.has_value()) {
             STELLO_RETURN_OK_R(int32_t, *cut);
@@ -392,7 +472,8 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
     uint64_t done = 0;
     bool hash_move_searched = false;
 
-    if (empties >= END_ETC_MIN_EMPTIES) {
+    const bool use_etc = (empties >= END_ETC_MIN_EMPTIES);
+    if (use_etc) {
         for (const auto& mv : moves) {
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
             s.endgame_table->prefetch(child_own, child_opponent, ENDGAME_TT_TAG);
@@ -450,19 +531,38 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
             const int32_t order_alpha = -(std::min)(alpha + 6, 64);
             const int32_t order_beta = -(std::max)(alpha - 16, -64);
 
-            for (auto& mv : moves) {
-                if ((done & (uint64_t{1} << mv.square)) != 0) {
-                    mv.value = (std::numeric_limits<int32_t>::min)();
-                    continue;
+            if (depth == 0) {
+                const uint32_t discs = 64U - static_cast<uint32_t>(empties);
+                const eval::PatternState parent_eval = eval_state_of_node(s.pattern->set(), own, opponent, discs);
+                for (auto& mv : moves) {
+                    if ((done & (uint64_t{1} << mv.square)) != 0) {
+                        mv.value = (std::numeric_limits<int32_t>::min)();
+                        continue;
+                    }
+                    STELLO_TRY_VOID_I32(s.count_node());
+                    s.evaluations += 1;
+                    const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
+                    mv.replies = legal_moves(child_own, child_opponent);
+                    const int32_t ov = disc_score_after_move<Tier>(
+                        *s.pattern, parent_eval, discs, mv.square, mv.flips, child_own, child_opponent, mv.replies);
+                    mv.value = (ORDER_OFFSET - endgame::bits::weighted_moves(mv.replies)) * ORDER_NULL_MOBILITY
+                             + (64 - ov) * ORDER_NULL_VALUE;
                 }
+            } else {
+                for (auto& mv : moves) {
+                    if ((done & (uint64_t{1} << mv.square)) != 0) {
+                        mv.value = (std::numeric_limits<int32_t>::min)();
+                        continue;
+                    }
 
-                const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
-                mv.replies = legal_moves(child_own, child_opponent);
-                STELLO_TRY_ASSIGN_I32(
-                    const int32_t ov,
-                    ordering_value(s, child_own, child_opponent, depth, order_alpha, order_beta, mv.replies));
-                mv.value = (ORDER_OFFSET - endgame::bits::weighted_moves(mv.replies)) * ORDER_NULL_MOBILITY
-                         + (64 - ov) * (ORDER_NULL_VALUE + depth * ORDER_NULL_VALUE_DEEP);
+                    const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
+                    mv.replies = legal_moves(child_own, child_opponent);
+                    STELLO_TRY_ASSIGN_I32(
+                        const int32_t ov,
+                        ordering_value(s, child_own, child_opponent, depth, order_alpha, order_beta, mv.replies));
+                    mv.value = (ORDER_OFFSET - endgame::bits::weighted_moves(mv.replies)) * ORDER_NULL_MOBILITY
+                             + (64 - ov) * (ORDER_NULL_VALUE + depth * ORDER_NULL_VALUE_DEEP);
+                }
             }
         }
 
@@ -628,6 +728,35 @@ AbortResult<int32_t> Kernel<Tier>::ordering_value(
         STELLO_RETURN_OK_R(int32_t, -sc);
     }
 
+    if (depth == 1) {
+        const uint32_t discs = static_cast<uint32_t>(std::popcount(own | opponent));
+        const eval::PatternState node_eval = eval_state_of_node(s.pattern->set(), own, opponent, discs);
+        int32_t best = -END_INFINITY;
+        while (legal != 0) {
+            const uint32_t square = static_cast<uint32_t>(std::countr_zero(legal));
+            legal &= (legal - 1ULL);
+            STELLO_TRY_VOID_I32(s.count_node());
+            s.evaluations += 1;
+            const uint64_t flipped = flips(own, opponent, square);
+            const uint64_t child_own = opponent ^ flipped;
+            const uint64_t child_opponent = own ^ flipped ^ (uint64_t{1} << square);
+            const uint64_t child_legal = legal_moves(child_own, child_opponent);
+            const int32_t sc = detail::endgame_search::disc_score_after_move<Tier>(
+                *s.pattern, node_eval, discs, square, flipped, child_own, child_opponent, child_legal);
+            const int32_t score = -sc;
+            if (score > best) {
+                best = score;
+                if (best > alpha) {
+                    alpha = best;
+                    if (alpha >= beta) {
+                        break;
+                    }
+                }
+            }
+        }
+        STELLO_RETURN_OK_R(int32_t, best);
+    }
+
     int32_t best = -END_INFINITY;
     while (legal != 0) {
         const uint32_t square = static_cast<uint32_t>(std::countr_zero(legal));
@@ -698,6 +827,8 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
     uint64_t done = 0;
 
     if (count > 1) {
+        const int32_t par = endgame::bits::parity(~(own | opponent));
+        const int32_t parity_w = (empties < 12) ? 8 : 4;
         for (auto& mv : moves) {
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
             const size_t slot = s.endgame->local.slot(child_own, child_opponent, empties - 1);
@@ -716,7 +847,8 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
                 }
             }
 
-            mv.replies = legal_moves(child_own, child_opponent);
+            int32_t pot = 0;
+            legal_and_potential(child_own, child_opponent, mv.replies, pot);
             const int32_t replies = endgame::bits::moves_corners_twice(mv.replies);
             if (replies <= 1) {
                 STELLO_TRY_ASSIGN_I32(
@@ -726,16 +858,20 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
                 if (score > best) {
                     best = score;
                     if (alpha < best) {
-                        s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                        if (s.end_mpc_stage == 0) {
+                            s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                        }
                         STELLO_RETURN_OK_R(int32_t, best);
                     }
                 }
-                s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+                if (s.end_mpc_stage == 0) {
+                    s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+                }
                 done |= uint64_t{1} << mv.square;
                 continue;
             }
 
-            mv.value = (ORDER_OFFSET - replies) * ORDER_LOCAL_MOBILITY;
+            mv.value = edax_fast_value(mv.square, child_opponent, replies, pot, par, parity_w);
         }
     } else {
         const auto [child_own, child_opponent] = child_pos(own, opponent, moves[0]);
@@ -756,11 +892,15 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
         if (score > best) {
             best = score;
             if (alpha < best) {
-                s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                if (s.end_mpc_stage == 0) {
+                    s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                }
                 break;
             }
         }
-        s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+        if (s.end_mpc_stage == 0) {
+            s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+        }
     }
 
     STELLO_RETURN_OK_R(int32_t, best);
@@ -815,7 +955,6 @@ AbortResult<int32_t> Kernel<Tier>::end_simple(
     if (count > 1) {
         const int32_t par = endgame::bits::parity(~(own | opponent));
         for (auto& mv : moves) {
-            mv.value = ((par & endgame::bits::QUADRANT_BIT[mv.square]) != 0) ? ORDER_SIMPLE_PARITY : 0;
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
             const size_t slot = s.endgame->local.slot(child_own, child_opponent, empties - 1);
             mv.slot = static_cast<uint16_t>(slot);
@@ -833,7 +972,8 @@ AbortResult<int32_t> Kernel<Tier>::end_simple(
                 }
             }
 
-            mv.replies = legal_moves(child_own, child_opponent);
+            int32_t pot = 0;
+            legal_and_potential(child_own, child_opponent, mv.replies, pot);
             const int32_t replies = endgame::bits::moves_corners_twice(mv.replies);
             if (replies <= 1) {
                 STELLO_TRY_ASSIGN_I32(
@@ -843,16 +983,20 @@ AbortResult<int32_t> Kernel<Tier>::end_simple(
                 if (score > best) {
                     best = score;
                     if (alpha < best) {
-                        s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                        if (s.end_mpc_stage == 0) {
+                            s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                        }
                         STELLO_RETURN_OK_R(int32_t, best);
                     }
                 }
-                s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+                if (s.end_mpc_stage == 0) {
+                    s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+                }
                 done |= uint64_t{1} << mv.square;
                 continue;
             }
 
-            mv.value += (ORDER_OFFSET - replies) * ORDER_SIMPLE_MOBILITY;
+            mv.value = edax_fast_value(mv.square, child_opponent, replies, pot, par, 8);
         }
     } else {
         const auto [child_own, child_opponent] = child_pos(own, opponent, moves[0]);
@@ -873,11 +1017,15 @@ AbortResult<int32_t> Kernel<Tier>::end_simple(
         if (score > best) {
             best = score;
             if (alpha < best) {
-                s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                if (s.end_mpc_stage == 0) {
+                    s.endgame->local.set(slot, child_own, child_opponent, best, 64);
+                }
                 break;
             }
         }
-        s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+        if (s.end_mpc_stage == 0) {
+            s.endgame->local.set(slot, child_own, child_opponent, -64, score);
+        }
     }
 
     STELLO_RETURN_OK_R(int32_t, best);

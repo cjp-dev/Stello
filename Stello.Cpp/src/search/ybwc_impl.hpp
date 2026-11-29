@@ -214,7 +214,8 @@ AbortVoid Kernel<Tier>::split(
     int32_t beta,
     int32_t& best,
     int32_t& best_move,
-    bool is_root
+    bool is_root,
+    std::array<RootMoveBounds, MAX_MOVES>* root_bounds
 ) {
     using namespace detail::ybwc_impl;
 
@@ -253,6 +254,7 @@ AbortVoid Kernel<Tier>::split(
             int32_t alpha{0};
             int32_t beta{0};
             bool is_root{false};
+            std::array<RootMoveBounds, MAX_MOVES>* root_bounds{nullptr};
 
             std::atomic<uint64_t> live_best{pack_live_best(-1, -INFINITY_SCORE)};
 
@@ -328,6 +330,9 @@ AbortVoid Kernel<Tier>::split(
 
                     std::lock_guard<std::mutex> dlk(data_mutex);
                     ++completed_moves;
+                    if (root_bounds != nullptr) {
+                        (*root_bounds)[static_cast<size_t>(child.square())].update(alpha, beta, score);
+                    }
                     if (score > best) {
                         best = score;
                         best_move = child.square();
@@ -366,6 +371,7 @@ AbortVoid Kernel<Tier>::split(
         node.alpha = alpha;
         node.beta = beta;
         node.is_root = is_root;
+        node.root_bounds = is_root ? root_bounds : nullptr;
         node.best = best;
         node.best_move = best_move;
         node.live_best.store(pack_live_best(best_move, best), std::memory_order_relaxed);
@@ -531,9 +537,17 @@ AbortVoid Kernel<Tier>::split(
                 }
                 const int32_t cur_alpha = (std::max)(alpha, best);
                 STELLO_TRY_ASSIGN_IN_STATUS(const int32_t nscore, child_null_window(s, child, cur_alpha));
+                if (is_root && root_bounds != nullptr) {
+                    (*root_bounds)[static_cast<size_t>(child.square())].update(cur_alpha, cur_alpha + 1, nscore);
+                }
                 int32_t score = nscore;
                 if (score > cur_alpha && score < beta) {
                     STELLO_TRY_ASSIGN_IN_STATUS(const int32_t wscore, child_window(s, child, cur_alpha, beta, score));
+                    if constexpr (std::is_same_v<ChildT, EndgameChild>) {
+                        if (is_root && root_bounds != nullptr) {
+                            (*root_bounds)[static_cast<size_t>(child.square())].update(cur_alpha, beta, wscore);
+                        }
+                    }
                     score = wscore;
                 }
                 if (score > best) {
@@ -558,6 +572,7 @@ AbortVoid Kernel<Tier>::split(
             TaskSetup setup{};
             int32_t window_alpha{0};
             bool is_root{false};
+            std::array<RootMoveBounds, MAX_MOVES>* root_bounds{nullptr};
 
             std::atomic<uint64_t> live_best{pack_live_best(-1, -INFINITY_SCORE)};
 
@@ -639,6 +654,9 @@ AbortVoid Kernel<Tier>::split(
                     std::lock_guard<std::mutex> dlk(data_mutex);
                     completed_mask |= bit;
                     ++completed_count;
+                    if (root_bounds != nullptr) {
+                        (*root_bounds)[static_cast<size_t>(child.square())].update(window_alpha, window_alpha + 1, score);
+                    }
                     if (score > window_alpha) {
                         fail_highs |= bit;
                         fail_scores[cidx] = score;
@@ -680,6 +698,7 @@ AbortVoid Kernel<Tier>::split(
         };
         node.window_alpha = window_alpha;
         node.is_root = is_root;
+        node.root_bounds = is_root ? root_bounds : nullptr;
         node.best = best;
         node.best_move = best_move;
         node.live_best.store(pack_live_best(best_move, best), std::memory_order_relaxed);
@@ -848,6 +867,9 @@ AbortVoid Kernel<Tier>::split(
                 int32_t probe = node.fail_scores[cidx];
                 if (cur_alpha > window_alpha) {
                     STELLO_TRY_ASSIGN_IN_STATUS(const int32_t reprobe, child_null_window(s, children[cidx], cur_alpha));
+                    if (is_root && root_bounds != nullptr) {
+                        (*root_bounds)[static_cast<size_t>(children[cidx].square())].update(cur_alpha, cur_alpha + 1, reprobe);
+                    }
                     if (reprobe <= cur_alpha) {
                         commit_score(reprobe, children[cidx].square());
                         continue;
@@ -856,6 +878,11 @@ AbortVoid Kernel<Tier>::split(
                 }
                 if (probe < beta) {
                     STELLO_TRY_ASSIGN_IN_STATUS(const int32_t full, child_window(s, children[cidx], cur_alpha, beta, probe));
+                    if constexpr (std::is_same_v<ChildT, EndgameChild>) {
+                        if (is_root && root_bounds != nullptr) {
+                            (*root_bounds)[static_cast<size_t>(children[cidx].square())].update(cur_alpha, beta, full);
+                        }
+                    }
                     probe = full;
                 }
                 commit_score(probe, children[cidx].square());

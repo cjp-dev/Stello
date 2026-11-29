@@ -42,7 +42,10 @@ inline constexpr int32_t END_LOCAL_EMPTIES = 13;
 inline constexpr int32_t END_ETC_MIN_EMPTIES = 12;
 inline constexpr int32_t END_MPC_STAGES = 6;
 inline constexpr int32_t END_MPC_MIN_EMPTIES = 16;
-inline constexpr int32_t SOLVE_ORDERING_LOOKS = 4;
+inline constexpr int32_t SEL_END_MPC_MIN_EMPTIES = 14;
+inline constexpr int32_t SEL_END_LOCAL_EMPTIES = 9;
+inline constexpr int32_t SOLVE_ORDERING_LOOKS = 6;
+inline constexpr int32_t SOLVE_MPC_MIN_EMPTIES = 20;
 inline constexpr int32_t YBWC_MID_MIN_DEPTH = 5;
 inline constexpr int32_t YBWC_END_MIN_EMPTIES = 14;
 inline constexpr size_t SPLIT_MAX_SLAVES = 4;
@@ -154,6 +157,33 @@ struct Best {
     int32_t depth{0};
 };
 
+struct RootMoveBounds {
+    int32_t lo{-64};
+    int32_t hi{64};
+    bool has_witness{false};
+
+    void update(int32_t a, int32_t b, int32_t sc) noexcept {
+        if (sc <= a) {
+            if (sc < hi) {
+                hi = sc;
+            }
+        } else if (sc >= b) {
+            if (sc > lo) {
+                lo = sc;
+            }
+            has_witness = true;
+        } else {
+            if (sc > lo) {
+                lo = sc;
+            }
+            if (sc < hi) {
+                hi = sc;
+            }
+            has_witness = true;
+        }
+    }
+};
+
 struct SearchContext {
     const eval::EvalWeights* pattern{nullptr};
     const ProbCutErrors* probcut_errors{nullptr};
@@ -251,7 +281,8 @@ public:
         int32_t beta,
         ScoreKind kind,
         std::span<int32_t> root_moves,
-        Best& best
+        Best& best,
+        std::array<RootMoveBounds, MAX_MOVES>* root_bounds = nullptr
     );
 
     AbortResult<int32_t> solve_child(uint64_t own, uint64_t opponent, int32_t alpha, int32_t beta, int32_t empties);
@@ -300,7 +331,8 @@ public:
         int32_t beta,
         int32_t& best,
         int32_t& best_move,
-        bool is_root = false
+        bool is_root = false,
+        std::array<RootMoveBounds, MAX_MOVES>* root_bounds = nullptr
     );
 
     void split_task(const Helpers& h, const SplitPoint* point, const TaskSetup& setup, SplitEntry* entry = nullptr) noexcept;
@@ -484,7 +516,8 @@ private:
         int32_t beta,
         ScoreKind kind,
         std::span<int32_t> root_moves,
-        Best& best
+        Best& best,
+        std::array<RootMoveBounds, MAX_MOVES>* root_bounds = nullptr
     );
 
     AbortResult<int32_t> end_local(uint64_t own, uint64_t opponent, int32_t alpha, bool passed, uint64_t legal, int32_t empties);

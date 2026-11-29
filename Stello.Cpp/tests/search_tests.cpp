@@ -1129,13 +1129,28 @@ STELLO_TEST(stopped_solve_score_kinds) {
     {
         const auto [board, player] = find_bench_pos("ffo-40-59.txt", "41");
         const int32_t empties = static_cast<int32_t>(board.empty_count());
-        const SearchResult res = solve_with_move_now_at(
-            board, player, [&](const SearchInfo& info) {
-                return info.depth == empties && info.kind == ScoreKind::WinLossDraw && info.score == 0;
-            });
+        SearchOptions ns_opts;
+        ns_opts.selective = false;
+        search::SearchSignals signals;
+        search::SearchEngine engine(16, ns_opts);
+        bool stopped = false;
+        const auto outcome = engine.search(
+            board,
+            player,
+            SearchLimits::solve(),
+            [&](const SearchInfo& info) {
+                if (!stopped && info.depth == empties && info.kind == ScoreKind::WinLossDraw && info.score == 0) {
+                    stopped = true;
+                    signals.move_now();
+                }
+            },
+            signals);
+        STELLO_CHECK(outcome.ok);
+        STELLO_CHECK(stopped);
+        const SearchResult res = outcome.result;
         STELLO_CHECK(res.kind == ScoreKind::Heuristic);
         STELLO_CHECK_EQ(res.score, 0);
-        STELLO_CHECK_EQ(res.depth, 4);
+        STELLO_CHECK_EQ(res.depth, search::SOLVE_ORDERING_LOOKS);
         STELLO_CHECK(res.mv.square.has_value());
         STELLO_CHECK((board.legal_moves(player) & res.mv.square->bit()) != 0);
     }
@@ -2528,6 +2543,361 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             STELLO_CHECK(tpg_transition_nodes > tpm_transition_nodes);
         }
     }
+}
+
+STELLO_TEST(root_move_bounds_and_exact_short_circuit) {
+    // 1. RootMoveBounds::update unit checks.
+    {
+        search::RootMoveBounds b{};
+        STELLO_CHECK_EQ(b.lo, -64);
+        STELLO_CHECK_EQ(b.hi, 64);
+        STELLO_CHECK(!b.has_witness);
+
+        // Fail low at [-1, 1] lowers hi without setting a witness.
+        b.update(-1, 1, -2);
+        STELLO_CHECK_EQ(b.lo, -64);
+        STELLO_CHECK_EQ(b.hi, -2);
+        STELLO_CHECK(!b.has_witness);
+
+        // Fail high at [-1, 1] raises lo and marks has_witness.
+        search::RootMoveBounds w{};
+        w.update(-1, 1, 6);
+        STELLO_CHECK_EQ(w.lo, 6);
+        STELLO_CHECK_EQ(w.hi, 64);
+        STELLO_CHECK(w.has_witness);
+
+        // Exact hit inside (-64, 64) closes the bracket with witness.
+        w.update(5, 64, 10);
+        STELLO_CHECK_EQ(w.lo, 10);
+        STELLO_CHECK_EQ(w.hi, 10);
+        STELLO_CHECK(w.has_witness);
+    }
+
+    // 2. Parity against exact minimax on small <= 6-empty positions (including -2 loss, +2 win, draw).
+    {
+        const auto all = load_bench_file("endgame-random-low.txt");
+        search::SearchEngine exact_eng(12);
+        SearchOptions non_sel_opts;
+        non_sel_opts.selective = false;
+        search::SearchEngine non_sel_eng(12, non_sel_opts);
+
+        size_t checked = 0;
+        bool saw_neg2 = false;
+        bool saw_pos2 = false;
+        for (const auto& pos : all) {
+            if (pos.board.empty_count() > 6 || pos.board.legal_moves(pos.player) == 0) {
+                continue;
+            }
+            const int32_t truth = exact_minimax(pos.board, pos.player, false);
+            const auto res_sel = exact_eng.search_simple(pos.board, pos.player, SearchLimits::solve());
+            const auto res_ns = non_sel_eng.search_simple(pos.board, pos.player, SearchLimits::solve());
+            STELLO_CHECK(res_sel.kind == ScoreKind::Exact);
+            STELLO_CHECK(res_ns.kind == ScoreKind::Exact);
+            STELLO_CHECK_EQ(res_sel.score, truth);
+            STELLO_CHECK_EQ(res_ns.score, truth);
+            if (truth == -2) {
+                saw_neg2 = true;
+            } else if (truth == 2) {
+                saw_pos2 = true;
+            }
+            if (++checked >= 150 && saw_neg2 && saw_pos2) {
+                break;
+            }
+        }
+        STELLO_CHECK(checked >= 50);
+        STELLO_CHECK(saw_neg2);
+        STELLO_CHECK(saw_pos2);
+    }
+
+    // 3. Synthetic +64 wipeout root and restricted only_moves exactness.
+    {
+        // One empty at h8 flips b8..g8 so Black has all 64 discs (+64 wipeout).
+        const auto wipe = Board::parse(
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XOOOOOO-");
+        STELLO_CHECK(wipe.has_value());
+        search::SearchEngine eng(12);
+        const auto out = eng.search_simple(*wipe, Player::Black, SearchLimits::solve());
+        STELLO_CHECK(out.kind == ScoreKind::Exact);
+        STELLO_CHECK_EQ(out.score, 64);
+        STELLO_CHECK_EQ(exact_minimax(*wipe, Player::Black, false), 64);
+
+        // Two-move root with only_moves restricted to a single move returns its exact minimax score.
+        const auto all = load_bench_file("endgame-random-low.txt");
+        bool checked_only = false;
+        for (const auto& pos : all) {
+            const uint64_t leg = pos.board.legal_moves(pos.player);
+            if (pos.board.empty_count() <= 6 && std::popcount(leg) >= 2) {
+                const uint64_t second_bit = leg & (leg - 1);
+                const uint64_t one_mv = leg ^ second_bit;
+                const Square sq(static_cast<uint8_t>(std::countr_zero(one_mv)));
+                const int32_t mv_truth = -exact_minimax(pos.board.play_unchecked(pos.player, sq.index()), opponent(pos.player), false);
+                const auto res = eng.search(pos.board, pos.player, SearchLimits::solve(), {}, search::no_stop(), one_mv);
+                STELLO_CHECK(res.ok);
+                STELLO_CHECK(res.result.kind == ScoreKind::Exact);
+                STELLO_CHECK_EQ(res.result.score, mv_truth);
+                STELLO_CHECK(res.result.mv.square == sq);
+                checked_only = true;
+                break;
+            }
+        }
+        STELLO_CHECK(checked_only);
+    }
+}
+
+STELLO_TEST(edax_fast_local_ordering_cross_tier_parity) {
+    const auto all = load_bench_file("endgame-random-pass.txt");
+    const cpu::CpuTier saved_tier = cpu::active_tier();
+    struct RestoreTier {
+        cpu::CpuTier tier;
+        ~RestoreTier() { (void)cpu::set_forced_tier(tier); }
+    } restore_tier{saved_tier};
+
+    std::vector<cpu::CpuTier> tiers = {cpu::CpuTier::Portable};
+    if (cpu::has_avx2_bmi2()) {
+        tiers.push_back(cpu::CpuTier::V3);
+    }
+    if (cpu::has_avx512_v4()) {
+        tiers.push_back(cpu::CpuTier::V4);
+    }
+
+    size_t checked = 0;
+    for (const auto& pos : all) {
+        const uint32_t e = pos.board.empty_count();
+        if (e < 7U || e > 13U || pos.board.legal_moves(pos.player) == 0) {
+            continue;
+        }
+        std::optional<int32_t> ref_score;
+        for (const cpu::CpuTier tier : tiers) {
+            STELLO_CHECK(cpu::set_forced_tier(tier));
+            search::SearchEngine eng(12);
+            const auto res = eng.search_simple(pos.board, pos.player, SearchLimits::solve());
+            STELLO_CHECK(res.kind == ScoreKind::Exact);
+            if (!ref_score.has_value()) {
+                ref_score = res.score;
+                if (e <= 10U) {
+                    STELLO_CHECK_EQ(res.score, exact_minimax(pos.board, pos.player, false));
+                }
+            } else {
+                STELLO_CHECK_EQ(res.score, *ref_score);
+            }
+            if (pos.score.has_value()) {
+                STELLO_CHECK_EQ(res.score, *pos.score);
+            }
+        }
+        if (++checked >= 30) {
+            break;
+        }
+    }
+    STELLO_CHECK_EQ(checked, size_t{30});
+}
+
+STELLO_TEST(solve_selective_presearch_and_aspiration_safety) {
+    // 1. MoveNow during Solve selective pre-search or aspiration must never certify ScoreKind::Exact.
+    const auto [ffo40_b, ffo40_p] = find_bench_pos("ffo-40-59.txt", "40");
+    const auto [ffo41_b, ffo41_p] = find_bench_pos("ffo-40-59.txt", "41");
+    {
+        search::SearchEngine eng(14);
+        search::SearchSignals sig;
+        bool aborted_during_sel = false;
+        const auto out = eng.search(
+            ffo40_b, ffo40_p, SearchLimits::solve(),
+            [&](const SearchInfo& info) {
+                if (info.depth == 20 && info.kind == ScoreKind::Heuristic) {
+                    aborted_during_sel = true;
+                    sig.move_now();
+                }
+            },
+            sig);
+        STELLO_CHECK(out.ok);
+        STELLO_CHECK(aborted_during_sel);
+        STELLO_CHECK(out.result.kind != ScoreKind::Exact);
+    }
+    {
+        search::SearchEngine eng(14);
+        search::SearchSignals sig;
+        const auto out = eng.search(
+            ffo41_b, ffo41_p, SearchLimits::solve(),
+            [&](const SearchInfo& info) {
+                if (info.nodes >= 1'500'000ULL) {
+                    sig.move_now();
+                }
+            },
+            sig);
+        STELLO_CHECK(out.ok);
+        STELLO_CHECK(out.result.kind != ScoreKind::Exact);
+    }
+
+    // 2. Non-selective Solve fallback and selective Solve both prove exact draw and win scores, including only_moves.
+    {
+        SearchOptions ns_opts;
+        ns_opts.selective = false;
+        search::SearchEngine ns_eng(14, ns_opts);
+        search::SearchEngine sel_eng(14);
+
+        const auto ns40 = ns_eng.search_simple(ffo40_b, ffo40_p, SearchLimits::solve());
+        const auto sel40 = sel_eng.search_simple(ffo40_b, ffo40_p, SearchLimits::solve());
+        STELLO_CHECK(ns40.kind == ScoreKind::Exact);
+        STELLO_CHECK(sel40.kind == ScoreKind::Exact);
+        STELLO_CHECK_EQ(ns40.score, 38);
+        STELLO_CHECK_EQ(sel40.score, 38);
+        STELLO_CHECK(sel40.mv.square == *Square::parse("a2"));
+
+        const auto ns41 = ns_eng.search_simple(ffo41_b, ffo41_p, SearchLimits::solve());
+        const auto sel41 = sel_eng.search_simple(ffo41_b, ffo41_p, SearchLimits::solve());
+        STELLO_CHECK(ns41.kind == ScoreKind::Exact);
+        STELLO_CHECK(sel41.kind == ScoreKind::Exact);
+        STELLO_CHECK_EQ(ns41.score, 0);
+        STELLO_CHECK_EQ(sel41.score, 0);
+        STELLO_CHECK(sel41.mv.square == *Square::parse("h4"));
+
+        const uint64_t only_a2 = uint64_t{1} << Square::parse("a2")->index();
+        const auto only40 = sel_eng.search(ffo40_b, ffo40_p, SearchLimits::solve(), {}, search::no_stop(), only_a2);
+        STELLO_CHECK(only40.ok);
+        STELLO_CHECK(only40.result.kind == ScoreKind::Exact);
+        STELLO_CHECK_EQ(only40.result.score, 38);
+    }
+
+    // 3. Losing positions with strict negative stability bound (root_stab_hi <= -1) must match exact minimax.
+    {
+        const auto all = load_bench_file("endgame-random-low.txt");
+        search::SearchEngine eng(12);
+        size_t tested = 0;
+        for (const auto& pos : all) {
+            const uint64_t own = pos.board.discs(pos.player);
+            const uint64_t opp = pos.board.discs(opponent(pos.player));
+            const uint64_t leg = pos.board.legal_moves(pos.player);
+            if (pos.board.empty_count() <= 10U && std::popcount(leg) >= 2
+                && std::popcount(endgame::stable::of(opp, own)) >= 33)
+            {
+                const int32_t truth = exact_minimax(pos.board, pos.player, false);
+                const auto res = eng.search_simple(pos.board, pos.player, SearchLimits::solve());
+                STELLO_CHECK(res.kind == ScoreKind::Exact);
+                STELLO_CHECK_EQ(res.score, truth);
+                if (++tested >= 10) {
+                    break;
+                }
+            }
+        }
+        STELLO_CHECK(tested >= 1);
+    }
+}
+
+STELLO_TEST(incremental_endgame_ordering_cross_tier_parity) {
+    const auto all = load_bench_file("endgame-random-pass.txt");
+    const cpu::CpuTier saved_tier = cpu::active_tier();
+    struct RestoreTier {
+        cpu::CpuTier tier;
+        ~RestoreTier() { (void)cpu::set_forced_tier(tier); }
+    } restore_tier{saved_tier};
+
+    std::vector<cpu::CpuTier> tiers = {cpu::CpuTier::Portable};
+    if (cpu::has_avx2_bmi2()) {
+        tiers.push_back(cpu::CpuTier::V3);
+    }
+    if (cpu::has_avx512_v4()) {
+        tiers.push_back(cpu::CpuTier::V4);
+    }
+
+    size_t checked = 0;
+    for (const auto& pos : all) {
+        const uint32_t e = pos.board.empty_count();
+        if (e < 14U || e > 19U || pos.board.legal_moves(pos.player) == 0) {
+            continue;
+        }
+        std::optional<int32_t> ref_score;
+        for (const cpu::CpuTier tier : tiers) {
+            STELLO_CHECK(cpu::set_forced_tier(tier));
+            search::SearchEngine eng(12);
+            const auto res = eng.search_simple(pos.board, pos.player, SearchLimits::solve());
+            STELLO_CHECK(res.kind == ScoreKind::Exact);
+            if (!ref_score.has_value()) {
+                ref_score = res.score;
+            } else {
+                STELLO_CHECK_EQ(res.score, *ref_score);
+            }
+            if (pos.score.has_value()) {
+                STELLO_CHECK_EQ(res.score, *pos.score);
+            }
+        }
+        if (++checked >= 15) {
+            break;
+        }
+    }
+    STELLO_CHECK(checked >= 10);
+}
+
+STELLO_TEST(leaf_solver_close_score_cross_tier_parity) {
+    const auto all = load_bench_file("endgame-random-low.txt");
+    const cpu::CpuTier saved_tier = cpu::active_tier();
+    struct RestoreTier {
+        cpu::CpuTier tier;
+        ~RestoreTier() { (void)cpu::set_forced_tier(tier); }
+    } restore_tier{saved_tier};
+
+    std::vector<cpu::CpuTier> tiers = {cpu::CpuTier::Portable};
+    if (cpu::has_avx2_bmi2()) {
+        tiers.push_back(cpu::CpuTier::V3);
+    }
+    if (cpu::has_avx512_v4()) {
+        tiers.push_back(cpu::CpuTier::V4);
+    }
+
+    size_t checked_close = 0;
+    size_t checked_pass = 0;
+    auto verify_pos = [&](const Board& b, Player pl, int32_t truth) {
+        for (const cpu::CpuTier tier : tiers) {
+            STELLO_CHECK(cpu::set_forced_tier(tier));
+            search::SearchEngine eng(12);
+            const auto res = eng.search_simple(b, pl, SearchLimits::solve());
+            STELLO_CHECK(res.kind == ScoreKind::Exact);
+            STELLO_CHECK_EQ(res.score, truth);
+        }
+    };
+    for (const auto& pos : all) {
+        const uint32_t e = pos.board.empty_count();
+        if (e == 0 || e > 6U) {
+            continue;
+        }
+        uint64_t leg = pos.board.legal_moves(pos.player);
+        if (leg == 0) {
+            continue;
+        }
+        bool has_child_pass = false;
+        while (leg != 0) {
+            const uint32_t sq = static_cast<uint32_t>(std::countr_zero(leg));
+            leg &= (leg - 1ULL);
+            if (const auto child = pos.board.play(pos.player, Square(static_cast<uint8_t>(sq)))) {
+                if (child->legal_moves(opponent(pos.player)) == 0) {
+                    has_child_pass = true;
+                    break;
+                }
+            }
+        }
+        const int32_t truth = exact_minimax(pos.board, pos.player, false);
+        const bool is_close = (truth >= -2 && truth <= 2);
+        if ((!is_close || checked_close >= 20) && (!has_child_pass || checked_pass >= 10)) {
+            continue;
+        }
+        verify_pos(pos.board, pos.player, truth);
+        if (is_close && checked_close < 20) {
+            ++checked_close;
+        }
+        if (has_child_pass && checked_pass < 10) {
+            ++checked_pass;
+        }
+        if (checked_close >= 20 && checked_pass >= 10) {
+            break;
+        }
+    }
+    STELLO_CHECK(checked_close >= 10);
+    STELLO_CHECK(checked_pass >= 3);
 }
 
 } // namespace stello::tests

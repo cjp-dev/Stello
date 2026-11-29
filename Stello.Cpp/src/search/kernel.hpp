@@ -260,7 +260,8 @@ struct Kernel {
         int32_t beta,
         ScoreKind kind,
         std::span<int32_t> root_moves,
-        Best& best
+        Best& best,
+        std::array<RootMoveBounds, MAX_MOVES>* root_bounds = nullptr
     );
     static AbortVoid order_by_evaluation(
         Searcher& s,
@@ -360,7 +361,8 @@ struct Kernel {
         int32_t beta,
         ScoreKind kind,
         std::span<int32_t> root_moves,
-        Best& best
+        Best& best,
+        std::array<RootMoveBounds, MAX_MOVES>* root_bounds = nullptr
     );
 
     // Endgame search routines (endgame/search_impl.hpp)
@@ -506,7 +508,8 @@ struct Kernel {
         int32_t beta,
         int32_t& best,
         int32_t& best_move,
-        bool is_root = false
+        bool is_root = false,
+        std::array<RootMoveBounds, MAX_MOVES>* root_bounds = nullptr
     );
     static AbortResult<int32_t> child_null_window(Searcher& searcher, const MidgameChild& child, int32_t alpha);
     static AbortResult<int32_t> child_window(
@@ -534,7 +537,8 @@ extern template AbortVoid Kernel<cpu::CpuTier::Portable>::split<MidgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 extern template AbortVoid Kernel<cpu::CpuTier::Portable>::split<EndgameChild>(
     Searcher&,
@@ -543,7 +547,8 @@ extern template AbortVoid Kernel<cpu::CpuTier::Portable>::split<EndgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 
 #if STELLO_HAS_X86_64_V3
@@ -614,7 +619,8 @@ extern template AbortVoid Kernel<cpu::CpuTier::V3>::split<MidgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 extern template AbortVoid Kernel<cpu::CpuTier::V3>::split<EndgameChild>(
     Searcher&,
@@ -623,7 +629,8 @@ extern template AbortVoid Kernel<cpu::CpuTier::V3>::split<EndgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 #endif
 
@@ -695,7 +702,8 @@ extern template AbortVoid Kernel<cpu::CpuTier::V4>::split<MidgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 extern template AbortVoid Kernel<cpu::CpuTier::V4>::split<EndgameChild>(
     Searcher&,
@@ -704,7 +712,8 @@ extern template AbortVoid Kernel<cpu::CpuTier::V4>::split<EndgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 #endif
 

@@ -1,0 +1,96 @@
+{
+  "Date": "2026-11-29 08:14",
+  "Positions": "midgame-exact.txt",
+  "Workers": 4,
+  "Results": [
+    {
+      "Engine": "stello",
+      "TimeMs": 200,
+      "Empties": "all",
+      "Positions": 300,
+      "AverageLoss": 0.47333333333333333,
+      "LossMargin": 0.15497394532938386,
+      "BestMoveRate": 0.86,
+      "SolvedRate": 0.06333333333333334,
+      "AverageMs": 196.47195766666655
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 200,
+      "Empties": "28",
+      "Positions": 100,
+      "AverageLoss": 0.46,
+      "LossMargin": 0.2544418617486146,
+      "BestMoveRate": 0.85,
+      "SolvedRate": 0,
+      "AverageMs": 201.8772540000001
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 200,
+      "Empties": "26",
+      "Positions": 100,
+      "AverageLoss": 0.62,
+      "LossMargin": 0.29846030749752156,
+      "BestMoveRate": 0.83,
+      "SolvedRate": 0.01,
+      "AverageMs": 196.46381800000003
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 200,
+      "Empties": "24",
+      "Positions": 100,
+      "AverageLoss": 0.34,
+      "LossMargin": 0.24951393232491534,
+      "BestMoveRate": 0.9,
+      "SolvedRate": 0.18,
+      "AverageMs": 191.07480099999998
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 1000,
+      "Empties": "all",
+      "Positions": 300,
+      "AverageLoss": 0.23333333333333334,
+      "LossMargin": 0.10215459608505438,
+      "BestMoveRate": 0.92,
+      "SolvedRate": 0.4066666666666667,
+      "AverageMs": 901.6506326666669
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 1000,
+      "Empties": "28",
+      "Positions": 100,
+      "AverageLoss": 0.42,
+      "LossMargin": 0.24474050904514513,
+      "BestMoveRate": 0.86,
+      "SolvedRate": 0.05,
+      "AverageMs": 920.4483779999999
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 1000,
+      "Empties": "26",
+      "Positions": 100,
+      "AverageLoss": 0.26,
+      "LossMargin": 0.17312492832657222,
+      "BestMoveRate": 0.91,
+      "SolvedRate": 0.32,
+      "AverageMs": 941.427512
+    },
+    {
+      "Engine": "stello",
+      "TimeMs": 1000,
+      "Empties": "24",
+      "Positions": 100,
+      "AverageLoss": 0.02,
+      "LossMargin": 0.03919999999999998,
+      "BestMoveRate": 0.99,
+      "SolvedRate": 0.85,
+      "AverageMs": 843.0760080000003
+    }
+  ],
+  "Differences": []
+}

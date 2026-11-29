@@ -137,7 +137,8 @@ template AbortVoid Kernel<cpu::CpuTier::V4>::split<MidgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 
 template AbortVoid Kernel<cpu::CpuTier::V4>::split<EndgameChild>(
@@ -147,7 +148,8 @@ template AbortVoid Kernel<cpu::CpuTier::V4>::split<EndgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 
 namespace detail::microbench {

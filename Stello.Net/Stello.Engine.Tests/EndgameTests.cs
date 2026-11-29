@@ -135,10 +135,10 @@ public class EndgameTests
     [Fact]
     public void Solve_MoveNowAfterWldDrawReportsHeuristicEstimate()
     {
-        // FFO #41 (draw, 22 empty): stopping mid-WLD after a drawing move is found reports ScoreKind.Heuristic with the midgame depth and 0 score.
+        // FFO #41 (draw, 22 empty, non-selective): stopping mid-WLD after a drawing move is found reports ScoreKind.Heuristic with the warm-up depth (6) and 0 score.
         Board board = Board.Parse("-OOOOO----OOOOX--OOOOOO-XXXXXOO--XXOOX--OOXOXX----OXXO---OOO--O-");
         using var moveNow = new CancellationTokenSource();
-        var engine = new SearchEngine(hashBits: 16);
+        var engine = new SearchEngine(hashBits: 16, Search.SearchOptions.Default with { Selective = false });
         var stopped = false;
         var progress = new SyncProgress<SearchInfo>(info =>
         {
@@ -154,7 +154,7 @@ public class EndgameTests
         Assert.True(stopped);
         Assert.Equal(ScoreKind.Heuristic, result.Kind);
         Assert.Equal(0, result.Score);
-        Assert.Equal(4, result.Depth);
+        Assert.Equal(6, result.Depth);
         Assert.True(board.IsLegal(Player.Black, result.Move.Square!.Value));
     }
 

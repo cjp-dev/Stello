@@ -264,9 +264,10 @@ AbortResult<ScoreMove> Searcher::solve_iteration(
     int32_t beta,
     ScoreKind kind,
     std::span<int32_t> root_moves,
-    Best& best
+    Best& best,
+    std::array<RootMoveBounds, MAX_MOVES>* root_bounds
 ) {
-    STELLO_TIER_DISPATCH(solve_iteration, *this, board, player, alpha, beta, kind, root_moves, best);
+    STELLO_TIER_DISPATCH(solve_iteration, *this, board, player, alpha, beta, kind, root_moves, best, root_bounds);
 }
 
 AbortResult<bool> Searcher::lazy_smp_midgame(
@@ -391,9 +392,10 @@ AbortResult<ScoreMove> Searcher::solve_root(
     int32_t beta,
     ScoreKind kind,
     std::span<int32_t> root_moves,
-    Best& best
+    Best& best,
+    std::array<RootMoveBounds, MAX_MOVES>* root_bounds
 ) {
-    STELLO_TIER_DISPATCH(solve_root, *this, board, player, alpha, beta, kind, root_moves, best);
+    STELLO_TIER_DISPATCH(solve_root, *this, board, player, alpha, beta, kind, root_moves, best, root_bounds);
 }
 
 AbortResult<int32_t> Searcher::evaluate_leaf(const Board& board, Player player) {

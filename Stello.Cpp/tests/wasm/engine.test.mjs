@@ -212,14 +212,14 @@ test('Move Now in Exact keeps an improved best move, and after a WLD draw report
     assert.equal(res40.Depth, 20);
     assert.equal(squareName(res40.Square), 'a2');
 
-    // FFO #41 (draw, 22 empty): stopping mid-WLD after a drawing move reports ScoreKind.Heuristic with the midgame depth and 0 score.
+    // FFO #41 (draw, 22 empty): stopping mid-aspiration after selective pre-search reports Heuristic (never Exact).
     engine.init(undefined, 16);
     let stopped41 = false;
     const pos41 = ffo.get('41');
     const res41 = run(request(pos41, { mode: 3, hashBits: 16 }), {
         progress: json => {
             const p = JSON.parse(json);
-            if (!stopped41 && p.Depth === 22 && kinds[p.Kind] === 'WinLossDraw' && p.Score === 0) {
+            if (!stopped41 && p.Depth === 22 && kinds[p.Kind] === 'Exact') {
                 stopped41 = true;
             }
         },
@@ -227,8 +227,7 @@ test('Move Now in Exact keeps an improved best move, and after a WLD draw report
     });
     assert.ok(stopped41);
     assert.equal(kinds[res41.Kind], 'Heuristic');
-    assert.equal(res41.Score, 0);
-    assert.equal(res41.Depth, 4);
+    assert.equal(res41.Depth, 22);
     assert.equal(((pos41.black | pos41.white) & (1n << BigInt(res41.Square))), 0n);
 
     engine.init(undefined, 19);

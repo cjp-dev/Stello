@@ -12,6 +12,7 @@
 # Updated 2026-11-27 (Plans/making-stello-6-0-findings.md, phase 4 item 2 review fix): preserve the move supporting the retained same-level lower bound in table.cpp; 52 midgame d10 node counts updated (-1,449 nodes net; g01e48 23,212 -> 23,208) with 105/105 exact move, score, kind, and depth parity and 0 FFO #40-44 node changes.
 # Updated 2026-11-28 (Plans/making-stello-6-0-findings.md, phase 4 item 3A-1): dedicated eval1_nws/eval2_nws and look=2 static priority NWS kernels; midgame d10 and 4 FFO #40-44 (+91 nodes) counts updated with 105/105 move, kind, and depth parity, 5/5 FFO exact score parity, and 3 selective-on midgame score shifts (g05e42 287->112, g14e36 325->375, g18e30 4093->4293; 100% exact under selective=off).
 # Updated 2026-11-28 (Plans/making-stello-6-0-findings.md, phase 4 item 4): ETC parent TT store (cost=0) and recursive midgame ProbCut (probcut_level < 2); midgame d10 counts updated (net -681,009 nodes, 4 selective-on shifts), with 5/5 FFO #40-44 signatures unchanged and 100% selective=off parity.
+# Updated 2026-11-29 (Plans/making-stello-6-0-findings.md, phase 5): Edax-style 11-13e local ordering (2A), Solve warm-up look=6 (3A), Solve selective pre-search from 20e (3B), root stability bounds & +-2 aspiration (3C), stage-dependent selective floors 14/9 (3D), and incremental PatternState endgame ordering (4B); 100/100 midgame signatures and all 105 moves, scores, kinds, and depths unchanged, FFO #40-44 node sum updated (121,968,686 -> 95,723,511, -21.5%).
 midgame.txt g01e48 depth=10 c4 -18 Heuristic 10 31426
 midgame.txt g01e42 depth=10 c3 668 Heuristic 10 63028
 midgame.txt g01e36 depth=10 b6 1587 Heuristic 10 42305
@@ -112,8 +113,8 @@ midgame.txt g20e42 depth=10 c2 -1000 Heuristic 10 23877
 midgame.txt g20e36 depth=10 f8 -1150 Heuristic 10 8537
 midgame.txt g20e30 depth=10 f6 -2387 Heuristic 10 6890
 midgame.txt g20e26 depth=10 b2 -3175 Heuristic 10 7993
-ffo-40-59.txt 40 solve a2 38 Exact 20 13338384
-ffo-40-59.txt 41 solve h4 0 Exact 22 13427564
-ffo-40-59.txt 42 solve g2 6 Exact 22 25490662
-ffo-40-59.txt 43 solve c7 -12 Exact 23 55744480
-ffo-40-59.txt 44 solve d2 -14 Exact 23 13967296
+ffo-40-59.txt 40 solve a2 38 Exact 20 11514119
+ffo-40-59.txt 41 solve h4 0 Exact 22 13571915
+ffo-40-59.txt 42 solve g2 6 Exact 22 23955787
+ffo-40-59.txt 43 solve c7 -12 Exact 23 36922491
+ffo-40-59.txt 44 solve d2 -14 Exact 23 9759199

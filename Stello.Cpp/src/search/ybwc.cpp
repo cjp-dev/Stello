@@ -47,9 +47,10 @@ AbortVoid Searcher::split(
     int32_t beta,
     int32_t& best,
     int32_t& best_move,
-    bool is_root
+    bool is_root,
+    std::array<RootMoveBounds, MAX_MOVES>* root_bounds
 ) {
-    STELLO_TIER_DISPATCH(split, *this, children, alpha, beta, best, best_move, is_root);
+    STELLO_TIER_DISPATCH(split, *this, children, alpha, beta, best, best_move, is_root, root_bounds);
 }
 
 template AbortVoid Searcher::split<MidgameChild>(
@@ -58,7 +59,8 @@ template AbortVoid Searcher::split<MidgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 
 template AbortVoid Searcher::split<EndgameChild>(
@@ -67,7 +69,8 @@ template AbortVoid Searcher::split<EndgameChild>(
     int32_t,
     int32_t&,
     int32_t&,
-    bool
+    bool,
+    std::array<RootMoveBounds, MAX_MOVES>*
 );
 
 } // namespace stello::search
