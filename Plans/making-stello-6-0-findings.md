@@ -838,3 +838,17 @@ Addressed all implementation, test, match-runner, and documentation items from [
    - **`llvm-objdump -d` `zmm` check:** `0` matches across `clang-release`, `clang-native`, and `msvc-release` `stello-cpp.exe`.
    - **`.NET` Release (`Stello.Net/Stello.Net.slnx` + `windows-ffi`):** `Stello.Engine.Tests` `522/522` (`9 s`), `Egaroucid.Engine.Tests` `120 passed, 0 failed, 8 skipped` (`35 s`), `Stello.Net.Tests` `127/127` (`20 s`).
    - **WASM ST & MT Node tests (`engine.test.mjs` + `engine-mt.test.mjs`):** `20/20` passed (`3.52 s`).
+
+### Phase 4 Item 5 Review Matches (2026-11-28)
+Executed the five paired `15 s/game` screening and ablation matches from [Phase 4 item 5 review and fixes.md](Phase%204%20item%205%20review%20and%20fixes.md) (`starts-v6.txt`, `587` starts / `1,174` games each, `hash-bits=19`, `book=off`, `--workers 8`, with `TimePerGame` clock-overrun tracking enabled):
+
+| Match | Side B vs Side A | Score (95 % CI) | Elo (95 % CI) | LOS | Overruns (A / B) | Flag-Adj. | Time/g (A / B) | Avg Depth (A / B) | Report |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | `handover_ctrl` vs `79d5f0f` | `579.5/1,174` (`49.4 %`, `48.3–50.5 %`) | `−4` (`−12..+3`) | `12.7 %` | `0 / 0` | `49.4 %` | `7.9 s / 7.2 s` | `26.10 / 25.90` | [37m 05s](benchmark-results/match_p4_r5_handover_vs_79d5f0f_game15s.md) |
+| 2 | `candA_look7` vs `handover_ctrl` | `585.5/1,174` (`49.9 %`, `48.6–51.1 %`) | `−1` (`−10..+8`) | `42.0 %` | `0 / 0` | `49.9 %` | `7.2 s / 7.1 s` | `25.93 / 25.80` | [35m 07s](benchmark-results/match_p4_r5_candA_vs_ctrl_game15s.md) |
+| 3 | `candB_single_drop` vs `handover_ctrl` | `596/1,174` (`50.8 %`, `49.7–51.9 %`) | `+5` (`−2..+13`) | `91.5 %` | `0 / 0` | `50.8 %` | `7.2 s / 7.2 s` | `25.91 / 25.81` | [35m 25s](benchmark-results/match_p4_r5_candB_vs_ctrl_game15s.md) |
+| 4 | `ext_plus_exit` (`handover_ctrl`) vs `ext_only` | `601.5/1,174` (`51.2 %`, `49.8–52.6 %`) | `+9` (`−1..+18`) | `96.0 %` | `0 / 0` | `51.2 %` | `7.4 s / 7.2 s` | `26.32 / 25.86` | [35m 53s](benchmark-results/match_p4_r5_ctrl_vs_extonly_game15s.md) |
+| 5 | `handover_ctrl` vs `fixed_128` | `597.5/1,174` (`50.9 %`, `49.4–52.4 %`) | `+6` (`−4..+17`) | `87.4 %` | `0 / 0` | `50.9 %` | `7.2 s / 7.2 s` | `26.10 / 25.82` | [35m 31s](benchmark-results/match_p4_r5_ctrl_vs_fixed128_game15s.md) |
+
+- **Match 5 budget calibration:** On `30` disjoint `starts.txt` openings (`60` games, `2m 04s`), `fixed_128` (`1.28×` ordinary midgame budget, keeping `base_mid_hard_ms`, selective handover, `for_solver_capped`, and zero extensions/early exit) matched `handover_ctrl` within `0.06 s/g` (`7.57 s/g` vs `7.51 s/g`), and both sides spent exactly `7.2 s/g` in Match 5 (`0` overruns).
+- **Disposition:** Kept `52de969` (`handover_ctrl`) unchanged: zero clock overruns across all `5,870` games; selective handover restoration saved `0.7 s/g` with no statistically significant regression (`49.4 %`, CI `48.3–50.5 %`); Candidates A and B did not clear the lower-95 %-CI `> 50 %` gate and were not promoted; heuristic early exit saved `0.2 s/g` while trending `+9` Elo (`96.0 %` LOS); and `5D-TPG` outscored an equal-time static `1.28×` midgame budget increase (`50.9 %`, `+6` Elo, `87.4 %` LOS). No `30 s/game` confirmation matches needed.
