@@ -1,0 +1,199 @@
+{
+  "Date": "2026-11-30 12:10",
+  "Positions": "midgame-exact.txt",
+  "Workers": 8,
+  "Results": [
+    {
+      "Engine": "p5",
+      "TimeMs": 200,
+      "Empties": "all",
+      "Positions": 300,
+      "AverageLoss": 0.4266666666666667,
+      "LossMargin": 0.13995924787779482,
+      "BestMoveRate": 0.8666666666666667,
+      "SolvedRate": 0.13,
+      "AverageMs": 196.58525566666663
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 200,
+      "Empties": "all",
+      "Positions": 300,
+      "AverageLoss": 0.49333333333333335,
+      "LossMargin": 0.16123132590586436,
+      "BestMoveRate": 0.8633333333333333,
+      "SolvedRate": 0.11666666666666667,
+      "AverageMs": 195.84546899999998
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 200,
+      "Empties": "28",
+      "Positions": 100,
+      "AverageLoss": 0.46,
+      "LossMargin": 0.2544418617486146,
+      "BestMoveRate": 0.85,
+      "SolvedRate": 0.01,
+      "AverageMs": 204.75237400000006
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 200,
+      "Empties": "28",
+      "Positions": 100,
+      "AverageLoss": 0.52,
+      "LossMargin": 0.27645693693557033,
+      "BestMoveRate": 0.84,
+      "SolvedRate": 0,
+      "AverageMs": 204.326269
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 200,
+      "Empties": "26",
+      "Positions": 100,
+      "AverageLoss": 0.58,
+      "LossMargin": 0.29108847903388857,
+      "BestMoveRate": 0.84,
+      "SolvedRate": 0.04,
+      "AverageMs": 196.60062400000004
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 200,
+      "Empties": "26",
+      "Positions": 100,
+      "AverageLoss": 0.74,
+      "LossMargin": 0.3595978090067068,
+      "BestMoveRate": 0.83,
+      "SolvedRate": 0.05,
+      "AverageMs": 198.04106299999995
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 200,
+      "Empties": "24",
+      "Positions": 100,
+      "AverageLoss": 0.24,
+      "LossMargin": 0.16032403551444296,
+      "BestMoveRate": 0.91,
+      "SolvedRate": 0.34,
+      "AverageMs": 188.402769
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 200,
+      "Empties": "24",
+      "Positions": 100,
+      "AverageLoss": 0.22,
+      "LossMargin": 0.1565523296511168,
+      "BestMoveRate": 0.92,
+      "SolvedRate": 0.3,
+      "AverageMs": 185.16907500000005
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 1000,
+      "Empties": "all",
+      "Positions": 300,
+      "AverageLoss": 0.17333333333333334,
+      "LossMargin": 0.09231490738555675,
+      "BestMoveRate": 0.9433333333333334,
+      "SolvedRate": 0.55,
+      "AverageMs": 861.2221650000002
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 1000,
+      "Empties": "all",
+      "Positions": 300,
+      "AverageLoss": 0.16666666666666666,
+      "LossMargin": 0.09339418306271352,
+      "BestMoveRate": 0.95,
+      "SolvedRate": 0.5433333333333333,
+      "AverageMs": 858.7765066666669
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 1000,
+      "Empties": "28",
+      "Positions": 100,
+      "AverageLoss": 0.4,
+      "LossMargin": 0.24286239193037143,
+      "BestMoveRate": 0.87,
+      "SolvedRate": 0.11,
+      "AverageMs": 919.5995029999998
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 1000,
+      "Empties": "28",
+      "Positions": 100,
+      "AverageLoss": 0.38,
+      "LossMargin": 0.24726432427789885,
+      "BestMoveRate": 0.89,
+      "SolvedRate": 0.1,
+      "AverageMs": 911.4008259999995
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 1000,
+      "Empties": "26",
+      "Positions": 100,
+      "AverageLoss": 0.1,
+      "LossMargin": 0.11653932444207041,
+      "BestMoveRate": 0.97,
+      "SolvedRate": 0.6,
+      "AverageMs": 917.66082
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 1000,
+      "Empties": "26",
+      "Positions": 100,
+      "AverageLoss": 0.1,
+      "LossMargin": 0.11653932444207041,
+      "BestMoveRate": 0.97,
+      "SolvedRate": 0.59,
+      "AverageMs": 933.0752119999999
+    },
+    {
+      "Engine": "p5",
+      "TimeMs": 1000,
+      "Empties": "24",
+      "Positions": 100,
+      "AverageLoss": 0.02,
+      "LossMargin": 0.03919999999999998,
+      "BestMoveRate": 0.99,
+      "SolvedRate": 0.94,
+      "AverageMs": 746.406172
+    },
+    {
+      "Engine": "a1",
+      "TimeMs": 1000,
+      "Empties": "24",
+      "Positions": 100,
+      "AverageLoss": 0.02,
+      "LossMargin": 0.03919999999999998,
+      "BestMoveRate": 0.99,
+      "SolvedRate": 0.94,
+      "AverageMs": 731.853482
+    }
+  ],
+  "Differences": [
+    {
+      "TimeMs": 200,
+      "First": "p5",
+      "Second": "a1",
+      "Difference": -0.06666666666666667,
+      "Margin": 0.1211422902123336
+    },
+    {
+      "TimeMs": 1000,
+      "First": "p5",
+      "Second": "a1",
+      "Difference": 0.006666666666666667,
+      "Margin": 0.02925701636047934
+    }
+  ]
+}

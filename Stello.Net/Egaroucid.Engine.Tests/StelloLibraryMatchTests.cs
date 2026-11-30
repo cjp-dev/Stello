@@ -761,4 +761,209 @@ public sealed class Phase1CliRegressionTests
         Assert.Equal("1-5", group.Empties);
         Assert.Equal(1, group.Positions);
     }
+
+    [Fact]
+    public void TrainingData_CanonicalBoardHashIsInvariantAcrossAllEightD4Symmetries()
+    {
+        ulong own = 0x0008_1C22_0400_8001UL;
+        ulong opp = 0x0104_0210_1808_0040UL;
+        Assert.Equal(0UL, own & opp);
+
+        static ulong TransformRef(ulong b, int sym)
+        {
+            ulong res = 0;
+            for (int sq = 0; sq < 64; sq++)
+            {
+                if ((b & (1UL << sq)) == 0) continue;
+                int r = sq >> 3, c = sq & 7;
+                if ((sym & 1) != 0) c = 7 - c;
+                if ((sym & 2) != 0) r = 7 - r;
+                if ((sym & 4) != 0) (r, c) = (c, r);
+                res |= 1UL << ((r << 3) | c);
+            }
+            return res;
+        }
+
+        ulong expectedHash = Trainer::Stello.Trainer.TrainingData.CanonicalBoardHash(own, opp);
+        var distinct = new HashSet<(ulong, ulong)>();
+        for (int sym = 0; sym < 8; sym++)
+        {
+            ulong sOwn = TransformRef(own, sym);
+            ulong sOpp = TransformRef(opp, sym);
+            distinct.Add((sOwn, sOpp));
+            Assert.Equal(expectedHash, Trainer::Stello.Trainer.TrainingData.CanonicalBoardHash(sOwn, sOpp));
+        }
+        Assert.Equal(8, distinct.Count);
+    }
+
+    [Fact]
+    public void TrainingData_SplitOfV6CoversAllFourDisjointSplitsWithExpectedShares()
+    {
+        var counts = new int[4];
+        for (ulong i = 0; i < 10_000; i++)
+        {
+            var split = Trainer::Stello.Trainer.TrainingData.SplitOfV6(Trainer::Stello.Trainer.TrainingData.Hash(i, 42));
+            counts[(int)split]++;
+        }
+        Assert.InRange(counts[(int)Trainer::Stello.Trainer.Split.Validation], 140, 260);
+        Assert.InRange(counts[(int)Trainer::Stello.Trainer.Split.Test], 140, 260);
+        Assert.InRange(counts[(int)Trainer::Stello.Trainer.Split.Mpc], 140, 260);
+        Assert.InRange(counts[(int)Trainer::Stello.Trainer.Split.Train], 9200, 9600);
+        Assert.Equal(10_000, counts.Sum());
+    }
+
+    [Fact]
+    public void LabeledData_BinaryRoundTripAndEvaluatePositionHandlesPassesAndForcedMoves()
+    {
+        string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"stello-lab-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var s1 = new Trainer::Stello.Trainer.LabeledSample(
+                0x0000_0008_1000_0000UL,
+                0x0000_0010_0800_0000UL,
+                -125,
+                Trainer::Stello.Trainer.LabeledKind.DeepHeuristic,
+                14,
+                Trainer::Stello.Trainer.LabeledSource.SelfPlayRoot,
+                1,
+                75);
+            var s2 = new Trainer::Stello.Trainer.LabeledSample(
+                0xFFFF_FFFF_FFFF_FFFEUL,
+                0x0000_0000_0000_0000UL,
+                6400,
+                Trainer::Stello.Trainer.LabeledKind.ExactEndgame,
+                1,
+                Trainer::Stello.Trainer.LabeledSource.ForcedPass,
+                1,
+                0);
+
+            string labPath = System.IO.Path.Combine(tempDir, "sample.lab");
+            Trainer::Stello.Trainer.LabeledData.WriteSamples(labPath, [s1, s2]);
+            Trainer::Stello.Trainer.LabeledSample[] readLab = Trainer::Stello.Trainer.LabeledData.ReadSamples(labPath);
+            Assert.Equal(2, readLab.Length);
+            Assert.Equal(s1, readLab[0]);
+            Assert.Equal(s2, readLab[1]);
+
+            var grp = new Trainer::Stello.Trainer.SiblingGroup(5, 1, [s1, s2]);
+            string sibPath = System.IO.Path.Combine(tempDir, "group.sib");
+            Trainer::Stello.Trainer.SiblingGroup.WriteAll(sibPath, [grp]);
+            List<Trainer::Stello.Trainer.SiblingGroup> readSib = Trainer::Stello.Trainer.SiblingGroup.ReadAll(sibPath);
+            Trainer::Stello.Trainer.SiblingGroup got = Assert.Single(readSib);
+            Assert.Equal((byte)5, got.ChildDiscs);
+            Assert.Equal((ushort)1, got.Flags);
+            Assert.Equal(2, got.Children.Length);
+            Assert.Equal(s1, got.Children[0]);
+
+            // Construct a position where Own has NO legal moves (forced pass to Opponent with 1 empty square left).
+            ulong opp = 0xFFFF_FFFF_FFFF_FFFCUL; // sq 2..63 Opp, sq 0 & 1 not in opp
+            ulong own = 1UL << 1;                // sq 1 is Own, sq 0 is Empty -> Opp plays sq0 -> -64 for Own
+            Assert.Equal(0UL, own & opp);
+            Assert.Equal(0UL, Stello.Engine.Bitboards.LegalMoves(own, opp));
+            Assert.NotEqual(0UL, Stello.Engine.Bitboards.LegalMoves(opp, own));
+
+            var engine = new Stello.Engine.SearchEngine(14, Stello.Engine.Search.SearchOptions.Default);
+            (short scoreCenti, Trainer::Stello.Trainer.LabeledKind kind, _, ushort unc, bool forcedPass) =
+                Trainer::Stello.Trainer.LabeledData.EvaluatePosition(engine, own, opp, 10, 10, 10);
+            Assert.True(forcedPass);
+            Assert.Equal(Trainer::Stello.Trainer.LabeledKind.ExactEndgame, kind);
+            Assert.Equal((ushort)0, unc);
+            Assert.Equal((short)-6400, scoreCenti);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void PairwiseLoss_AnalyticalGradientMatchesFiniteDifferences()
+    {
+        var set = Stello.Engine.Evaluation.PatternSet.ByName("classic11");
+        var folded = new Trainer::Stello.Trainer.FoldedIndex(set);
+        int weightCount = folded.Count + Stello.Engine.Evaluation.EvalWeights.MobilityWeightsPerStage;
+        var weights = new double[weightCount];
+        var rng = new Random(12345);
+        for (int i = 0; i < weights.Length; i++)
+        {
+            weights[i] = (rng.NextDouble() - 0.5) * 0.2;
+        }
+
+        var bRoot = Stello.Engine.Board.Initial;
+        var c1 = bRoot.Play(Stello.Engine.Player.Black, Stello.Engine.Square.Parse("d3"));
+        var c2 = bRoot.Play(Stello.Engine.Player.Black, Stello.Engine.Square.Parse("c4"));
+        ulong own1 = c1.Discs(Stello.Engine.Player.White), opp1 = c1.Discs(Stello.Engine.Player.Black);
+        ulong own2 = c2.Discs(Stello.Engine.Player.White), opp2 = c2.Discs(Stello.Engine.Player.Black);
+
+        var scalars = new (ulong, ulong, double, double)[]
+        {
+            (own1, opp1, 2.5, 1.0),
+            (own2, opp2, -1.5, 3.0),
+        };
+        var pairs = new (ulong, ulong, double, ulong, ulong, double, double)[]
+        {
+            (own1, opp1, 2.5, own2, opp2, -1.5, 0.5),
+        };
+
+        const double prior = 0.25;
+        (_, double[] analyticGrad) = Trainer::Stello.Trainer.TrainCommand.ComputeBatchLossAndGradForTest(
+            folded, scalars, pairs, weights, prior, mobility: true);
+
+        const double eps = 1e-6;
+        int checkedNonZero = 0;
+        for (int j = 0; j < weightCount; j++)
+        {
+            if (Math.Abs(analyticGrad[j]) < 1e-8)
+            {
+                continue;
+            }
+
+            double orig = weights[j];
+            weights[j] = orig + eps;
+            (double lossPlus, _) = Trainer::Stello.Trainer.TrainCommand.ComputeBatchLossAndGradForTest(
+                folded, scalars, pairs, weights, prior, mobility: true);
+            weights[j] = orig - eps;
+            (double lossMinus, _) = Trainer::Stello.Trainer.TrainCommand.ComputeBatchLossAndGradForTest(
+                folded, scalars, pairs, weights, prior, mobility: true);
+            weights[j] = orig;
+
+            double fd = (lossPlus - lossMinus) / (2.0 * eps);
+            Assert.InRange(Math.Abs(analyticGrad[j] - fd), 0.0, 1e-5);
+            checkedNonZero++;
+        }
+
+        Assert.True(checkedNonZero > 5, $"Expected > 5 active gradients, saw {checkedNonZero}.");
+    }
+
+    [Fact]
+    public void CoordRound_ZeroPreservesMinAppearAndNeverRegressesValidation()
+    {
+        var featureBase = new[] { 0, 2 };
+        var train = new Trainer::Stello.Trainer.TrainCommand.Encoded(3, featureBase, [1.0f, 1.0f, 0.0f]);
+        train.Row(0)[0] = 0; train.Row(0)[1] = 0;
+        train.Row(1)[0] = 0; train.Row(1)[1] = 1;
+        train.Row(2)[0] = 1; train.Row(2)[1] = 0;
+
+        var val = new Trainer::Stello.Trainer.TrainCommand.Encoded(2, featureBase, [1.0f, 1.0f]);
+        val.Row(0)[0] = 0; val.Row(0)[1] = 0;
+        val.Row(1)[0] = 0; val.Row(1)[1] = 1;
+
+        // Feature 3 is unvisited / pruned zero (0.0); features 0,1,2 sit between 1/16 grid ticks so rounding choices interact.
+        double[] weights = [0.53, 0.02, 0.49, 0.0];
+        const int units = 16;
+
+        (double[] rounded, double valBefore, double valAfter, _, _) =
+            Trainer::Stello.Trainer.CoordRoundOptimizer.Optimize(4, weights, units, train, val);
+
+        Assert.Equal(0.0, rounded[3]);
+        Assert.True(valAfter <= valBefore + 1e-12);
+        foreach (double w in rounded)
+        {
+            double scaled = w * units;
+            Assert.InRange(Math.Abs(scaled - Math.Round(scaled)), 0.0, 1e-9);
+        }
+    }
 }

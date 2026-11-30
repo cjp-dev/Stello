@@ -13,9 +13,9 @@ internal static class TrainerProgram
     private const string Usage = """
         Usage: Stello.Trainer <command> [options]
 
-          convert [--data <folder>] [--out <folder>] [--cap 10000000] [--workers N] [--max-files N]
+          convert [--data <folder>] [--out <folder>] [--cap 10000000] [--split-mode legacy|v6] [--workers N] [--max-files N]
                                     Convert Egaroucid's training data (default: Training data) into binary files of
-                                    positions with final scores, split into training, validation and test
+                                    positions with final scores, split into training, validation, test (and mpc under v6)
                                     (default: Training data/stello-bin). Never commit or share the result.
           train --out <file> [--set classic11] [--stages 15] [--data <folder>] [--max-per-discs 2000000]
                 [--min-discs 4] [--max-discs 64] [--smooth 2] [--loops 1000] [--rate 0.05] [--patience 20]
@@ -24,10 +24,15 @@ internal static class TrainerProgram
           report --model <file> [--data <folder>] [--max-per-discs N] [--name <name>]
                                     The model's error on the test positions per number of empty squares, next to
                                     Stello 1 (scaled) and the Egaroucid port.
-          mpc [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--workers N] [--out <file.csv>] | mpc --fit <file.csv>
-          mpc-end [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--workers N] [--out <file.csv>] | mpc-end --fit <file.csv>
+          mpc [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--split auto|mpc|test] [--workers N] [--out <file.csv>] | mpc --fit <file.csv>
+          mpc-end [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--split auto|mpc|test] [--workers N] [--out <file.csv>] | mpc-end --fit <file.csv>
                                     Search test positions without selectivity to every depth and fit the Multi-ProbCut
                                     error model (the spread of deep minus shallow values).
+          relabel-a1 [options]      Relabel Stage 0 positions with Stello deep search / exact endgame.
+          selfplay-a1 [options]     Generate Stage 0-split self-play roots, sibling groups, book, and forced passes.
+          regret-set-v6 [options]   Build untouched Stage 0 Split.Test full-child regret benchmark (.sib).
+          crosscheck-a1 [options]   Cross-check labels and sibling rank agreement vs Edax AVX and Egaroucid C++.
+          eval-regret --model <f>   Measure fixed-depth selective=off move regret and static error breakdown.
         """;
 
     public static int Main(string[] args)
@@ -54,6 +59,11 @@ internal static class TrainerProgram
                 "size" => SizeCommand.Run(options),
                 "mpc" => MpcCommand.Run(options),
                 "mpc-end" => MpcCommand.RunEnd(options),
+                "relabel-a1" => GenerateA1Command.Relabel(options),
+                "selfplay-a1" => GenerateA1Command.SelfPlay(options),
+                "regret-set-v6" => GenerateA1Command.RegretSet(options),
+                "crosscheck-a1" => GenerateA1Command.CrossCheck(options),
+                "eval-regret" => RegretCommand.Run(options),
                 _ => Fail(Usage),
             };
         }

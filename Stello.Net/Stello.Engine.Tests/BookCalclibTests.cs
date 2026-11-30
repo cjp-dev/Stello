@@ -34,9 +34,9 @@ public class BookCalclibTests
         Assert.Equal(replies[0].Entry.Effort, new BookEffort(EffortKind.Depth, 4, 4, OpeningBook.EngineVersion));
         Assert.True(BookAnalysis.Consistency(book).IsConsistent);
 
-        // With threshold: 0 on a position that already holds the depth-4 best move (c3 = -312 vs c5 = -325),
+        // With threshold: 0 on a position that already holds the depth-4 best move (c5 = 193 vs c3 = 62),
         // nothing weaker should be added.
-        OpeningBook narrow = BookTestData.ReadText(Header + $"d3 c3:{BookTestData.Entry(book, "d3", "c3").Value}:H:4ply:d4:v5\n");
+        OpeningBook narrow = BookTestData.ReadText(Header + $"d3 c5:{BookTestData.Entry(book, "d3", "c5").Value}:H:4ply:d4:v5\n");
         new BookCalclib(narrow, SearchLimits.FixedDepth(4), threshold: 0, maxPly: 10, maxAdds: 3, workers: 1, hashBits: 10)
             .Run(null, null, 0, CancellationToken.None);
         Assert.Single(BookTestData.Replies(narrow, "d3"));
@@ -144,16 +144,16 @@ public class BookCalclibTests
         Assert.Equal(120, linkedEntry.Value);
         Assert.Equal(default, linkedEntry.Effort);
 
-        // Case 2: d3 already has c3 (-312, best at depth 4) and e3 is omitted; c5 (-325) is within threshold 5000
-        // of -312, so c5 is added on round 0, does NOT beat bestRaw (-312), and stops (leaving e3 unadded!).
-        OpeningBook stopBook = BookTestData.ReadText(Header + "d3 c3:-312:H:4ply:d4:v5\n");
+        // Case 2: d3 already has c5 (193, best at depth 4) and c3 is omitted; e3 (31) is within threshold 5000
+        // of 193 and picked first from {c3, e3}, so e3 is added on round 0, does NOT beat bestRaw (193), and stops (leaving c3 unadded!).
+        OpeningBook stopBook = BookTestData.ReadText(Header + "d3 c5:193:H:4ply:d4:v5\n");
         new BookCalclib(stopBook, SearchLimits.FixedDepth(4), threshold: 5000, maxPly: 10, maxAdds: 3, workers: 1, hashBits: 10)
             .Run(null, null, 0, CancellationToken.None);
 
         List<(Move Move, BookEntry Entry)> stopReplies = BookTestData.Replies(stopBook, "d3");
         Assert.Equal(2, stopReplies.Count);
-        Assert.Contains(stopReplies, r => r.Move.ToString() == "c5");
-        Assert.DoesNotContain(stopReplies, r => r.Move.ToString() == "e3");
+        Assert.Contains(stopReplies, r => r.Move.ToString() == "e3");
+        Assert.DoesNotContain(stopReplies, r => r.Move.ToString() == "c3");
     }
 
     private static HashSet<BookKey> AllKeysExcept(OpeningBook book, BookKey keep)

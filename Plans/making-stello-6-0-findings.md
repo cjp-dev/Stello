@@ -1034,3 +1034,143 @@ All parallel YBWC splits were retuned at compile time in [engine.hpp](../Stello.
 | **`500 ms` `1t`** ([json](benchmark-results/match_p5_vs_p4_500ms_1t.json), [md](benchmark-results/match_p5_vs_p4_500ms_1t.md)) | `1,174` | `+457 =311 -406` (**`52.2 %`**) | **`+15`** (`+4..+26`, `99.7 %`) | **`+0.2 ± 0.1`** | `23.6` vs `23.2`e | `25.40` vs `25.10` | **`p5` stronger (`p = 0.003`)** |
 | **`2,000 ms` `1t`** ([json](benchmark-results/match_p5_vs_p4_2000ms_1t.json), [md](benchmark-results/match_p5_vs_p4_2000ms_1t.md)) | `600` | `+220 =183 -197` (**`51.9 %`**) | **`+13`** (`+1..+26`, `98.0 %`) | **`+0.2 ± 0.1`** | `25.7` vs `25.3`e | `28.68` vs `28.33` | **`p5` stronger (`p = 0.020`)** |
 | **`500 ms` `8t`** ([json](benchmark-results/match_p5_vs_p4_500ms_8t.json), [md](benchmark-results/match_p5_vs_p4_500ms_8t.md)) | `600` | `+206 =180 -214` (`49.3 %`) | `-5` (`-22..+13`, `30.1 %`) | `-0.1 ± 0.2` | `26.1` vs `25.8`e | `28.60` vs `28.26` | **Statistical parity** |
+
+---
+
+## Phase 6: Evaluation (Decision-Focused Training & Track A1)
+
+Control model: shipped `stello-eval.bin` (`egaroucid16 + mobility` × 60 stages, Format v3, `16` units/disc). Control binary snapshot: `Stello.Cpp/ref/stello_engine_p5.dll` (`SHA-256: E7FFDD625298E5E847E79FD4FEA0D3B3F3D2FDEFFA113717908F320C6414315E`, clean `clang-release` Phase 5 build at `ce0fe7e`).
+
+### Stage 0 — Disjoint Splits (`Training data/stello-bin-v6`) & `MpcCommand` Fix
+
+- **Symmetry-invariant opening-family splits ([TrainingData.cs](../Stello.Net/tools/Stello.Trainer/TrainingData.cs), [ConvertCommand.cs](../Stello.Net/tools/Stello.Trainer/ConvertCommand.cs)):** Added `Split.Mpc`, 8-way D4 `CanonicalBoard` / `CanonicalBoardHash`, and `SplitOfV6` (`Validation 2 %`, `Test 2 %`, `Mpc 2 %`, `Train 94 %`). Under `--split-mode v6`, `v0002` game records are assigned strictly by their ply-8 (`12`-disc) opening-family canonical hash, and `0001` standalone positions by their own D4-canonical hash.
+- **MPC split isolation fix ([MpcCommand.cs](../Stello.Net/tools/Stello.Trainer/MpcCommand.cs)):** Both `mpc` and `mpc-end` now default to `Split.Mpc` whenever `mpc-d*.bin` exists in `--data` (`--split auto|mpc|test`), leaving `Split.Test` untouched for final evaluation and move-regret testing.
+- **Generated `Training data/stello-bin-v6` (`5,226` files, `52,000,000` games, `0` skipped, cap `10M`/discs, `499,512,335` total positions):**
+  - `Train`: **`469,162,864`** (`93.92 %`)
+  - `Validation`: **`9,992,128`** (`2.00 %`)
+  - `Test` (untouched held-out eval + regret): **`10,224,974`** (`2.05 %`)
+  - `Mpc` (disjoint MPC/MPC-end calibration): **`10,132,369`** (`2.03 %`)
+  - Existing `Training data/stello-bin` (`1,040,276` test positions) kept untouched solely as a historical regression diagnostic.
+- **Verification:** `TrainingData_CanonicalBoardHashIsInvariantAcrossAllEightD4Symmetries` and `TrainingData_SplitOfV6CoversAllFourDisjointSplitsWithExpectedShares` pass in `Egaroucid.Engine.Tests` (`4/4` trainer tests, `0` `.NET` build warnings).
+
+### Track A1 Corpus Generation & Independent Teacher Cross-Check (`Training data/stello-a1-v6`)
+
+- **Tooling & fixes (`Stello.Trainer`):** Implemented `LabeledData.cs`, `GenerateA1Command.cs` (`relabel-a1`, `selfplay-a1`, `regret-set-v6`, `crosscheck-a1`, `VerifySplitDisjointness`), `RegretCommand.cs` (`eval-regret`), and `CoordRoundOptimizer.cs` (`0` build warnings, `6/6` trainer tests passing). Fixed a subtle midgame depth fallthrough at `21` empties (`ENDGAME_DISTANCE = 8` caused `FixedDepth(14)` to solve `21e` exact — capped midgame label depth to `Math.Max(1, empties - 9)`).
+- **Corpus inventory (`513` files, `0.41 GB`):**
+  - `test-regret-v6.sib`: **`1,505`** untouched Stage-0 `Split.Test` roots (`14,824` legal children across `d12..d54`, `depth 16` / exact `<= 22e`).
+  - `relabel-a1` (`d06..d58`, up to `150k` train / `10k` val / `10k` test per `d`, D4-deduplicated, `depth 14` / `low 12` / exact `<= 19e` + exact `21e..20e` on `d43 Val/Test`): **`7,896,984`** matched `(old, new)` pairs (`1,004+` `Split.Test` canonical collisions skipped).
+  - `selfplay-a1` (`250,000` depth-6 off-policy self-play games + `5,901` unique `opening-book.txt` / `starts-v6.txt` seeds + forced passes): **`1,076,613`** self/book/pass roots (`d06..d57`) + **`167,267`** sibling groups (**`1,623,149`** legal children uniformly across `d08..d55`, `depth 12` / exact `<= 18e`).
+- **Strict leakage verification:** `VerifySplitDisjointness` checked all **`17,570,306`** `Train` + `Validation` records (`.lab` + `.sib` children) against Stage 0 `Split.Test` (`test-d*.bin`) and confirmed **`0` D4-canonical overlaps**.
+- **Independent teacher cross-check ([a1_crosscheck.md](benchmark-results/a1_crosscheck.md), `2,000` `d16..d50` positions + `300` sibling roots):**
+
+| Comparison | Heuristic N (`d16..d43`) | MAE (discs) | Signed Bias (`A - B`) | Exact Discrepancies (`<= 20`e) | Close (`\|y\| <= 12`) MAE | Blowout (`> 12`) MAE |
+|---|---:|---:|---:|---:|---:|---:|
+| Stello vs Edax AVX | 1,620 | 1.644 | `+0.001` | **`0 / 380`** | 1.418 | 1.943 |
+| Stello vs Egaroucid C++ | 1,620 | 1.243 | `-0.392` | **`0 / 380`** | 1.089 | 1.429 |
+| Edax AVX vs Egaroucid C++ | 1,620 | 1.096 | `-0.393` | **`0 / 380`** | 0.936 | 1.288 |
+
+  - **Sibling pairwise move rank agreement (`14,027` non-tied pairs, gap `>= 1.0`):** Stello vs Edax **`95.04 %`**, Stello vs Egaroucid **`96.62 %`**, Edax vs Egaroucid **`96.21 %`**.
+
+### Track A1 Isolated Ablations (`eval-regret` on Untouched `Split.Test` + `midgame-exact.txt`)
+
+All ablations hold the architecture (`egaroucid16 + mobility × 60`, Format v3, `16` units/disc), hyperparameters (`--smooth 0 --rate 0.15 --patience 15 --loops 1000 --min-appear 10 --prior 1`), and update budget identical, isolating one factor at a time (`test-regret-v6.sib`: `1,505` roots; `Split.Test` static: `231,671` relabeled `d06..d58` positions; `midgame-exact.txt`: `300` exact roots):
+
+#### 1A-labels & 1A-dist (`old` vs `new` labels, blending weight, + self-play / siblings / book / forced passes)
+
+| Experiment | `Split.Test` `d=0/1` / `d=2` / `d=3` regret | `Split.Test` Best % (`d=0/1`) | Rank acc | `Split.Test` MAE / RMSE (Close / Blowout) | `midgame-exact.txt` `d=0/1` / `d=2` / `d=3` |
+|---|---:|---:|---:|---:|---:|
+| Shipped `stello-eval.bin` (`10M/d` ref) | `2.568 / 1.784 / 1.498` | `48.31 %` | `83.51 %` | `3.6484 / 4.8558` (`3.4479 / 4.5581`) | `3.113 / 2.287 / 1.927` |
+| `1a-old-same` (`150k/d` game outcomes) | `4.120 / 2.694 / 2.018` | `41.26 %` | `77.34 %` | `4.4736 / 6.0816` (`3.9972 / 6.8030`) | `4.647 / 2.533 / 2.373` |
+| `1a-new-same` (exact same boards, deep/exact) | **`3.598 / 2.502 / 1.887`** | **`43.46 %`** | **`79.00 %`** | **`4.1846 / 5.7691`** (`3.6615 / 6.5627`) | **`4.287 / 2.320 / 2.280`** |
+| `blend-2m-w0` (`2M/d` `stello-bin-v6` only) | **`2.644`** `/ 1.862 /` **`1.570`** | **`47.91 %`** | `82.81 %` | `3.7763 / 5.0416` (`3.5538 / 4.8081`) | `3.033 / 2.320 / 2.053` |
+| `blend-2m-w4` (`+relabel-a1` @ weight `4`) | `2.701 /` **`1.840`** `/ 1.589` | `47.51 %` | **`83.01 %`** | `3.6905 /` **`4.9497`** (`3.4504 /` **`4.7677`**) | `2.820 / 2.207 /` **`1.847`** |
+| `blend-2m-w8` (`+relabel-a1` @ weight `8`) | `2.747 / 1.863 / 1.639` | `47.44 %` | `82.96 %` | **`3.6866`** `/ 4.9557` (**`3.4317`** `/ 4.8099`) | `2.813 / 2.120 / 1.873` |
+| `blend-2m-w16` (`+relabel-a1` @ weight `16`) | `2.847 / 1.845 / 1.659` | `46.51 %` | `82.70 %` | `3.7178 / 5.0114` (`3.4432 / 4.9059`) | **`2.773 / 2.073`** `/ 1.940` |
+| `1a-dist-2m` (`2M/d + new,self,sib` @ `3`, `d>=8`) | **`2.635 / 1.814 / 1.567`** | **`48.37 %`** | **`83.50 %`** | `3.7166 / 4.9813` (`3.4831 / 4.7787`) | **`2.507 / 1.893`** `/ 2.120` |
+
+- **1A Findings:** On identical `150k/d` boards, deep minimax relabels reduced 1-ply regret by **`-0.522`** discs (`4.120 -> 3.598`) and static MAE by **`-0.289`** discs (`4.474 -> 4.185`). Blending `new` at moderate share (`w=4`–`8`) improved Close MAE (`3.554 -> 3.432`) and `midgame-exact` regret (`3.033 -> 2.813`), while `w=16` overfit the `150k/d` subset. Expanding distribution with off-policy self-play, sibling children, opening book, and forced passes (`1a-dist-2m`, `d >= 8`) cut `midgame-exact` `d=0/1` further to **`2.507`** (`60.67 %` best, beating shipped `10M`'s `3.113` / `55.33 %`) and `d=2` to **`1.893`** (`65.67 %` best), lifting `Split.Test` rank accuracy (`82.81 % -> 83.50 %`).
+
+#### 1B — Pairwise Sibling-Difference Loss (`--pair-weight`, `--pair-min-gap 1.0`, identical scalar pool & budget)
+
+| `--pair-weight` (`2M/d + new,self,sib @ 3`) | `Split.Test` `d=0/1` / `d=2` / `d=3` regret | `Split.Test` Best % (`d=0/1`) | Rank acc | `Split.Test` MAE / RMSE | `midgame-exact.txt` `d=0/1` / `d=2` / `d=3` (Rank acc) |
+|---|---:|---:|---:|---:|---:|
+| `0` (`1a-dist-2m`, scalar only) | `2.635 / 1.814 / 1.567` | `48.37 %` | `83.50 %` | `3.7166 / 4.9813` | **`2.507`** `/ 1.893 /` **`2.120`** (`83.70 %`) |
+| `0.25` | **`2.616 / 1.805`** `/ 1.564` | **`48.57 %`** | `83.51 %` | `3.7169 / 4.9819` | **`2.507 / 1.880`** `/ 2.167` (`83.72 %`) |
+| `0.5` | `2.647 / 1.824 /` **`1.557`** | `48.44 %` | `83.50 %` | **`3.7158 / 4.9814`** | `2.520 / 1.913 / 2.180` (`83.71 %`) |
+| `1.0` | `2.638 /` **`1.801`** `/ 1.579` | `48.44 %` | **`83.52 %`** | `3.7179 / 4.9836` | `2.520 / 1.913 / 2.133` (`83.75 %`) |
+
+- **1B Finding:** `--pair-weight 0.25` improved `Split.Test` across all 3 depths (`2.635 -> 2.616`, `48.57 %` best move vs `48.31 %` shipped `10M`; `d=2 1.814 -> 1.805`; `d=3 1.567 -> 1.564`) and `midgame-exact` `d=2` (`1.893 -> 1.880`) at `0 %` inference cost while preserving static calibration (`3.7169`).
+
+#### 1C — Separated Post-Training & Optimizer Controls
+
+| Control (`2M/d + new,self,sib @ 3, pw=0.25`) | `Split.Test` `d=0/1` / `d=2` / `d=3` regret | `Split.Test` Best % | `Split.Test` MAE / RMSE (`\|pred\| > 64`) | `midgame-exact.txt` `d=0/1` / `d=2` / `d=3` (Rank acc) | Decision |
+|---|---:|---:|---:|---:|---|
+| Baseline nearest `1/16` (`1b_pw0.25`) | `2.616 / 1.805 / 1.564` | `48.57 %` | `3.7169 / 4.9819` (`0.29 %`) | `2.507 / 1.880 / 2.167` (`83.72 %`) | Ref |
+| `1c-float` (same `.ckpt` @ `u=256`) | `2.599 / 1.834 / 1.554` | `48.31 %` | `3.7148 / 4.9798` (`0.29 %`) | **`2.493`** `/ 1.867 / 2.120` (`83.78 %`) | Ref (`~float`) |
+| **`1c-round`** (same `.ckpt`, `--coord-round on`) | `2.595 / 1.816 /` **`1.546`** | `48.64 %` | `3.7155 / 4.9801` (`0.31 %`) | `2.507 /` **`1.840`** `/ 2.133` (`83.72 %`) | **Keep** |
+| `1c-clip64` (`--clip-pred 64`) | `2.592 / 1.861 / 1.598` | `48.64 %` | **`3.6999 / 4.9630`** (`0.43 %`) | `2.513 / 2.080 / 2.047` (`83.84 %`) | Reject |
+| **`1c-eglr`** (`--lr-mode egaroucid`) | **`2.558 / 1.782 / 1.556`** | **`48.77 %`** | `3.7051 / 4.9688` (`0.29 %`) | `2.607 / 2.073 /` **`1.927` (`84.00 %`)** | **Keep** |
+
+- **1C Findings:**
+  - `coord-round`: Starting from the exact frozen `1b_pw0.25.ckpt` float solution, CSR coordinate-rounding hill-climb beat both `nearest 1/16` (`2.616 -> 2.595` at `d=0/1`, `1.564 -> 1.546` at `d=3`; `midgame-exact` `d=2 1.880 -> 1.840`) and `u=256` (`2.599 / 1.834 / 1.554`), recovering `~77 %` of quantization RMSE loss.
+  - `clip-pred 64`: Lowered static MAE (`3.700`, Close `3.469`, Blowout `4.717`), but increased `|pred| > 64` saturation (`0.29 % -> 0.43 %`) and hurt `d=2/3` minimax regret (`1.861 / 1.598`). Rejected.
+  - `lr-mode egaroucid`: Scaling per-weight step outside Adam (`lr = step * 50 / min(50, appear)`) with `stello` gradient normalization dropped `Split.Test` `d=0/1` to **`2.558`** (`48.77 %` best) and `d=2` to **`1.782`** (beating `10M` shipped `2.568 / 1.784` even on a `2M` background), lowered static MAE (`3.7051`), raised `midgame-exact` pairwise rank accuracy to **`84.00 %`**, and kept late-stage `freq` vs `rare` bucket validation MAEs well-controlled (`d58: freq 4.123 vs rare 4.255`). Adopted.
+
+### Full `10M/disc` Production Model (`a1-winner-10m-full.bin` vs `a0-v6-10m.bin` vs Shipped Phase 5)
+
+Trained full `10M/disc` Stage-0 baseline (`a0-v6-10m.bin`, `8,886,378` B) and Track A1 winner (`a1-winner-10m-full.bin`, `8,999,179` B; `10M/d` background + `relabel/selfplay/sib @ weight 10`, `--pair-weight 1.0`, `--lr-mode egaroucid`, `--coord-round on`, stages `6..58` plus stages `54..59` finished cleanly on `d59..64`):
+
+| Model | `Split.Test` `d=0/1` / `d=2` / `d=3` regret | `Split.Test` Best % (`d=0/1`) | Rank acc (`Split.Test`) | `Split.Test` Static MAE / RMSE (`Close <=16` / `Blowout >=32`) | `midgame-exact.txt` `d=0/1` / `d=2` / `d=3` (`Best %`, `Rank acc`) | Legacy `1,040,276` MAE / RMSE (`1–5`e) |
+|---|---:|---:|---:|---:|---:|---:|
+| Shipped Phase 5 ([report](benchmark-results/a1_report_p5_shipped.md), [regret](benchmark-results/a1_regret_p5_shipped.md)) | `2.568 / 1.784 / 1.498` | `48.31 %` | `83.51 %` | `3.6484 / 4.8558` (`3.4479 / 4.5581`) | `3.113 / 2.287 / 1.927` (`55.33 %` / `83.52 %`) | `4.97 / 6.74` (`2.52 / 3.78`) |
+| `a0-v6-10m.bin` ([report](benchmark-results/a1_report_a0_10m.md), [regret](benchmark-results/a1_regret_a0_10m.md)) | `2.594 / 1.807 / 1.507` | `48.44 %` | `83.53 %` | `3.6820 / 4.9062` (`3.4754 / 4.6279`) | `3.060 / 2.333 / 1.793` (`56.33 %` / `83.45 %`) | **`4.91 / 6.65`** (`2.49 / 3.73`) |
+| **`a1-winner-10m-full.bin`** ([report](benchmark-results/a1_report_winner_10m_full.md), [regret](benchmark-results/a1_regret_winner_10m_full.md)) | **`2.494 / 1.751 / 1.482`** | **`48.90 %`** | **`83.80 %`** | **`3.6430`** `/ 4.8773` (**`3.4241`** `/ 4.6291`) | **`2.560 / 2.280 / 1.707`** (**`58.33 %` (`66.00 %` @ `d3`) / `84.00 %`**) | `4.93 / 6.69` (**`2.48 / 3.73`**) |
+
+- Note why incremental completion on `d59..64` mattered: before adding stages `54..59` via `--checkpoint-in`, `1–5`-empty MAE was `4.11` (`a1-winner-10m`); adding stages `54..59` dropped `1–5`-empty MAE to **`2.48`** (`RMSE 3.73`, beating both shipped `2.52` and Egaroucid `2.51`).
+
+### Disjoint `Split.Mpc` Calibration & Tail Check
+
+Measured on disjoint `Training data/stello-bin-v6` `Split.Mpc` (`39,248` midgame deep-shallow pairs across `109` cells; `1,239` endgame pairs across `120` cells):
+- **Midgame `Split.Mpc` OLS fit:**
+  - Phase 5 (`stello-eval.bin`): `σ = 1.9249 + 0.8260 x + 1.1470 x² - 0.4955 s + 0.2286 d` (`5.1 %` avg rel err, `19.5 %` worst, mean `-0.21` discs).
+  - Track A1 (`a1-winner-10m-full.bin`): `σ = 1.8994 + 1.1892 x + 0.8250 x² - 0.5044 s + 0.2289 d` (`5.1 %` avg rel err, `20.7 %` worst, mean `-0.21` discs).
+  - Midgame tail exceedance (`n = 39,248`, `>1.65σ / >1.96σ / >2.33σ / >2.58σ`): shipped [engine.cpp](../Stello.Cpp/src/search/engine.cpp#L49) eq **`9.36 % / 5.58 % / 3.05 % / 2.08 %`** vs A1 fitted eq `8.94 % / 5.30 % / 2.91 % / 2.00 %`.
+- **Endgame `Split.Mpc` OLS fit:**
+  - Phase 5: `σ = 5.5445 + 2.3984 x - 2.7629 x² - 0.2583 s` (`7.8 %` avg rel err, `31.4 %` worst, mean `-0.40` discs).
+  - Track A1: `σ = 8.5235 - 6.0903 x + 3.3225 x² - 0.2679 s` (`7.6 %` avg rel err, `24.9 %` worst, mean `-0.42` discs).
+  - Endgame tail exceedance (`n = 1,239`, `>1.65σ / >1.96σ / >2.33σ / >2.58σ`): shipped [engine.cpp](../Stello.Cpp/src/search/engine.cpp#L75) eq **`8.47 % / 4.20 % / 2.42 % / 1.29 %`** (safer vs A1 fitted `8.96 % / 4.84 % / 2.58 % / 1.61 %`).
+- **A/B MPC Match Verdict (`1,174` games @ `500 ms 1t`):** Keeping shipped [engine.cpp](../Stello.Cpp/src/search/engine.cpp) MPC scored **`51.1 %`** (`+7` Elo, LOS `84.3 %`), whereas swapping in the refitted `Split.Mpc` constants dropped to **`49.4 %`** (`-4` Elo, LOS `26.7 %`). Kept shipped [engine.cpp](../Stello.Cpp/src/search/engine.cpp) MPC unchanged.
+
+### Pre-Clock Diagnostics & Clock Matches vs Frozen Phase 5 (`stello_engine_p5.dll`)
+
+All matches compare adopted `a1-winner-10m-full.bin` (`B`) against frozen `Stello.Cpp/ref/stello_engine_p5.dll` (`A`, `SHA-256: E7FFDD625298E5E847E79FD4FEA0D3B3F3D2FDEFFA113717908F320C6414315E`, `hash-bits=19`, `book=off`, paired `starts-v6.txt`):
+
+| Check / Match | Games / Pos | Score / Loss (`A1` vs `P5`) | Elo (`95 % CI`, LOS) | Discs / Solved / Best | Depth / nps | Report |
+|---|---:|---|---|---|---:|---|
+| **`d=10 selective=off`** | `200` g | `+89 =23 -88` (`50.2 %`) | `+2` (`-37..+41`, `53.5 %`) | `-0.5 ± 1.0` discs | `10.00` / `20.29M` vs `20.26M` | [md](benchmark-results/match_a1_vs_p5_d10_seloff_200g.md) |
+| **`mid-quality` `200 ms`** | `300` pos | `a1 0.49 ± 0.16` vs `p5 0.43 ± 0.14` | paired `-0.07 ± 0.12` | `86.3 %` vs `86.7 %` best, `11.7 %` solved | `196` vs `197 ms` | [md](benchmark-results/a1_vs_p5_midquality.md) |
+| **`mid-quality` `1,000 ms`** | `300` pos | `a1 0.17 ± 0.09` vs `p5 0.17 ± 0.09` | paired `+0.01 ± 0.03` | **`95.0 %` vs `94.3 %` best**, `54.3 %` vs `55.0 %` | `859` vs `861 ms` | [md](benchmark-results/a1_vs_p5_midquality.md) |
+| **`500 ms` `1t` (refit MPC)** | `1,174` g | `+425 =309 -440` (`49.4 %`) | `-4` (`-18..+10`, `26.7 %`) | `0.0 ± 0.2` discs, `23.9`e | `25.63` vs `25.90` / `40.48M` | [md](benchmark-results/match_a1_mpc_vs_p5_500ms_1t_1174g.md) |
+| **`500 ms` `1t` (shipped MPC)** | `1,174` g | `+427 =345 -402` (**`51.1 %`**) | **`+7`** (`-7..+22`, `84.3 %`) | `0.0 ± 0.2` discs, `23.9`e | `25.68` vs `25.88` / `40.87M` vs `42.40M` | [md](benchmark-results/match_a1_vs_p5_500ms_1t_1174g.md) |
+| **`2,000 ms` `1t` (shipped MPC)** | `600` g | `+217 =198 -185` (**`52.7 %`**) | **`+19`** (**`+3..+34`, `99.1 %`**) | **`+0.1 ± 0.1`** discs, `25.9`e | `28.99` vs `29.12` / `46.80M` vs `48.10M` | [md](benchmark-results/match_a1_vs_p5_2000ms_1t_600g.md) |
+| **`500 ms` `8t` (shipped MPC)** | `600` g | `+213 =177 -210` (`50.2 %`) | `+2` (`-16..+19`, `57.7 %`) | `0.0 ± 0.2` discs, `26.1`e | `28.48` vs `28.61` / `216.50M` vs `218.65M` | [md](benchmark-results/match_a1_vs_p5_500ms_8t_600g.md) |
+
+- **Adopt Decision:** Across **`2,374`** production clock games (`shipped MPC`), Track A1 wins cleanly at `2,000 ms 1t` (**`52.7 %`, `+19` Elo, `LOS 99.1 %`**), leans ahead at `500 ms 1t` (`51.1 %`, `+7` Elo, `LOS 84.3 %`), holds parity at `500 ms 8t` (`50.2 %`, `+2` Elo), leads on `Split.Test` minimax regret (`2.494 / 1.751 / 1.482`), and improves `1,000 ms` `mid-quality` best-move rate (`94.3 % -> 95.0 %`). Adopted into [stello-eval.bin](../Stello.Net/Book/stello-eval.bin).
+
+### Track A1 Adoption, Native/WASM Metrics & Cross-Platform Verification
+
+- **Adopted model & regenerated fixtures:**
+  - Copied `a1-winner-10m-full.bin` -> [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) (`8,999,179` B raw / `8.58` MiB).
+  - Regenerated [positions.txt](../Stello.Cpp/tests/data/positions.txt), [patterns.txt](../Stello.Cpp/tests/data/patterns.txt), and [perft.txt](../Stello.Cpp/tests/data/perft.txt) via `Stello.Benchmark parity-data`.
+  - Regenerated all `105` lines in [stello-v3-signatures.txt](../Stello.Net/Stello.Engine.Tests/Data/stello-v3-signatures.txt) (`5/5` FFO #40–44 exact moves, scores, `Exact` kinds, and depths unchanged; node sum `95,723,511 -> 99,296,671`).
+  - Updated eval-dependent test fixtures in [test_main.cpp](../Stello.Cpp/tests/test_main.cpp#L19), [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp#L398-L424) (`g01e48` d1 `-218 / -1212`, TT aging `1,202,754` N, `g21e28` `-275 -> -668`, `g01e48` d7/d8 `243 -> -43`, `g23e28` d12 `1,137`, negative early-exit fixture switched from `g24e28` to `g59e28` `C7` since `g24e28` switched briefly to `g4` at `d11` and `g28e28` extended `soft_ms` via a `249`-cp `d11->d12` drop), [NativeEngineTests.cs](../Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs#L100), [BookLearnerTests.cs](../Stello.Net/Stello.Engine.Tests/BookLearnerTests.cs#L211-L217), [BookCalclibTests.cs](../Stello.Net/Stello.Engine.Tests/BookCalclibTests.cs#L37-L42) (`d3` depth-4 best moved from `c3` to `c5 = 193` vs `c3 = 62`, `e3 = 31`), and [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs#L161).
+- **Native & WebAssembly packaging / speed (`hash-bits=19`):**
+  - Native `clang-release`: `mid-bench d=12` (`3` passes, fresh TT per pos) **`6,787,149`** N in **`0.307 s` (`22.09M` nps)**; `solve-bench FFO #40–49` `1t` **`583,779,510`** N in **`8.265 s` (`70.63M` nps, 10/10 exact)**.
+  - WebAssembly packages rebuilt via `Stello.Web`:
+    - Single-threaded [stello_wasm_bg.wasm](../Stello.Net/Stello.Web/wwwroot/engine/stello_wasm_bg.wasm): **`9,314,326` B** (`8.88` MiB) raw / **`9,099,708` B** (`8.68` MiB) gzip / **`9,075,267` B** (`8.65` MiB) brotli; Node `initSync` `5.3 ms`, `init(19)` **`418.9 ms`**, linear RAM **`225.2 MiB`** (`236,126,208` B); `mid-d12` (100 pos, shared TT) `6,707,377` N in `455.8 ms` (`14.72M` nps); `FFO #40–44` `99,296,671` N in `2,181.1 ms` (`45.53M` nps).
+    - Threaded [stello_wasm_bg.wasm](../Stello.Net/Stello.Web/wwwroot/engine-mt/stello_wasm_bg.wasm): **`9,347,054` B** (`8.91` MiB) raw / **`9,112,929` B** (`8.69` MiB) gzip / **`9,084,510` B** (`8.66` MiB) brotli; `4` threads `init(19)` **`409.8 ms`**, RAM **`228.3 MiB`** (`239,337,472` B); `4t` `mid-d12` `9,115,726` N in `266.6 ms` (`34.19M` nps); `4t` `FFO #40–44` `98,989,290` N in `652.0 ms` (`151.81M` nps).
+- **Cross-platform verification (`0` warnings everywhere):**
+  - All `5/5` C++ presets (`clang-release`, `clang-native`, `clang-sanitized`, `msvc-release`, `msvc-native`): `0` warnings, `3/3` CTest suites (`76/76` `stello_tests`, `stello_cli_version`, `stello_cli_microbench`) passed.
+  - `zmm = 0` confirmed via `llvm-objdump -d` on both `clang-release` and `clang-native` `stello_engine.dll`.
+  - `.NET` `Stello.Net.slnx -c Release`: `0` warnings, `0` errors; `Stello.Engine.Tests` **`522/522`**, `Stello.Net.Tests` **`127/127`**, `Egaroucid.Engine.Tests` **`125/125`** (`8` optional historic v3.0 skipped).
+  - Node WASM tests: [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs) **`14/14`** + [engine-mt.test.mjs](../Stello.Cpp/tests/wasm/engine-mt.test.mjs) **`6/6`** (**`20/20`**).

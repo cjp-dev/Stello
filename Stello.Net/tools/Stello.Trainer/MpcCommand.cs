@@ -20,9 +20,32 @@ internal static class MpcCommand
 
     public static int Run(string[] args) => Run(Options.Parse(args));
 
+    private static Split ResolveMpcSplit(string data, string? splitArg)
+    {
+        if (splitArg is not null)
+        {
+            return splitArg switch
+            {
+                "mpc" => Split.Mpc,
+                "test" => Split.Test,
+                _ => throw new ArgumentException("--split must be mpc or test."),
+            };
+        }
+
+        for (int d = TrainingData.MinDiscs; d <= TrainingData.MaxDiscs; d++)
+        {
+            if (TrainingData.Count(data, Split.Mpc, d) > 0)
+            {
+                return Split.Mpc;
+            }
+        }
+
+        return Split.Test;
+    }
+
     public static int Run(Options options)
     {
-        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "model");
+        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "model", "split");
         string data = options.Text("data") ?? TrainingData.DefaultFolder();
         int from = options.Number("from", 14, 8, 55);
         int to = options.Number("to", 52, from, 55);
@@ -39,10 +62,12 @@ internal static class MpcCommand
             return 0;
         }
 
+        Split split = ResolveMpcSplit(data, options.Text("split"));
+        Console.WriteLine($"mpc: sampling from Split.{split} ({data}).");
         var positions = new List<Sample>();
         for (int discs = from; discs <= to; discs++)
         {
-            Sample[] samples = TrainingData.Load(data, Split.Test, discs, 50_000)
+            Sample[] samples = TrainingData.Load(data, split, discs, 50_000)
                 .Where(s => BitOperations.PopCount(Bitboards.LegalMoves(s.Own, s.Opponent)) >= 2)
                 .ToArray();
             int step = Math.Max(1, samples.Length / perDiscs);
@@ -103,7 +128,7 @@ internal static class MpcCommand
     /// </summary>
     public static int RunEnd(Options options)
     {
-        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "solve-s", "model");
+        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "solve-s", "model", "split");
         string data = options.Text("data") ?? TrainingData.DefaultFolder();
         int solveSeconds = options.Number("solve-s", 60, 1, 86_400);
         int from = options.Number("from", 38, 30, 50);
@@ -120,10 +145,12 @@ internal static class MpcCommand
             return 0;
         }
 
+        Split split = ResolveMpcSplit(data, options.Text("split"));
+        Console.WriteLine($"mpc-end: sampling from Split.{split} ({data}).");
         var positions = new List<Sample>();
         for (int discs = from; discs <= to; discs++)
         {
-            Sample[] samples = TrainingData.Load(data, Split.Test, discs, 50_000)
+            Sample[] samples = TrainingData.Load(data, split, discs, 50_000)
                 .Where(s => BitOperations.PopCount(Bitboards.LegalMoves(s.Own, s.Opponent)) >= 2)
                 .ToArray();
             int step = Math.Max(1, samples.Length / perDiscs);

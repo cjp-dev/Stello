@@ -31,12 +31,19 @@ internal static class ConvertCommand
 
     public static int Run(Options options)
     {
-        options.Allow("data", "out", "cap", "workers", "max-files");
+        options.Allow("data", "out", "cap", "workers", "max-files", "split-mode");
         string data = options.Text("data") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data");
         string output = options.Text("out") ?? TrainingData.DefaultFolder();
         int cap = options.Number("cap", 10_000_000, 1000, 100_000_000);
         int workers = options.Number("workers", Environment.ProcessorCount, 1, 256);
         int maxFiles = options.Number("max-files", int.MaxValue, 1, int.MaxValue);
+        string splitMode = options.Text("split-mode") ?? "legacy";
+        bool v6Split = splitMode switch
+        {
+            "legacy" => false,
+            "v6" => true,
+            _ => throw new ArgumentException("--split-mode must be legacy or v6."),
+        };
 
         List<Job> jobs = FindJobs(data, maxFiles);
         if (jobs.Count == 0)
@@ -45,10 +52,10 @@ internal static class ConvertCommand
         }
 
         Directory.CreateDirectory(output);
-        Console.WriteLine($"convert: {jobs.Count:N0} files from {data} to {output}, about {cap:N0} game positions per number of discs, {workers} workers.");
+        Console.WriteLine($"convert: {jobs.Count:N0} files from {data} to {output}, about {cap:N0} game positions per number of discs, split-mode {splitMode}, {workers} workers.");
 
         var writers = new Dictionary<(Split, int), BufferedStream>();
-        var counts = new long[3, TrainingData.MaxDiscs + 1];
+        var counts = new long[Enum.GetValues<Split>().Length, TrainingData.MaxDiscs + 1];
         var clock = Stopwatch.StartNew();
         long games = 0;
         long skipped = 0;
@@ -59,7 +66,7 @@ internal static class ConvertCommand
                 Job[] batch = jobs.Skip(start).Take(workers).ToArray();
                 var results = new Result[batch.Length];
                 Parallel.For(0, batch.Length, new ParallelOptions { MaxDegreeOfParallelism = workers },
-                    i => results[i] = batch[i].RandomMoves < 0 ? ReadPositions(batch[i]) : ReadGames(batch[i], cap));
+                    i => results[i] = batch[i].RandomMoves < 0 ? ReadPositions(batch[i], v6Split) : ReadGames(batch[i], cap, v6Split));
 
                 // Written in the order of the files, so the output is the same for any number of workers.
                 var buffer = new byte[Sample.Bytes];
@@ -148,7 +155,7 @@ internal static class ConvertCommand
     }
 
     /// <summary>Lines of 64 squares a1, b1, … h8 (X = side to move, O = opponent, - = empty), a space and the score.</summary>
-    private static Result ReadPositions(Job job)
+    private static Result ReadPositions(Job job, bool v6Split)
     {
         var samples = new List<(Split, Sample)>();
         long skipped = 0;
@@ -179,15 +186,19 @@ internal static class ConvertCommand
                 }
             }
 
-            samples.Add((TrainingData.SplitOf(TrainingData.Hash((ulong)job.FileId, (ulong)line)), new Sample(own, opponent, (sbyte)score)));
+            Split split = v6Split
+                ? TrainingData.SplitOfV6(TrainingData.CanonicalBoardHash(own, opponent))
+                : TrainingData.SplitOf(TrainingData.Hash((ulong)job.FileId, (ulong)line));
+            samples.Add((split, new Sample(own, opponent, (sbyte)score)));
         }
 
         return new Result(samples, 0, skipped);
     }
 
     /// <summary>Game records such as <c>f5d6c3…</c>, one per line, replayed with passes where needed.</summary>
-    private static Result ReadGames(Job job, int cap)
+    private static Result ReadGames(Job job, int cap, bool v6Split)
     {
+        const int familyPly = 8;
         var samples = new List<(Split, Sample)>();
         var positions = new List<(ulong Own, ulong Opponent, Player ToMove)>(60);
         long games = 0;
@@ -205,6 +216,9 @@ internal static class ConvertCommand
             positions.Clear();
             Board board = Board.Initial;
             Player toMove = Player.Black;
+            ulong famOwn = board.Discs(Player.Black);
+            ulong famOpp = board.Discs(Player.White);
+            bool famCaptured = false;
             bool valid = record.Length % 2 == 0;
             for (int ply = 0; valid && ply < record.Length / 2; ply++)
             {
@@ -226,6 +240,12 @@ internal static class ConvertCommand
 
                 board = board.Play(toMove, square.Value);
                 toMove = toMove.Opponent();
+                if (!famCaptured && (ply + 1 >= familyPly || ply + 1 == record.Length / 2))
+                {
+                    famOwn = board.Discs(toMove);
+                    famOpp = board.Discs(toMove.Opponent());
+                    famCaptured = true;
+                }
             }
 
             if (!valid || !board.IsGameOver)
@@ -235,7 +255,9 @@ internal static class ConvertCommand
             }
 
             games++;
-            Split split = TrainingData.SplitOf(TrainingData.Hash((ulong)job.FileId, (ulong)gameIndex));
+            Split split = v6Split
+                ? TrainingData.SplitOfV6(TrainingData.CanonicalBoardHash(famOwn, famOpp))
+                : TrainingData.SplitOf(TrainingData.Hash((ulong)job.FileId, (ulong)gameIndex));
             int black = FinalScore(board);
             foreach ((ulong own, ulong opponent, Player player) in positions)
             {

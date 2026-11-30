@@ -395,32 +395,32 @@ STELLO_TEST(table_same_level_weaker_fail_high_preserves_exact_move) {
 #endif
     };
 
-    // 1. Exact full-window 1-ply interior search stores c4 = -193.
+    // 1. Exact full-window 1-ply interior search stores c4 = -218.
     searcher.hash_get_height = 0;
     const search::ScoreMove step1 = unwrap(searcher.search(board, player, 0, 1, -1, -32665, 32665));
-    STELLO_CHECK_EQ(step1.score, -193);
+    STELLO_CHECK_EQ(step1.score, -218);
     STELLO_CHECK_EQ(step1.mv, static_cast<int32_t>(c4->index()));
 
-    // 2. Weaker narrow fail-high search (h3 = -1131) must NOT overwrite c4 in the TT.
+    // 2. Weaker narrow fail-high search (h3 = -1212) must NOT overwrite c4 in the TT.
     searcher.hash_get_height = 0;
     const search::ScoreMove step2 = unwrap(searcher.search(board, player, 0, 1, -1, -6401, -6399));
-    STELLO_CHECK_EQ(step2.score, -1131);
+    STELLO_CHECK_EQ(step2.score, -1212);
     STELLO_CHECK_EQ(step2.mv, static_cast<int32_t>(h3->index()));
 
-    // 3. Exact TT hit must return c4 = -193 in 1 node.
+    // 3. Exact TT hit must return c4 = -218 in 1 node.
     searcher.hash_get_height = 1;
     const uint64_t nodes_before = searcher.nodes;
     const search::ScoreMove step3 = unwrap(searcher.search(board, player, 0, 1, -1, -32665, 32665));
     STELLO_CHECK_EQ(searcher.nodes - nodes_before, uint64_t{1});
-    STELLO_CHECK_EQ(step3.score, -193);
+    STELLO_CHECK_EQ(step3.score, -218);
     STELLO_CHECK_EQ(step3.mv, static_cast<int32_t>(c4->index()));
 
-    // 4. Confirm h3 alone scores -1131 at depth 1.
+    // 4. Confirm h3 alone scores -1212 at depth 1.
     search::SearchEngine engine(12, opts);
     const auto step4 = engine.search(board, player, SearchLimits::fixed_depth(1), {}, search::no_stop(), h3->bit());
     STELLO_CHECK(step4.ok);
     STELLO_CHECK(step4.result.mv == Move(*h3));
-    STELLO_CHECK_EQ(step4.result.score, -1131);
+    STELLO_CHECK_EQ(step4.result.score, -1212);
 }
 
 STELLO_TEST(table_4way_replacement_and_domain_isolation) {
@@ -916,7 +916,7 @@ STELLO_TEST(persistent_engine_ages_full_table_across_game_positions) {
         player = opponent(player);
     }
 
-    STELLO_CHECK_EQ(total_nodes, uint64_t{1'241'568});
+    STELLO_CHECK_EQ(total_nodes, uint64_t{1'202'754});
 }
 
 // ---- Full 105-signature baseline integration test (Stello 3.1) ----
@@ -2052,23 +2052,23 @@ STELLO_TEST(phase4_3a1_nws_kernels_parity) {
             }
         }
 
-        // Concrete g01e48 look=0 ply=1 regression: c4=-193, h3=-1131; seed Upper(-173, hint=h3) and scout [-194, -193].
+        // Concrete g01e48 look=0 ply=1 regression: c4=-218, h3=-1212; seed Upper(-198, hint=h3) and scout [-219, -218].
         {
             const int32_t v0 = ref_full_window(ctx_mid, mid_board, mid_player, 0);
-            STELLO_CHECK_EQ(v0, -193);
+            STELLO_CHECK_EQ(v0, -218);
             table.clear();
             table.store_at_root(
-                mid_own, mid_opp, mid_tag, 0, search::Bound::Upper, -173, h3_idx, mid_empties, 0, search::SEL_EXACT);
+                mid_own, mid_opp, mid_tag, 0, search::Bound::Upper, -198, h3_idx, mid_empties, 0, search::SEL_EXACT);
             search::Searcher s_reg(ctx_mid, thread, search::no_stop());
             s_reg.hash_get_height = 4;
             s_reg.hash_put_height = 4;
-            const search::ScoreMove reg = unwrap(s_reg.search(mid_board, mid_player, 0, 1, -1, -194, -193));
+            const search::ScoreMove reg = unwrap(s_reg.search(mid_board, mid_player, 0, 1, -1, -219, -218));
             STELLO_CHECK(s_reg.nodes > uint64_t{1});
             STELLO_CHECK(s_reg.evaluations > uint64_t{0});
-            STELLO_CHECK_EQ(reg.score, -193);
+            STELLO_CHECK_EQ(reg.score, -218);
             const uint64_t legal = mid_board.legal_moves(mid_player);
             STELLO_CHECK(reg.mv >= 0 && reg.mv < 64 && (legal & (uint64_t{1} << reg.mv)) != 0ULL);
-            STELLO_CHECK(score_move_at_horizon(ctx_mid, mid_board, mid_player, 0, reg.mv) >= -193);
+            STELLO_CHECK(score_move_at_horizon(ctx_mid, mid_board, mid_player, 0, reg.mv) >= -218);
         }
 
         // 5. Wipeout recognition in eval1_nws (look == 0) and propagation in eval2_nws / search_inc (look == 1, 2).
@@ -2332,7 +2332,7 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
     // 2. Shipped 79d5f0f TimePerGame score-drop extensions vs TimePerMove invariance.
     {
         // 2a. Completed-iteration drop currently applies at shallow depths too (g21e28: G6 stays best while score
-        //     drops from -306 at depth 1 to -593 at depth 2; base soft/hard 2,698 / 4,047 ms at 60,000 ms/game).
+        //     drops from -275 at depth 1 to -668 at depth 2; base soft/hard 2,698 / 4,047 ms at 60,000 ms/game).
         const auto [g21_b, g21_p] = find_bench_pos("midgame-exact.txt", "g21e28");
         const auto g21_budget = time::for_midgame(SearchLimits::time_per_game_ms(60'000), 28);
         STELLO_CHECK(g21_budget == (time::TimeBudget{2698, 4047}));
@@ -2354,8 +2354,8 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             });
             const auto out = eng.search(g21_b, g21_p, SearchLimits::time_per_game_ms(60'000));
             STELLO_CHECK(out.ok);
-            STELLO_CHECK_EQ(d1_score, -306);
-            STELLO_CHECK_EQ(d2_score, -593);
+            STELLO_CHECK_EQ(d1_score, -275);
+            STELLO_CHECK_EQ(d2_score, -668);
             STELLO_CHECK_EQ(out.result.depth, 3);
         }
         {
@@ -2372,7 +2372,7 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             STELLO_CHECK_EQ(out.result.depth, 2);
         }
 
-        // 2b. Depth-8 score drop (g01e48, C4 stays best from depth 7 score 218 to depth 8 score 18; base 966 / 1,450 ms)
+        // 2b. Depth-8 score drop (g01e48, C4 stays best from depth 7 score 243 to depth 8 score -43; base 966 / 1,450 ms)
         //     currently triggers both the move-0 extension (1,450 -> 2,030 ms, soft 1,353 ms) and iteration-end
         //     extension (2,030 -> 2,175 ms, soft 1,450 ms), so clock 1,400 ms at depth-8 completion admits depth 9.
         const auto [g01_b, g01_p] = find_bench_pos("midgame.txt", "g01e48");
@@ -2396,8 +2396,8 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             });
             const auto out = eng.search(g01_b, g01_p, SearchLimits::time_per_game_ms(60'000));
             STELLO_CHECK(out.ok);
-            STELLO_CHECK_EQ(d7_score, 218);
-            STELLO_CHECK_EQ(d8_score, 18);
+            STELLO_CHECK_EQ(d7_score, 243);
+            STELLO_CHECK_EQ(d8_score, -43);
             STELLO_CHECK_EQ(out.result.depth, 9);
         }
         {
@@ -2416,9 +2416,9 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
     }
 
     // 3. Heuristic early-exit fixtures:
-    //    - Accept (g23e28): F2 scores 1,206 at depth 12, verifier checks alternatives and finds none clearing 906,
+    //    - Accept (g23e28): F2 scores 1,137 at depth 12, verifier checks alternatives and finds none clearing 837,
     //      exiting before depth 13 starts; TimePerMove under the same budget continues to depth 13.
-    //    - Reject (g24e28): F2 is stable across 3+ iterations, verifier checks alternatives before depth 13, fails
+    //    - Reject (g59e28): C7 is stable across 3+ iterations, verifier checks alternatives before depth 13, fails
     //      dominance, and depth 13 starts.
     {
         const auto [dom_b, dom_p] = find_bench_pos("midgame-exact.txt", "g23e28");
@@ -2469,7 +2469,7 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
                 });
             STELLO_CHECK(out.ok);
             STELLO_CHECK(count_streak_through_12(best_by_depth) >= 3);
-            STELLO_CHECK_EQ(d12_score, 1206);
+            STELLO_CHECK_EQ(d12_score, 1137);
             STELLO_CHECK_EQ(out.result.depth, 12);
             STELLO_CHECK_EQ(max_reported_depth, 12);
             STELLO_CHECK(out.result.mv.square == f2);
@@ -2497,11 +2497,13 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             STELLO_CHECK_EQ(max_reported_depth, 13);
         }
 
-        // Negative case: g24e28 has F2 stable through depth 12, runs the verifier (extra nodes before first d13 report),
+        // Negative case: g59e28 has C7 stable through depth 12, runs the verifier (extra nodes before first d13 report),
         // rejects early exit, and continues to depth 13.
         {
-            const auto [tie_b, tie_p] = find_bench_pos("midgame-exact.txt", "g24e28");
-            auto run_g24 = [&](const SearchLimits& lim) {
+            const auto [tie_b, tie_p] = find_bench_pos("midgame-exact.txt", "g59e28");
+            const auto c7 = Square::parse("C7");
+            STELLO_CHECK(c7.has_value());
+            auto run_g59 = [&](const SearchLimits& lim) {
                 g_manual_ms.store(0, std::memory_order_relaxed);
                 search::SearchEngine eng(16);
                 eng.set_clock(&manual_clock);
@@ -2534,12 +2536,12 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
                 STELLO_CHECK_EQ(max_reported_depth, 13);
                 STELLO_CHECK(first_d13_nodes.has_value());
                 STELLO_CHECK(count_streak_through_12(best_by_depth) >= 3);
-                STELLO_CHECK(best_by_depth[12] == f2);
+                STELLO_CHECK(best_by_depth[12] == c7);
                 return *first_d13_nodes - d12_nodes;
             };
 
-            const uint64_t tpg_transition_nodes = run_g24(SearchLimits::time_per_game_ms(60'000));
-            const uint64_t tpm_transition_nodes = run_g24(SearchLimits::time_per_move_ms(dom_budget.hard_ms));
+            const uint64_t tpg_transition_nodes = run_g59(SearchLimits::time_per_game_ms(60'000));
+            const uint64_t tpm_transition_nodes = run_g59(SearchLimits::time_per_move_ms(dom_budget.hard_ms));
             STELLO_CHECK(tpg_transition_nodes > tpm_transition_nodes);
         }
     }

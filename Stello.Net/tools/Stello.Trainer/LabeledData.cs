@@ -1,0 +1,287 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using Stello.Engine;
+
+namespace Stello.Trainer;
+
+internal enum LabeledKind : byte
+{
+    GameEnd = 0,
+    DeepHeuristic = 1,
+    ExactEndgame = 2,
+    Bound = 3,
+}
+
+internal enum LabeledSource : byte
+{
+    RelabeledEgaroucid = 0,
+    SelfPlayRoot = 1,
+    SelfPlaySibling = 2,
+    OpeningBook = 3,
+    ForcedPass = 4,
+}
+
+/// <summary>
+/// Rich 24-byte training sample storing sub-disc score (1/100 disc), provenance kind, teacher depth, source tag,
+/// and estimated uncertainty in 1/100 disc.
+/// </summary>
+internal readonly record struct LabeledSample(
+    ulong Own,
+    ulong Opponent,
+    short ScoreCenti,
+    LabeledKind Kind,
+    byte Depth,
+    LabeledSource Source,
+    byte Flags,
+    ushort UncertaintyCenti,
+    ushort Reserved = 0)
+{
+    public const int Bytes = 24;
+
+    public int Discs => BitOperations.PopCount(Own | Opponent);
+
+    public double ScoreDiscs => ScoreCenti / 100.0;
+
+    public void Write(Span<byte> dest)
+    {
+        BinaryPrimitives.WriteUInt64LittleEndian(dest, Own);
+        BinaryPrimitives.WriteUInt64LittleEndian(dest[8..], Opponent);
+        BinaryPrimitives.WriteInt16LittleEndian(dest[16..], ScoreCenti);
+        dest[18] = (byte)Kind;
+        dest[19] = Depth;
+        dest[20] = (byte)Source;
+        dest[21] = Flags;
+        BinaryPrimitives.WriteUInt16LittleEndian(dest[22..], UncertaintyCenti);
+    }
+
+    public static LabeledSample Read(ReadOnlySpan<byte> src) => new(
+        BinaryPrimitives.ReadUInt64LittleEndian(src),
+        BinaryPrimitives.ReadUInt64LittleEndian(src[8..]),
+        BinaryPrimitives.ReadInt16LittleEndian(src[16..]),
+        (LabeledKind)src[18],
+        src[19],
+        (LabeledSource)src[20],
+        src[21],
+        BinaryPrimitives.ReadUInt16LittleEndian(src[22..]));
+
+    public static LabeledSample FromGameEnd(Sample s, LabeledSource source = LabeledSource.RelabeledEgaroucid) => new(
+        s.Own, s.Opponent, (short)(s.Score * 100), LabeledKind.GameEnd, 0, source, 0, 400);
+}
+
+/// <summary>
+/// A search root's labeled legal child positions (each stored in child-to-move perspective). The entire group belongs
+/// to a single Stage 0 split.
+/// </summary>
+internal sealed record SiblingGroup(byte ChildDiscs, ushort Flags, LabeledSample[] Children)
+{
+    public const int HeaderBytes = 4;
+
+    public static void WriteAll(string path, IEnumerable<SiblingGroup> groups)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        string tmp = path + ".tmp";
+        using (var stream = new BufferedStream(File.Create(tmp), 1 << 20))
+        {
+            Span<byte> header = stackalloc byte[HeaderBytes];
+            Span<byte> row = stackalloc byte[LabeledSample.Bytes];
+            foreach (SiblingGroup g in groups)
+            {
+                if (g.Children.Length == 0 || g.Children.Length > byte.MaxValue)
+                {
+                    continue;
+                }
+
+                header[0] = (byte)g.Children.Length;
+                header[1] = g.ChildDiscs;
+                BinaryPrimitives.WriteUInt16LittleEndian(header[2..], g.Flags);
+                stream.Write(header);
+                foreach (LabeledSample child in g.Children)
+                {
+                    child.Write(row);
+                    stream.Write(row);
+                }
+            }
+        }
+
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public static List<SiblingGroup> ReadAll(string path, long maxGroups = long.MaxValue)
+    {
+        var result = new List<SiblingGroup>();
+        if (!File.Exists(path))
+        {
+            return result;
+        }
+
+        byte[] bytes = File.ReadAllBytes(path);
+        int pos = 0;
+        while (pos + HeaderBytes <= bytes.Length && result.Count < maxGroups)
+        {
+            int count = bytes[pos];
+            byte childDiscs = bytes[pos + 1];
+            ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(pos + 2, 2));
+            pos += HeaderBytes;
+            if (pos + count * LabeledSample.Bytes > bytes.Length)
+            {
+                throw new InvalidDataException($"Truncated SiblingGroup record in {path}.");
+            }
+
+            var children = new LabeledSample[count];
+            for (int i = 0; i < count; i++)
+            {
+                children[i] = LabeledSample.Read(bytes.AsSpan(pos, LabeledSample.Bytes));
+                pos += LabeledSample.Bytes;
+            }
+
+            result.Add(new SiblingGroup(childDiscs, flags, children));
+        }
+
+        return result;
+    }
+}
+
+internal static class LabeledData
+{
+    public const int WinScoreSentinel = 32600;
+
+    public static string SplitPrefix(Split split) => split.ToString().ToLowerInvariant();
+
+    public static string LabPath(string folder, string prefix, Split split, int discs) =>
+        Path.Combine(folder, $"{prefix}-{SplitPrefix(split)}-d{discs:00}.lab");
+
+    public static string SibPath(string folder, string prefix, Split split, int discs) =>
+        Path.Combine(folder, $"{prefix}-{SplitPrefix(split)}-d{discs:00}.sib");
+
+    public static void WriteSamples(string path, ReadOnlySpan<LabeledSample> samples)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        string tmp = path + ".tmp";
+        using (var stream = new BufferedStream(File.Create(tmp), 1 << 20))
+        {
+            Span<byte> buf = stackalloc byte[LabeledSample.Bytes];
+            foreach (LabeledSample s in samples)
+            {
+                s.Write(buf);
+                stream.Write(buf);
+            }
+        }
+
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public static LabeledSample[] ReadSamples(string path, long max = long.MaxValue)
+    {
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+
+        byte[] bytes = File.ReadAllBytes(path);
+        long total = bytes.Length / LabeledSample.Bytes;
+        long take = Math.Min(total, max);
+        var result = new LabeledSample[take];
+        for (long i = 0; i < take; i++)
+        {
+            long src = take == total ? i : i * total / take;
+            result[i] = LabeledSample.Read(bytes.AsSpan((int)(src * LabeledSample.Bytes), LabeledSample.Bytes));
+        }
+
+        return result;
+    }
+
+    public static (short ScoreCenti, LabeledKind Kind) FromSearchResult(SearchResult result)
+    {
+        if (result.Kind == ScoreKind.Exact)
+        {
+            int c = Math.Clamp(result.Score * 100, -6400, 6400);
+            return ((short)c, LabeledKind.ExactEndgame);
+        }
+
+        if (result.Score >= WinScoreSentinel - 64)
+        {
+            return ((short)Math.Clamp((result.Score - WinScoreSentinel) * 100, -6400, 6400), LabeledKind.ExactEndgame);
+        }
+
+        if (result.Score <= -WinScoreSentinel + 64)
+        {
+            return ((short)Math.Clamp((result.Score + WinScoreSentinel) * 100, -6400, 6400), LabeledKind.ExactEndgame);
+        }
+
+        return ((short)Math.Clamp(result.Score, -6400, 6400), LabeledKind.DeepHeuristic);
+    }
+
+    /// <summary>
+    /// Evaluates an arbitrary bitboard position accurately: handles passes, terminal boards, and forced 1-move chains
+    /// without ever hitting <see cref="ScoreKind.None"/>, then invokes fixed-depth or exact <see cref="SearchEngine"/>.
+    /// </summary>
+    public static (short ScoreCenti, LabeledKind Kind, byte DepthUsed, ushort UncertaintyCenti, bool HadForcedPass) EvaluatePosition(
+        SearchEngine engine,
+        ulong own,
+        ulong opponent,
+        int midDepth,
+        int lowDiscDepth,
+        int exactEmpties)
+    {
+        int sign = 1;
+        bool forcedPass = false;
+        while (true)
+        {
+            int empties = 64 - BitOperations.PopCount(own | opponent);
+            ulong legal = Bitboards.LegalMoves(own, opponent);
+            if (legal == 0)
+            {
+                ulong oppLegal = Bitboards.LegalMoves(opponent, own);
+                if (oppLegal == 0 || empties == 0)
+                {
+                    int finalDiff = FinalScore(own, opponent) * sign;
+                    return ((short)Math.Clamp(finalDiff * 100, -6400, 6400), LabeledKind.ExactEndgame, (byte)empties, 0, forcedPass);
+                }
+
+                forcedPass = true;
+                (own, opponent) = (opponent, own);
+                sign = -sign;
+                continue;
+            }
+
+            if (empties <= exactEmpties)
+            {
+                var board = new Board(own, opponent);
+                SearchResult res = engine.Search(board, Player.Black, SearchLimits.Solve);
+                int c = Math.Clamp(res.Score * 100 * sign, -6400, 6400);
+                return ((short)c, LabeledKind.ExactEndgame, (byte)empties, 0, forcedPass);
+            }
+
+            if (BitOperations.PopCount(legal) == 1)
+            {
+                int sq = BitOperations.TrailingZeroCount(legal);
+                ulong flips = Bitboards.Flips(own, opponent, sq);
+                ulong nextOwn = opponent ^ flips;
+                ulong nextOpp = own ^ flips ^ (1UL << sq);
+                own = nextOwn;
+                opponent = nextOpp;
+                sign = -sign;
+                continue;
+            }
+
+            int discs = 64 - empties;
+            int depth = discs < 12 ? lowDiscDepth : midDepth;
+            depth = Math.Min(depth, Math.Max(1, empties - 9));
+            SearchResult midRes = engine.Search(new Board(own, opponent), Player.Black, SearchLimits.FixedDepth(depth));
+            (short rawCenti, LabeledKind kind) = FromSearchResult(midRes);
+            short finalCenti = (short)Math.Clamp(rawCenti * sign, -6400, 6400);
+            ushort unc = kind == LabeledKind.ExactEndgame
+                ? (ushort)0
+                : (ushort)(depth >= 16 ? 50 : depth >= 14 ? 75 : depth >= 12 ? 100 : 150);
+            return (finalCenti, kind, (byte)depth, unc, forcedPass);
+        }
+    }
+
+    public static int FinalScore(ulong own, ulong opponent)
+    {
+        int oc = BitOperations.PopCount(own);
+        int pc = BitOperations.PopCount(opponent);
+        int empty = 64 - oc - pc;
+        return oc > pc ? oc - pc + empty : oc < pc ? oc - pc - empty : 0;
+    }
+}
