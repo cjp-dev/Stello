@@ -312,7 +312,7 @@ internal static class ParityCommands
         writer.WriteLine("#   little-endian) over all positions of positions.txt, for the side to move, in order");
         writer.WriteLine("# shape name size placements representatives FNV-1a(fold)");
         writer.WriteLine("# weights set stages units-per-disc stage-of-discs FNV-1a(all stages' weights by raw index, each short as 2 bytes)");
-        foreach (PatternSet set in new[] { PatternSet.Classic11, PatternSet.Plus15, PatternSet.Egaroucid16 })
+        foreach (PatternSet set in new[] { PatternSet.Classic11, PatternSet.Plus15, PatternSet.Egaroucid16, PatternSet.Stello16 })
         {
             ulong hash = FnvOffset;
             var indices = new int[set.FeatureCount];

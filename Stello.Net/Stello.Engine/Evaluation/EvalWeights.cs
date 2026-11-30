@@ -10,31 +10,60 @@ namespace Stello.Engine.Evaluation;
 /// </summary>
 /// <remarks>
 /// The file (made by tools/Stello.Trainer) is gzip-compressed. Inside, all numbers are little-endian:
-/// <c>"STELLOEV"</c>, version (u16, 2 or 3), pattern set name (u8 length and ASCII), number of stages (u8), the stage
+/// <c>"STELLOEV"</c>, version (u16, 2, 3, or 4), pattern set name (u8 length and ASCII), number of stages (u8), the stage
 /// of every disc count 0–64 (65 × u8), units per disc (u16), then for every stage its folded weights: one i16 per
 /// <see cref="PatternShape.Representatives"/> entry of every pattern, minus the same weight of the stage before (so
 /// neighbouring stages, which are alike, give small numbers), written as all low bytes and then all high bytes (the
 /// high bytes are mostly 0 or 0xFF and compress well). Version 3 adds 96 mobility weights per stage (48 for own legal
 /// moves, 48 for opponent legal moves) in the same delta-encoded low/high byte layout after the pattern stages.
+/// Version 4 adds 256 coarse-binned 2D mobility residual weights per stage (16 × 16 bins), expanded at load time
+/// into one 48 × 48 table per stage.
 /// </remarks>
 internal sealed class EvalWeights
 {
     public const int MobilitySlotsPerSide = 48;
     public const int MobilityWeightsPerStage = 2 * MobilitySlotsPerSide;
+    public const int Mobility2DBins = 16;
+    public const int Mobility2DResidualsPerStage = Mobility2DBins * Mobility2DBins;
+    public const int Mobility2DTableStride = MobilitySlotsPerSide * MobilitySlotsPerSide;
 
     private const string Magic = "STELLOEV";
     private const int Version = 2;
     private const int MobilityVersion = 3;
+    private const int Mobility2DVersion = 4;
 
     private readonly short[][] _weights;
     private readonly short[][]? _mobilityWeights;
+    private readonly short[][]? _mobility2dResiduals;
+    private readonly short[][]? _mobility2dTable;
     private readonly byte[] _stageOfDiscs;
 
-    public EvalWeights(PatternSet set, byte[] stageOfDiscs, int unitsPerDisc, short[][] weights, short[][]? mobilityWeights = null)
+    /// <summary>Maps raw legal mobility count (<c>0..64</c>) monotonically to <c>0..15</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int CoarseMobBin(int mobility) => mobility switch
+    {
+        <= 0 => 0,
+        <= 9 => mobility,
+        <= 11 => 10,
+        <= 13 => 11,
+        <= 16 => 12,
+        <= 20 => 13,
+        <= 25 => 14,
+        _ => 15,
+    };
+
+    public EvalWeights(
+        PatternSet set,
+        byte[] stageOfDiscs,
+        int unitsPerDisc,
+        short[][] weights,
+        short[][]? mobilityWeights = null,
+        short[][]? mobility2dResiduals = null)
     {
         if (stageOfDiscs.Length != 65 || weights.Length == 0 || weights.Any(w => w.Length != set.RawSize)
             || stageOfDiscs.Any(s => s >= weights.Length) || unitsPerDisc is < 1 or > 1024
-            || (mobilityWeights is not null && (mobilityWeights.Length != weights.Length || mobilityWeights.Any(w => w.Length != MobilityWeightsPerStage))))
+            || (mobilityWeights is not null && (mobilityWeights.Length != weights.Length || mobilityWeights.Any(w => w.Length != MobilityWeightsPerStage)))
+            || (mobility2dResiduals is not null && (mobilityWeights is null || mobility2dResiduals.Length != weights.Length || mobility2dResiduals.Any(w => w.Length != Mobility2DResidualsPerStage))))
         {
             throw new ArgumentException("The weights do not fit the pattern set.");
         }
@@ -44,6 +73,35 @@ internal sealed class EvalWeights
         UnitsPerDisc = unitsPerDisc;
         _weights = weights;
         _mobilityWeights = mobilityWeights;
+        _mobility2dResiduals = mobility2dResiduals;
+
+        if (mobilityWeights is not null)
+        {
+            _mobility2dTable = new short[weights.Length][];
+            for (int st = 0; st < weights.Length; st++)
+            {
+                short[] mob = mobilityWeights[st];
+                short[]? res = mobility2dResiduals?[st];
+                var expanded = new short[Mobility2DTableStride];
+                for (int om = 0; om < MobilitySlotsPerSide; om++)
+                {
+                    int ob = CoarseMobBin(om);
+                    for (int pm = 0; pm < MobilitySlotsPerSide; pm++)
+                    {
+                        int r = res is null ? 0 : res[ob * Mobility2DBins + CoarseMobBin(pm)];
+                        int combined = mob[om] + mob[MobilitySlotsPerSide + pm] + r;
+                        if (combined < short.MinValue || combined > short.MaxValue)
+                        {
+                            throw new ArgumentException("Combined 2D mobility table entry overflows Int16.");
+                        }
+
+                        expanded[om * MobilitySlotsPerSide + pm] = (short)combined;
+                    }
+                }
+
+                _mobility2dTable[st] = expanded;
+            }
+        }
     }
 
     public PatternSet Set { get; }
@@ -54,6 +112,8 @@ internal sealed class EvalWeights
 
     public bool HasMobility => _mobilityWeights is not null;
 
+    public bool HasMobility2D => _mobility2dResiduals is not null;
+
     public int StageOf(int discs) => _stageOfDiscs[discs];
 
     /// <summary>The weights of one stage, by raw index plus the shape's offset (<see cref="PatternSet.Offsets"/>).</summary>
@@ -62,6 +122,10 @@ internal sealed class EvalWeights
     /// <summary>The mobility weights of one stage (48 own + 48 opponent slots), or empty when absent.</summary>
     public ReadOnlySpan<short> StageMobilityWeights(int stage) =>
         _mobilityWeights is null ? ReadOnlySpan<short>.Empty : _mobilityWeights[stage];
+
+    /// <summary>The coarse 2D mobility residual weights of one stage (256 slots), or empty when absent.</summary>
+    public ReadOnlySpan<short> StageMobility2DResiduals(int stage) =>
+        _mobility2dResiduals is null ? ReadOnlySpan<short>.Empty : _mobility2dResiduals[stage];
 
     /// <summary>The evaluation for the side to move, in 1/<see cref="UnitsPerDisc"/> discs.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -77,12 +141,11 @@ internal sealed class EvalWeights
             sum += weights[index];
         }
 
-        if (_mobilityWeights is { } mobility)
+        if (_mobility2dTable is { } mob2d)
         {
-            short[] mob = mobility[stage];
             int om = Math.Min(MobilitySlotsPerSide - 1, System.Numerics.BitOperations.PopCount(Bitboards.LegalMoves(own, opponent)));
             int pm = Math.Min(MobilitySlotsPerSide - 1, System.Numerics.BitOperations.PopCount(Bitboards.LegalMoves(opponent, own)));
-            sum += mob[om] + mob[MobilitySlotsPerSide + pm];
+            sum += mob2d[stage][om * MobilitySlotsPerSide + pm];
         }
 
         return sum;
@@ -152,9 +215,9 @@ internal sealed class EvalWeights
             }
 
             int version = reader.ReadUInt16();
-            if (version != Version && version != MobilityVersion)
+            if (version != Version && version != MobilityVersion && version != Mobility2DVersion)
             {
-                throw new InvalidDataException("Not a Stello evaluation file (version 2 or 3).");
+                throw new InvalidDataException("Not a Stello evaluation file (version 2, 3, or 4).");
             }
 
             PatternSet set;
@@ -202,26 +265,18 @@ internal sealed class EvalWeights
             }
 
             short[][]? mobilityWeights = null;
-            if (version == MobilityVersion)
+            short[][]? mobility2dResiduals = null;
+            if (version == MobilityVersion || version == Mobility2DVersion)
             {
-                mobilityWeights = new short[stages][];
-                var mobPrev = new short[MobilityWeightsPerStage];
-                for (int stage = 0; stage < stages; stage++)
-                {
-                    byte[] low = ReadExactly(reader, MobilityWeightsPerStage);
-                    byte[] high = ReadExactly(reader, MobilityWeightsPerStage);
-                    var stageMob = new short[MobilityWeightsPerStage];
-                    for (int i = 0; i < MobilityWeightsPerStage; i++)
-                    {
-                        mobPrev[i] = (short)(mobPrev[i] + (short)(low[i] | (high[i] << 8)));
-                        stageMob[i] = mobPrev[i];
-                    }
-
-                    mobilityWeights[stage] = stageMob;
-                }
+                mobilityWeights = ReadDeltaI16Blocks(reader, stages, MobilityWeightsPerStage);
             }
 
-            return new EvalWeights(set, stageOfDiscs, unitsPerDisc, weights, mobilityWeights);
+            if (version == Mobility2DVersion)
+            {
+                mobility2dResiduals = ReadDeltaI16Blocks(reader, stages, Mobility2DResidualsPerStage);
+            }
+
+            return new EvalWeights(set, stageOfDiscs, unitsPerDisc, weights, mobilityWeights, mobility2dResiduals);
         }
         catch (EndOfStreamException exception)
         {
@@ -238,7 +293,8 @@ internal sealed class EvalWeights
         using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize, leaveOpen: true);
         using var writer = new BinaryWriter(gzip, Encoding.ASCII, leaveOpen: true);
         writer.Write(Encoding.ASCII.GetBytes(Magic));
-        writer.Write((ushort)(HasMobility ? MobilityVersion : Version));
+        int version = _mobility2dResiduals is not null ? Mobility2DVersion : HasMobility ? MobilityVersion : Version;
+        writer.Write((ushort)version);
         writer.Write((byte)Set.Name.Length);
         writer.Write(Encoding.ASCII.GetBytes(Set.Name));
         writer.Write((byte)Stages);
@@ -263,6 +319,37 @@ internal sealed class EvalWeights
                 mobPrev = mobility[stage];
             }
         }
+
+        if (_mobility2dResiduals is { } mob2d)
+        {
+            short[]? resPrev = null;
+            for (int stage = 0; stage < Stages; stage++)
+            {
+                WriteDeltaI16(writer, mob2d[stage], resPrev);
+                resPrev = mob2d[stage];
+            }
+        }
+    }
+
+    private static short[][] ReadDeltaI16Blocks(BinaryReader reader, int stages, int width)
+    {
+        var blocks = new short[stages][];
+        var prev = new short[width];
+        for (int stage = 0; stage < stages; stage++)
+        {
+            byte[] low = ReadExactly(reader, width);
+            byte[] high = ReadExactly(reader, width);
+            var stageArr = new short[width];
+            for (int i = 0; i < width; i++)
+            {
+                prev[i] = (short)(prev[i] + (short)(low[i] | (high[i] << 8)));
+                stageArr[i] = prev[i];
+            }
+
+            blocks[stage] = stageArr;
+        }
+
+        return blocks;
     }
 
     private static void WriteDeltaI16(BinaryWriter writer, short[] current, short[]? previous)

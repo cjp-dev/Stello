@@ -33,6 +33,11 @@ internal static class TrainerProgram
           regret-set-v6 [options]   Build untouched Stage 0 Split.Test full-child regret benchmark (.sib).
           crosscheck-a1 [options]   Cross-check labels and sibling rank agreement vs Edax AVX and Egaroucid C++.
           eval-regret --model <f>   Measure fixed-depth selective=off move regret and static error breakdown.
+          audit-mob2d [options]     Track A2 (2A/2C): joint 2D mobility residual + cheap leaf scalar audit.
+          audit-shapes [options]    Track A2 (2C): egaroucid16 shape byte cost + leave-one-shape-out audit.
+          audit-shape-replacements [options]
+                                    Track A2 (2C): test exact-64-slot replacement candidates vs egaroucid16.
+          audit-2b [options]        Track A2 (2B): rare/medium/common & odd/even/early bucket eval breakdown.
         """;
 
     public static int Main(string[] args)
@@ -64,6 +69,10 @@ internal static class TrainerProgram
                 "regret-set-v6" => GenerateA1Command.RegretSet(options),
                 "crosscheck-a1" => GenerateA1Command.CrossCheck(options),
                 "eval-regret" => RegretCommand.Run(options),
+                "audit-mob2d" => A2AuditCommand.RunMob2d(options),
+                "audit-shapes" => A2AuditCommand.RunShapes(options),
+                "audit-shape-replacements" => A2AuditCommand.RunShapeReplacements(options),
+                "audit-2b" => A2AuditCommand.RunAudit2b(options),
                 _ => Fail(Usage),
             };
         }

@@ -15,6 +15,7 @@ namespace {
 constexpr std::string_view kMagic = "STELLOEV";
 constexpr uint16_t kVersion = 2;
 constexpr uint16_t kMobilityVersion = 3;
+constexpr uint16_t kMobility2DVersion = 4;
 
 void set_error(EvalError* error, EvalErrorKind kind, std::string detail = {}) {
     if (error) {
@@ -84,7 +85,8 @@ std::optional<EvalWeights> EvalWeights::create(
     int32_t units_per_disc,
     std::span<const std::vector<int16_t>> stage_tables,
     EvalError* error,
-    std::span<const std::vector<int16_t>> mobility_tables
+    std::span<const std::vector<int16_t>> mobility_tables,
+    std::span<const std::vector<int16_t>> mobility_2d_residuals
 ) {
     if (error) *error = EvalError{};
     if (!set || stage_of_discs.size() != 65 || stage_tables.empty() || units_per_disc < 1 || units_per_disc > 1024) {
@@ -104,6 +106,18 @@ std::optional<EvalWeights> EvalWeights::create(
         }
         for (const auto& mob : mobility_tables) {
             if (mob.size() != MOBILITY_WEIGHTS_PER_STAGE) {
+                set_error(error, EvalErrorKind::DoesNotFit);
+                return std::nullopt;
+            }
+        }
+    }
+    if (!mobility_2d_residuals.empty()) {
+        if (mobility_tables.empty() || mobility_2d_residuals.size() != stage_tables.size()) {
+            set_error(error, EvalErrorKind::DoesNotFit);
+            return std::nullopt;
+        }
+        for (const auto& res : mobility_2d_residuals) {
+            if (res.size() != MOBILITY_2D_RESIDUALS_PER_STAGE) {
                 set_error(error, EvalErrorKind::DoesNotFit);
                 return std::nullopt;
             }
@@ -200,9 +214,27 @@ std::optional<EvalWeights> EvalWeights::create(
 
     if (!mobility_tables.empty()) {
         weights.mob_weights_.reserve(mobility_tables.size() * MOBILITY_WEIGHTS_PER_STAGE);
+        weights.mob_2d_table_.reserve(mobility_tables.size() * MOBILITY_2D_TABLE_STRIDE);
+        weights.has_mob_2d_ = !mobility_2d_residuals.empty();
         for (size_t st = 0; st < weights.stages_; ++st) {
             const auto& mob = mobility_tables[st];
             weights.mob_weights_.insert(weights.mob_weights_.end(), mob.begin(), mob.end());
+            const int16_t* const res2d = mobility_2d_residuals.empty() ? nullptr : mobility_2d_residuals[st].data();
+            for (size_t om = 0; om < MOBILITY_SLOTS_PER_SIDE; ++om) {
+                const size_t ob = coarse_mob_bin(static_cast<uint32_t>(om));
+                for (size_t pm = 0; pm < MOBILITY_SLOTS_PER_SIDE; ++pm) {
+                    const int32_t r = res2d == nullptr
+                        ? 0
+                        : static_cast<int32_t>(res2d[ob * MOBILITY_2D_BINS + coarse_mob_bin(static_cast<uint32_t>(pm))]);
+                    const int32_t combined = static_cast<int32_t>(mob[om])
+                        + static_cast<int32_t>(mob[MOBILITY_SLOTS_PER_SIDE + pm]) + r;
+                    if (combined < -32768 || combined > 32767) {
+                        set_error(error, EvalErrorKind::DoesNotFit);
+                        return std::nullopt;
+                    }
+                    weights.mob_2d_table_.push_back(static_cast<int16_t>(combined));
+                }
+            }
         }
     }
     return weights;
@@ -293,7 +325,7 @@ std::optional<EvalWeights> EvalWeights::read(std::span<const uint8_t> compressed
     if (!reader.u16(version, error)) {
         return std::nullopt;
     }
-    if (version != kVersion && version != kMobilityVersion) {
+    if (version != kVersion && version != kMobilityVersion && version != kMobility2DVersion) {
         set_error(error, EvalErrorKind::NotAnEvaluationFile);
         return std::nullopt;
     }
@@ -357,7 +389,8 @@ std::optional<EvalWeights> EvalWeights::read(std::span<const uint8_t> compressed
     }
 
     std::vector<std::vector<int16_t>> mobility_weights;
-    if (version == kMobilityVersion) {
+    std::vector<std::vector<int16_t>> mobility_2d_residuals;
+    if (version == kMobilityVersion || version == kMobility2DVersion) {
         mobility_weights.reserve(stages);
         std::vector<int16_t> mob_prev(MOBILITY_WEIGHTS_PER_STAGE, 0);
         for (size_t stage = 0; stage < stages; ++stage) {
@@ -375,7 +408,25 @@ std::optional<EvalWeights> EvalWeights::read(std::span<const uint8_t> compressed
         }
     }
 
-    return create(set, stage_of_discs, units_per_disc, weights, error, mobility_weights);
+    if (version == kMobility2DVersion) {
+        mobility_2d_residuals.reserve(stages);
+        std::vector<int16_t> res_prev(MOBILITY_2D_RESIDUALS_PER_STAGE, 0);
+        for (size_t stage = 0; stage < stages; ++stage) {
+            std::span<const uint8_t> low;
+            std::span<const uint8_t> high;
+            if (!reader.take(MOBILITY_2D_RESIDUALS_PER_STAGE, low, error)
+                || !reader.take(MOBILITY_2D_RESIDUALS_PER_STAGE, high, error)) {
+                return std::nullopt;
+            }
+            for (size_t i = 0; i < MOBILITY_2D_RESIDUALS_PER_STAGE; ++i) {
+                const uint16_t delta_u = static_cast<uint16_t>(low[i]) | (static_cast<uint16_t>(high[i]) << 8);
+                res_prev[i] = wrapping_add_i16(res_prev[i], static_cast<int16_t>(delta_u));
+            }
+            mobility_2d_residuals.push_back(res_prev);
+        }
+    }
+
+    return create(set, stage_of_discs, units_per_disc, weights, error, mobility_weights, mobility_2d_residuals);
 }
 
 std::array<uint8_t, 65> EvalWeights::even_stages(int32_t stages) {

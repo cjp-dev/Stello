@@ -220,13 +220,16 @@ STELLO_TEST(patterns_fast_and_direct_match_slow) {
     STELLO_CHECK_EQ(PatternSet::classic11().feature_count(), size_t{46});
     STELLO_CHECK_EQ(PatternSet::plus15().feature_count(), size_t{62});
     STELLO_CHECK_EQ(PatternSet::egaroucid16().feature_count(), size_t{64});
+    STELLO_CHECK_EQ(PatternSet::stello16().feature_count(), size_t{64});
     STELLO_CHECK(PatternSet::by_name("plus15") == &PatternSet::plus15());
+    STELLO_CHECK(PatternSet::by_name("stello16") == &PatternSet::stello16());
     STELLO_CHECK(PatternSet::by_name("plus16") == nullptr);
 
-    const std::array<const PatternSet*, 3> sets = {
+    const std::array<const PatternSet*, 4> sets = {
         &PatternSet::classic11(),
         &PatternSet::plus15(),
         &PatternSet::egaroucid16(),
+        &PatternSet::stello16(),
     };
 
     for (const auto* set : sets) {
@@ -283,9 +286,11 @@ STELLO_TEST(patterns_fast_and_direct_match_slow) {
 STELLO_TEST(eval_weights_and_gzip_errors) {
     using namespace eval;
     const auto& weights = EvalWeights::built_in();
-    STELLO_CHECK_EQ(weights.set().name(), std::string("egaroucid16"));
+    STELLO_CHECK_EQ(weights.set().name(), std::string("stello16"));
     STELLO_CHECK(weights.stages() >= 1);
     STELLO_CHECK(weights.units_per_disc() >= 1);
+    STELLO_CHECK(weights.has_mobility());
+    STELLO_CHECK(weights.has_mobility_2d());
 
     const std::array<uint8_t, 8> not_gz = {'n', 'o', 't', ' ', 'g', 'z', 'i', 'p'};
     EvalError err;
@@ -318,6 +323,43 @@ STELLO_TEST(eval_weights_and_gzip_errors) {
     for (size_t i = 1; i < stages.size(); ++i) {
         STELLO_CHECK(stages[i - 1] <= stages[i]);
     }
+
+    // Format v4 (2D mobility residuals) creation, lookup parity, and int16 overflow check.
+    const auto& pat_set = PatternSet::classic11();
+    const auto st2 = EvalWeights::even_stages(2);
+    std::vector<std::vector<int16_t>> raw_tables(2, std::vector<int16_t>(pat_set.raw_size(), 0));
+    std::vector<std::vector<int16_t>> mob1d(2, std::vector<int16_t>(MOBILITY_WEIGHTS_PER_STAGE, 0));
+    std::vector<std::vector<int16_t>> mob2d(2, std::vector<int16_t>(MOBILITY_2D_RESIDUALS_PER_STAGE, 0));
+    for (size_t s = 0; s < 2; ++s) {
+        for (size_t i = 0; i < MOBILITY_WEIGHTS_PER_STAGE; ++i) {
+            mob1d[s][i] = static_cast<int16_t>((static_cast<int>(i) - 48) * (s == 0 ? 2 : -2));
+        }
+        for (size_t i = 0; i < MOBILITY_2D_RESIDUALS_PER_STAGE; ++i) {
+            mob2d[s][i] = static_cast<int16_t>((static_cast<int>(i) % 19) - 9);
+        }
+    }
+    EvalError v4_err;
+    auto v4 = EvalWeights::create(&pat_set, st2, 32, raw_tables, &v4_err, mob1d, mob2d);
+    STELLO_CHECK_MSG(v4.has_value(), v4_err.message());
+    STELLO_CHECK(v4->has_mobility());
+    STELLO_CHECK(v4->has_mobility_2d());
+    for (uint32_t om = 0; om < MOBILITY_SLOTS_PER_SIDE; ++om) {
+        for (uint32_t pm = 0; pm < MOBILITY_SLOTS_PER_SIDE; ++pm) {
+            const size_t cell = coarse_mob_bin(om) * MOBILITY_2D_BINS + coarse_mob_bin(pm);
+            const int32_t expected = static_cast<int32_t>(mob1d[1][om]) +
+                                     static_cast<int32_t>(mob1d[1][MOBILITY_SLOTS_PER_SIDE + pm]) +
+                                     static_cast<int32_t>(mob2d[1][cell]);
+            STELLO_CHECK_EQ(v4->mobility_bonus(1, om, pm), expected);
+        }
+    }
+
+    auto overflow_mob2d = mob2d;
+    mob1d[0][0] = 20000;
+    mob1d[0][MOBILITY_SLOTS_PER_SIDE] = 20000;
+    overflow_mob2d[0][0] = 1000;
+    EvalError ov_err;
+    STELLO_CHECK(!EvalWeights::create(&pat_set, st2, 32, raw_tables, &ov_err, mob1d, overflow_mob2d).has_value());
+    STELLO_CHECK(ov_err.kind == EvalErrorKind::DoesNotFit);
 }
 
 STELLO_TEST(parity_positions_auto_and_portable) {
@@ -500,7 +542,7 @@ STELLO_TEST(parity_pattern_sets) {
             throw TestFailure("unknown patterns.txt line: " + fields[0]);
         }
     }
-    STELLO_CHECK_EQ(checked_sets, size_t{3});
+    STELLO_CHECK_EQ(checked_sets, size_t{4});
 }
 
 STELLO_TEST(parity_perft) {
@@ -628,12 +670,16 @@ STELLO_TEST(parity_incremental_eval) {
         return std::move(*created);
     };
 
+    STELLO_CHECK_EQ(PatternSet::stello16().feature_count(), size_t{64});
+    STELLO_CHECK_EQ(PatternSet::by_name("stello16"), &PatternSet::stello16());
     const EvalWeights& built_in = EvalWeights::built_in();
     STELLO_CHECK(built_in.packed_vpaddw_safe());
     const EvalWeights w_classic = make_synthetic_weights(PatternSet::classic11(), false);
     const EvalWeights w_plus = make_synthetic_weights(PatternSet::plus15(), false);
     const EvalWeights w_eg = make_synthetic_weights(PatternSet::egaroucid16(), false);
     const EvalWeights w_eg_mob = make_synthetic_weights(PatternSet::egaroucid16(), true);
+    const EvalWeights w_stello = make_synthetic_weights(PatternSet::stello16(), false);
+    const EvalWeights w_stello_mob = make_synthetic_weights(PatternSet::stello16(), true);
     const EvalWeights w_eg_extreme = [] {
         const PatternSet& set = PatternSet::egaroucid16();
         const std::array<uint8_t, 65> stages = EvalWeights::even_stages(1);
@@ -648,8 +694,9 @@ STELLO_TEST(parity_incremental_eval) {
         return std::move(*created);
     }();
     STELLO_CHECK(w_eg.packed_vpaddw_safe());
+    STELLO_CHECK(w_stello.packed_vpaddw_safe());
     STELLO_CHECK(!w_eg_extreme.packed_vpaddw_safe());
-    const std::array<const EvalWeights*, 6> targets = {&built_in, &w_classic, &w_plus, &w_eg, &w_eg_mob, &w_eg_extreme};
+    const std::array<const EvalWeights*, 8> targets = {&built_in, &w_classic, &w_plus, &w_eg, &w_eg_mob, &w_stello, &w_stello_mob, &w_eg_extreme};
     const bool check_v3 = cpu::has_avx2_bmi2();
     const auto mob_bonus = [](const EvalWeights* ew, size_t stage, uint64_t own, uint64_t opp) noexcept -> int32_t {
         if (!ew->has_mobility()) {

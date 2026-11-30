@@ -293,7 +293,7 @@ internal static class RegretCommand
         Console.WriteLine(summary);
     }
 
-    private static List<SiblingGroup> LoadMidgameExactAsSiblings(string path)
+    internal static List<SiblingGroup> LoadMidgameExactAsSiblings(string path)
     {
         var groups = new List<SiblingGroup>();
         foreach (string raw in File.ReadLines(path))

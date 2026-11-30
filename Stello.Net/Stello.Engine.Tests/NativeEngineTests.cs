@@ -97,7 +97,7 @@ public class NativeEngineTests
             Path.Combine(AppContext.BaseDirectory, "Data", "Benchmark", "midgame.txt")).Single(p => p.Id == "g01e48");
         SearchLimits limits = SearchLimits.FixedDepth(10);
         SearchResult result = new SearchEngine().Search(position.Board, position.Player, limits);
-        Assert.Equal(27416, result.Nodes);
+        Assert.Equal(29489, result.Nodes);
     }
 
     [Fact]
@@ -290,6 +290,94 @@ public class NativeEngineTests
         var engine = new SearchEngine(10);
         engine.ClearHash();
         Assert.Equal(10, engine.HashBits);
+    }
+
+    [Theory]
+    [InlineData("classic11", 47)]
+    [InlineData("stello16", 61)]
+    public void Mobility2DModel_SearchEvaluation_MatchesCSharpFormatV4(string patternName, int seed)
+    {
+        PatternSet set = PatternSet.ByName(patternName);
+        var random = new Random(seed);
+        byte[] stageOf = EvalWeights.EvenStages(4);
+        var tables = new short[4][];
+        var mobTables = new short[4][];
+        var mob2dTables = new short[4][];
+        for (int stage = 0; stage < 4; stage++)
+        {
+            tables[stage] = new short[set.RawSize];
+            mobTables[stage] = new short[EvalWeights.MobilityWeightsPerStage];
+            mob2dTables[stage] = new short[EvalWeights.Mobility2DResidualsPerStage];
+            for (int i = 0; i < mobTables[stage].Length; i++)
+            {
+                mobTables[stage][i] = (short)random.Next(-120, 120);
+            }
+
+            for (int i = 0; i < mob2dTables[stage].Length; i++)
+            {
+                mob2dTables[stage][i] = (short)random.Next(-160, 160);
+            }
+
+            for (int s = 0; s < set.Shapes.Count; s++)
+            {
+                PatternShape shape = set.Shapes[s];
+                var folded = new short[shape.Size];
+                foreach (int representative in shape.Representatives)
+                {
+                    folded[representative] = (short)random.Next(-80, 80);
+                }
+
+                for (int raw = 0; raw < shape.Size; raw++)
+                {
+                    tables[stage][set.Offsets[s] + raw] = folded[shape.Fold[raw]];
+                }
+            }
+        }
+
+        const int units = 32;
+        var model = new EvalWeights(set, stageOf, units, tables, mobTables, mob2dTables);
+        var engine = new SearchEngine(14, new SearchOptions { Pattern = model, Selective = false });
+
+        foreach ((Board board, Player player) in TestPositions.RandomPositions(seed: 41, count: 15, plies: 24))
+        {
+            ulong legal = board.LegalMoves(player);
+            if (legal == 0)
+            {
+                continue;
+            }
+
+            int expectedBest = int.MinValue;
+            bool hasPassOrTerminalChild = false;
+            ulong mask = legal;
+            while (mask != 0)
+            {
+                int sq = System.Numerics.BitOperations.TrailingZeroCount(mask);
+                mask &= mask - 1;
+                Board next = board.Play(player, new Square(sq));
+                if (next.LegalMoves(player.Opponent()) == 0)
+                {
+                    hasPassOrTerminalChild = true;
+                    break;
+                }
+
+                int rawChild = model.Evaluate(next.Discs(player.Opponent()), next.Discs(player));
+                int parentView = -Math.Clamp(rawChild * 100 / units, -6400, 6400);
+                if (parentView > expectedBest)
+                {
+                    expectedBest = parentView;
+                }
+            }
+
+            if (hasPassOrTerminalChild)
+            {
+                continue;
+            }
+
+            engine.ClearHash();
+            SearchResult actual = engine.Search(board, player, SearchLimits.FixedDepth(1));
+            Assert.Equal(ScoreKind.Heuristic, actual.Kind);
+            Assert.Equal(expectedBest, actual.Score);
+        }
     }
 
     private static (SearchOptions, V2.Search.SearchOptions) WrittenModel()

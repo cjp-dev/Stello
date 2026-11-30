@@ -24,10 +24,11 @@ internal static class TrainCommand
     {
         options.Allow(
             "out", "set", "stages", "data", "max-per-discs", "min-discs", "max-discs", "smooth", "loops", "rate", "patience", "workers",
-            "only-stage", "units", "prior", "min-appear", "mobility",
+            "only-stage", "units", "prior", "min-appear", "mobility", "mob2d-prior",
             "lab-data", "lab-prefix", "extra-data", "extra-prefix", "extra-weight", "val-lab-data", "val-lab-prefix",
             "siblings", "sib-prefix", "pair-weight", "pair-min-gap",
-            "clip-pred", "lr-mode", "coord-round", "checkpoint-in", "checkpoint-out");
+            "clip-pred", "lr-mode", "coord-round", "checkpoint-in", "checkpoint-out",
+            "parity-mode", "parity-shrink", "parity-nbr-tau", "parity-min-support", "parity-rare-gate", "parity-prior", "counts-in");
 
         string output = options.Text("out") ?? throw new ArgumentException("train needs --out <file>.");
         PatternSet set = PatternSet.ByName(options.Text("set") ?? "classic11");
@@ -45,12 +46,14 @@ internal static class TrainCommand
         int units = options.Number("units", 32, 1, 1024);
         int onlyStage = options.Number("only-stage", -1, -1, stages - 1);
         int minAppear = options.Number("min-appear", 0, 0, 1_000_000);
-        bool mobility = (options.Text("mobility") ?? "off") switch
+        (bool mobility, bool mobility2d) = (options.Text("mobility") ?? "off") switch
         {
-            "on" => true,
-            "off" => false,
-            _ => throw new ArgumentException("--mobility must be on or off."),
+            "on" => (true, false),
+            "2d" => (true, true),
+            "off" => (false, false),
+            _ => throw new ArgumentException("--mobility must be on, off, or 2d."),
         };
+        double mob2dPrior = NonNegativeDouble(options, "mob2d-prior", 100.0);
 
         string? labData = options.Text("lab-data");
         string[] labPrefixes = SplitCsv(options.Text("lab-prefix") ?? "new");
@@ -79,6 +82,18 @@ internal static class TrainCommand
         };
         string? checkpointIn = options.Text("checkpoint-in");
         string? checkpointOut = options.Text("checkpoint-out");
+        string parityMode = (options.Text("parity-mode") ?? "off").ToLowerInvariant();
+        if (parityMode is not ("off" or "post" or "pass2"))
+        {
+            throw new ArgumentException("--parity-mode must be off, post, or pass2.");
+        }
+
+        double parityShrink = NonNegativeDouble(options, "parity-shrink", 15.0);
+        double parityNbrTau = Fraction(options, "parity-nbr-tau", 20.0);
+        int parityMinSupport = options.Number("parity-min-support", -1, -1, 100_000_000);
+        int parityRareGate = options.Number("parity-rare-gate", 0, 0, int.MaxValue);
+        double parityPrior = options.Text("parity-prior") is null ? prior : NonNegativeDouble(options, "parity-prior", prior);
+        string? countsIn = options.Text("counts-in");
 
         if (labData is null && !Directory.Exists(data))
         {
@@ -92,67 +107,148 @@ internal static class TrainCommand
 
         byte[] stageOf = EvalWeights.EvenStages(stages);
         var folded = new FoldedIndex(set);
-        int featureCount = set.FeatureCount + (mobility ? 2 : 0);
-        int weightCount = folded.Count + (mobility ? EvalWeights.MobilityWeightsPerStage : 0);
-        double[]?[] trained = checkpointIn is not null
-            ? CoordRoundOptimizer.LoadCheckpoints(checkpointIn)
+        int featureCount = set.FeatureCount + (mobility ? 2 : 0) + (mobility2d ? 1 : 0);
+        int weightCount = folded.Count
+            + (mobility ? EvalWeights.MobilityWeightsPerStage : 0)
+            + (mobility2d ? EvalWeights.Mobility2DResidualsPerStage : 0);
+
+        // When --parity-mode is post/pass2, prefer unpruned pre-min-appear raw floats if saved beside --checkpoint-in.
+        string? rawCkptPath = checkpointIn is not null && parityMode != "off" && File.Exists(checkpointIn + ".raw")
+            ? checkpointIn + ".raw"
+            : checkpointIn;
+        double[]?[] trained = rawCkptPath is not null
+            ? CoordRoundOptimizer.LoadCheckpoints(rawCkptPath)
             : new double[]?[stages];
         if (trained.Length != stages)
         {
             throw new ArgumentException($"Checkpoint stage count ({trained.Length}) does not match --stages ({stages}).");
         }
 
+        string? resolvedCountsPath = countsIn ?? (checkpointIn is not null && File.Exists(checkpointIn + ".counts") ? checkpointIn + ".counts" : null);
+        if (parityMode != "off" && resolvedCountsPath is null)
+        {
+            throw new ArgumentException($"--parity-mode {parityMode} requires --counts-in or <checkpoint-in>.counts.");
+        }
+
+        int[]?[]? loadedCounts = resolvedCountsPath is not null ? CoordRoundOptimizer.LoadCounts(resolvedCountsPath) : null;
+        if (loadedCounts is not null && loadedCounts.Length != stages)
+        {
+            throw new ArgumentException($"Counts stage count ({loadedCounts.Length}) does not match --stages ({stages}).");
+        }
+
+        (double[] Mu, int[] Support)?[]? parityPriors = null;
+        if (parityMode != "off")
+        {
+            if (checkpointIn is null)
+            {
+                throw new ArgumentException($"--parity-mode {parityMode} requires --checkpoint-in.");
+            }
+
+            parityPriors = ComputeAllSameParityPriors(trained, loadedCounts!, parityNbrTau);
+        }
+
+        double[]?[]? loadedRaw = checkpointIn is not null && File.Exists(checkpointIn + ".raw")
+            ? CoordRoundOptimizer.LoadCheckpoints(checkpointIn + ".raw")
+            : null;
+        var rawTrained = new double[]?[stages];
+        var appearByStage = new int[]?[stages];
+
         var summary = new List<string>();
-        Console.WriteLine($"train: {set.Name} ({featureCount} features, {weightCount:N0} weights per stage{(mobility ? ", +mobility" : "")}), {stages} stages, " +
+        Console.WriteLine($"train: {set.Name} ({featureCount} features, {weightCount:N0} weights per stage{(mobility2d ? $", +mobility2d(prior={mob2dPrior})" : mobility ? ", +mobility" : "")}), {stages} stages, " +
             $"up to {maxPerDiscs:N0} pos/d, smooth ±{smooth}, rate {rate}, prior {prior}, minAppear {minAppear}, {workers} workers" +
             $"{(pairWeight > 0 ? $", pairW={pairWeight} (gap>={pairMinGap})" : "")}" +
             $"{(clipPred.HasValue ? $", clip=±{clipPred.Value}" : "")}" +
             $"{(egaroucidLr ? ", lr=egaroucid" : "")}" +
             $"{(coordRound ? ", coord-round=on" : "")}" +
-            $"{(checkpointIn is not null ? $", checkpoint-in={Path.GetFileName(checkpointIn)}" : "")}.");
+            $"{(parityMode != "off" ? $", parity={parityMode}(k={parityShrink},tau={parityNbrTau},sup={parityMinSupport},rg={parityRareGate},pp={parityPrior})" : "")}" +
+            $"{(checkpointIn is not null ? $", checkpoint-in={Path.GetFileName(rawCkptPath!)}" : "")}.");
 
         var trainCfg = new TrainConfig(
             data, maxPerDiscs, minDiscs, maxDiscs, smooth, loops, rate, prior, patience, workers, units, minAppear, mobility,
             labData, labPrefixes, extraData, extraPrefixes, extraWeight, valLabData, valLabPrefix,
-            siblingsDir, sibPrefix, pairWeight, pairMinGap, clipPred, egaroucidLr, coordRound, checkpointIn is not null);
+            siblingsDir, sibPrefix, pairWeight, pairMinGap, clipPred, egaroucidLr, coordRound, checkpointIn is not null,
+            parityMode, parityShrink, parityNbrTau, parityMinSupport, parityPrior,
+            mobility2d, mob2dPrior, parityRareGate);
 
         var clock = Stopwatch.StartNew();
         for (int stage = 0; stage < stages; stage++)
         {
             if (onlyStage >= 0 && stage != onlyStage)
             {
+                if (loadedRaw is not null)
+                {
+                    rawTrained[stage] = loadedRaw[stage];
+                }
+
+                if (loadedCounts is not null)
+                {
+                    appearByStage[stage] = loadedCounts[stage];
+                }
+
                 continue;
             }
 
-            trained[stage] = TrainStage(stage, stageOf, folded, trained[stage], trainCfg, clock, summary);
+            (double[]? stageWeights, double[]? stageRaw, int[]? stageAppear) = TrainStage(
+                stage,
+                stageOf,
+                folded,
+                trained[stage],
+                loadedCounts?[stage],
+                parityPriors?[stage],
+                trainCfg,
+                clock,
+                summary);
+            trained[stage] = stageWeights;
+            rawTrained[stage] = (stageRaw == stageWeights && loadedRaw?[stage] is not null) ? loadedRaw[stage] : stageRaw;
+            appearByStage[stage] = stageAppear;
         }
 
         if (checkpointOut is not null)
         {
             CoordRoundOptimizer.SaveCheckpoints(checkpointOut, trained);
-            Console.WriteLine($"Saved float checkpoints to {checkpointOut}.");
+            if (rawTrained.Any(r => r is not null))
+            {
+                CoordRoundOptimizer.SaveCheckpoints(checkpointOut + ".raw", rawTrained);
+            }
+
+            if (appearByStage.Any(a => a is not null))
+            {
+                CoordRoundOptimizer.SaveCounts(checkpointOut + ".counts", appearByStage);
+            }
+
+            Console.WriteLine($"Saved checkpoints and counts to {checkpointOut}.");
         }
 
-        // Stages without data take the weights of the nearest stage that has them.
-        int[] done = Enumerable.Range(0, stages).Where(s => trained[s] is not null).ToArray();
-        if (done.Length == 0)
+        // Stages without data take the weights of the nearest trained stage of the same parity first.
+        bool[] doneMask = Enumerable.Range(0, stages).Select(s => trained[s] is not null).ToArray();
+        if (!doneMask.Any(x => x))
         {
             throw new ArgumentException("No stage had enough training positions.");
         }
 
         var weightsByStage = new short[stages][];
         short[][]? mobilityByStage = mobility ? new short[stages][] : null;
+        short[][]? mobility2dByStage = mobility2d ? new short[stages][] : null;
         for (int stage = 0; stage < stages; stage++)
         {
-            int source = done.MinBy(s => Math.Abs(s - stage));
+            int source = PickNearestTrainedStage(stage, doneMask);
             weightsByStage[stage] = folded.Expand(trained[source]!, units);
             if (mobilityByStage is not null)
             {
-                mobilityByStage[stage] = ExpandMobility(trained[source]!, folded.Count, units);
+                mobilityByStage[stage] = ExpandSlice(trained[source]!, folded.Count, EvalWeights.MobilityWeightsPerStage, units);
+            }
+
+            if (mobility2dByStage is not null)
+            {
+                mobility2dByStage[stage] = ExpandSlice(
+                    trained[source]!,
+                    folded.Count + EvalWeights.MobilityWeightsPerStage,
+                    EvalWeights.Mobility2DResidualsPerStage,
+                    units);
             }
         }
 
-        var model = new EvalWeights(set, stageOf, units, weightsByStage, mobilityByStage);
+        var model = new EvalWeights(set, stageOf, units, weightsByStage, mobilityByStage, mobility2dByStage);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         using (FileStream file = File.Create(output))
         {
@@ -169,7 +265,7 @@ internal static class TrainCommand
         return 0;
     }
 
-    private sealed record TrainConfig(
+    internal sealed record TrainConfig(
         string DataDir,
         int MaxPerDiscs,
         int MinDiscs,
@@ -197,13 +293,23 @@ internal static class TrainCommand
         double? ClipPred,
         bool EgaroucidLr,
         bool CoordRound,
-        bool FromCheckpoint);
+        bool FromCheckpoint,
+        string ParityMode,
+        double ParityShrink,
+        double ParityNbrTau,
+        int ParityMinSupport,
+        double ParityPrior,
+        bool Mobility2D = false,
+        double Mob2dPrior = 100.0,
+        int ParityRareGate = 0);
 
-    private static double[]? TrainStage(
+    private static (double[]? Weights, double[]? RawWeights, int[]? Appear) TrainStage(
         int stage,
         byte[] stageOf,
         FoldedIndex folded,
         double[]? initialWeights,
+        int[]? initialCounts,
+        (double[] Mu, int[] Support)? parityPrior,
         TrainConfig cfg,
         Stopwatch clock,
         List<string> summary)
@@ -213,11 +319,11 @@ internal static class TrainCommand
         {
             if (initialWeights is not null)
             {
-                return initialWeights;
+                return (initialWeights, initialWeights, initialCounts);
             }
 
             summary.Add($"| {stage} | — | 0 | — | — | — | skipped |");
-            return null;
+            return (null, null, null);
         }
 
         int[] trainDiscs = Enumerable.Range(own[0] - cfg.Smooth, own[^1] - own[0] + 1 + 2 * cfg.Smooth)
@@ -230,16 +336,40 @@ internal static class TrainCommand
         {
             Console.WriteLine($"stage {stage} (discs {own[0]}–{own[^1]}): too few positions ({train.Count:N0}), filled from a neighbour.");
             summary.Add($"| {stage} | {own[0]}–{own[^1]} | {train.Count:N0} | — | — | — | filled from a neighbour |");
-            return null;
+            return (null, null, null);
         }
 
-        int weightCount = folded.Count + (cfg.Mobility ? EvalWeights.MobilityWeightsPerStage : 0);
+        int weightCount = folded.Count
+            + (cfg.Mobility ? EvalWeights.MobilityWeightsPerStage : 0)
+            + (cfg.Mobility2D ? EvalWeights.Mobility2DResidualsPerStage : 0);
         double[] weights;
+        double[] rawWeights;
+        int[] appear;
         Fit fit;
 
-        if (cfg.FromCheckpoint && initialWeights is not null)
+        if (cfg.ParityMode == "post" && initialWeights is not null && initialCounts is not null && parityPrior is not null)
+        {
+            weights = ApplyPostParityShrinkage(
+                initialWeights,
+                initialCounts,
+                parityPrior.Value.Mu,
+                parityPrior.Value.Support,
+                cfg.ParityShrink,
+                cfg.ParityMinSupport,
+                cfg.MinAppear,
+                cfg.ParityRareGate);
+            rawWeights = (double[])weights.Clone();
+            appear = initialCounts;
+            var errs = new double[cfg.Workers * 2];
+            (double vMse, double vMae) = Error(weights, validation, cfg.Workers, errs, cfg.ClipPred);
+            (double freqMae, double rareMae, int freqN, int rareN) = ValidationAppearBuckets(weights, validation, appear, 0, cfg.ClipPred);
+            fit = new Fit(0, 0, vMae, vMse, freqMae, rareMae, freqN, rareN);
+        }
+        else if (cfg.FromCheckpoint && initialWeights is not null && cfg.ParityMode == "off")
         {
             weights = (double[])initialWeights.Clone();
+            rawWeights = (double[])initialWeights.Clone();
+            appear = initialCounts ?? ComputeAppear(weightCount, train);
             var errs = new double[cfg.Workers * 2];
             (double vMse, double vMae) = Error(weights, validation, cfg.Workers, errs, cfg.ClipPred);
             fit = new Fit(0, 0, vMae, vMse, 0, 0, 0, 0);
@@ -247,9 +377,16 @@ internal static class TrainCommand
         else
         {
             SiblingPairData? sibData = cfg.SiblingsDir is not null && cfg.PairWeight > 0
-                ? LoadSiblingPairData(folded, trainDiscs, cfg.SiblingsDir, cfg.SibPrefix, cfg.PairWeight, cfg.PairMinGap, cfg.Mobility, cfg.Workers)
+                ? LoadSiblingPairData(folded, trainDiscs, cfg.SiblingsDir, cfg.SibPrefix, cfg.PairWeight, cfg.PairMinGap, cfg.Mobility, cfg.Workers, cfg.Mobility2D)
                 : null;
-            (weights, fit) = Fit1(weightCount, train, validation, sibData, cfg);
+            (weights, rawWeights, appear, fit) = Fit1(
+                weightCount,
+                train,
+                validation,
+                sibData,
+                cfg,
+                cfg.ParityMode == "pass2" ? initialWeights : null,
+                cfg.ParityMode == "pass2" ? parityPrior : null);
         }
 
         string roundNote = "";
@@ -261,17 +398,17 @@ internal static class TrainCommand
             roundNote = $", coord-round flipped {flipped:N0} ({sweeps} sw) valClampedMSE {vBefore:0.0000}->{vAfter:0.0000}";
         }
 
-        string bucketNote = cfg.EgaroucidLr && fit.RareValN > 0
+        string bucketNote = (cfg.EgaroucidLr || cfg.ParityMode != "off") && fit.RareValN > 0
             ? $", bucketMAE freq={fit.FreqValMae:0.000} rare={fit.RareValMae:0.000}"
             : "";
 
         Console.WriteLine($"stage {stage} (discs {own[0]}–{own[^1]}): {train.Count:N0} train, {validation.Count:N0} val, " +
             $"{fit.Loops} loops, train MAE {fit.TrainMae:0.000}, val MAE {fit.ValidationMae:0.000} (RMSE {Math.Sqrt(fit.ValidationMse):0.000}){roundNote}{bucketNote}, {clock.Elapsed:h\\:mm\\:ss}");
         summary.Add($"| {stage} | {own[0]}–{own[^1]} | {train.Count:N0} | {fit.Loops} | {fit.TrainMae:0.000} | {fit.ValidationMae:0.000} | {Math.Sqrt(fit.ValidationMse):0.000} |");
-        return weights;
+        return (weights, rawWeights, appear);
     }
 
-    private static Encoded LoadTrainEncoded(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg)
+    internal static Encoded LoadTrainEncoded(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg)
     {
         if (cfg.LabDataDir is not null)
         {
@@ -281,13 +418,13 @@ internal static class TrainCommand
                 AppendLabeledRows(rows, cfg.LabDataDir, cfg.LabPrefixes, Split.Train, d, cfg.MaxPerDiscs, 1.0f);
             }
 
-            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers);
+            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
         }
 
         if (cfg.ExtraDataDir is null)
         {
             Sample[] raw = trainDiscs.SelectMany(d => TrainingData.Load(cfg.DataDir, Split.Train, d, cfg.MaxPerDiscs)).ToArray();
-            return Encode(folded, raw, cfg.Mobility, cfg.Workers);
+            return Encode(folded, raw, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
         }
 
         var blended = new List<ScalarRow>();
@@ -301,10 +438,10 @@ internal static class TrainCommand
             AppendLabeledRows(blended, cfg.ExtraDataDir, cfg.ExtraPrefixes, Split.Train, d, cfg.MaxPerDiscs, (float)cfg.ExtraWeight);
         }
 
-        return EncodeScalarRows(folded, blended, hasWeights: Math.Abs(cfg.ExtraWeight - 1.0) > 1e-6, cfg.Mobility, cfg.Workers);
+        return EncodeScalarRows(folded, blended, hasWeights: Math.Abs(cfg.ExtraWeight - 1.0) > 1e-6, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
     }
 
-    private static Encoded LoadValidationEncoded(FoldedIndex folded, int[] ownDiscs, TrainConfig cfg)
+    internal static Encoded LoadValidationEncoded(FoldedIndex folded, int[] ownDiscs, TrainConfig cfg)
     {
         if (cfg.ValLabDir is not null)
         {
@@ -314,7 +451,7 @@ internal static class TrainCommand
                 AppendLabeledRows(rows, cfg.ValLabDir, [cfg.ValLabPrefix], Split.Validation, d, cfg.MaxPerDiscs, 1.0f);
             }
 
-            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers);
+            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
         }
 
         if (cfg.LabDataDir is not null)
@@ -326,14 +463,14 @@ internal static class TrainCommand
                 AppendLabeledRows(rows, cfg.LabDataDir, [valPrefix], Split.Validation, d, cfg.MaxPerDiscs, 1.0f);
             }
 
-            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers);
+            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
         }
 
         Sample[] raw = ownDiscs.SelectMany(d => TrainingData.Load(cfg.DataDir, Split.Validation, d, cfg.MaxPerDiscs)).ToArray();
-        return Encode(folded, raw, cfg.Mobility, cfg.Workers);
+        return Encode(folded, raw, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
     }
 
-    private static void AppendLabeledRows(
+    internal static void AppendLabeledRows(
         List<ScalarRow> dest,
         string dir,
         string[] prefixes,
@@ -377,17 +514,17 @@ internal static class TrainCommand
         }
     }
 
-    private readonly record struct ScalarRow(ulong Own, ulong Opponent, float Score, float Weight);
-    private readonly record struct SiblingPair(int ChildA, int ChildB, float DiffTarget, float Lambda);
+    internal readonly record struct ScalarRow(ulong Own, ulong Opponent, float Score, float Weight);
+    internal readonly record struct SiblingPair(int ChildA, int ChildB, float DiffTarget, float Lambda);
 
-    private sealed class SiblingPairData
+    internal sealed class SiblingPairData
     {
         public required Encoded Children { get; init; }
         public required SiblingPair[] Pairs { get; init; }
         public required int SkippedTies { get; init; }
     }
 
-    private static SiblingPairData? LoadSiblingPairData(
+    internal static SiblingPairData? LoadSiblingPairData(
         FoldedIndex folded,
         int[] trainDiscs,
         string sibDir,
@@ -395,7 +532,8 @@ internal static class TrainCommand
         double pairWeight,
         double pairMinGap,
         bool mobility,
-        int workers)
+        int workers,
+        bool mobility2d = false)
     {
         var childRows = new List<ScalarRow>();
         var pairs = new List<SiblingPair>();
@@ -448,7 +586,7 @@ internal static class TrainCommand
             return null;
         }
 
-        Encoded children = EncodeScalarRows(folded, childRows, hasWeights: false, mobility, workers);
+        Encoded children = EncodeScalarRows(folded, childRows, hasWeights: false, mobility, workers, mobility2d);
         return new SiblingPairData
         {
             Children = children,
@@ -457,9 +595,9 @@ internal static class TrainCommand
         };
     }
 
-    private static short[] ExpandMobility(double[] weights, int offset, int units)
+    private static short[] ExpandSlice(double[] weights, int offset, int length, int units)
     {
-        var table = new short[EvalWeights.MobilityWeightsPerStage];
+        var table = new short[length];
         for (int i = 0; i < table.Length; i++)
         {
             table[i] = (short)Math.Clamp(Math.Round(weights[offset + i] * units, MidpointRounding.AwayFromZero), short.MinValue, short.MaxValue);
@@ -521,19 +659,24 @@ internal static class TrainCommand
         public ReadOnlySpan<ushort> GetRow(int i) => Row(i);
     }
 
-    private static Encoded Encode(FoldedIndex folded, Sample[] samples, bool mobility, int workers)
+    private static int[] BuildFeatureBase(FoldedIndex folded, bool mobility, bool mobility2d) => (mobility, mobility2d) switch
+    {
+        (true, true) => [.. folded.FeatureBase, folded.Count, folded.Count + EvalWeights.MobilitySlotsPerSide, folded.Count + EvalWeights.MobilityWeightsPerStage],
+        (true, false) => [.. folded.FeatureBase, folded.Count, folded.Count + EvalWeights.MobilitySlotsPerSide],
+        (false, _) => folded.FeatureBase,
+    };
+
+    private static Encoded Encode(FoldedIndex folded, Sample[] samples, bool mobility, int workers, bool mobility2d = false)
     {
         int patternFeatures = folded.Set.FeatureCount;
-        int[] featureBase = mobility
-            ? [.. folded.FeatureBase, folded.Count, folded.Count + EvalWeights.MobilitySlotsPerSide]
-            : folded.FeatureBase;
+        int[] featureBase = BuildFeatureBase(folded, mobility, mobility2d);
         var encoded = new Encoded(samples.Length, featureBase, new float[samples.Length]);
         Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, worker =>
         {
             Span<int> raw = stackalloc int[patternFeatures];
             for (int i = worker; i < samples.Length; i += workers)
             {
-                EncodeBoard(folded, samples[i].Own, samples[i].Opponent, patternFeatures, featureBase, mobility, raw, encoded.Row(i));
+                EncodeBoard(folded, samples[i].Own, samples[i].Opponent, patternFeatures, featureBase, mobility, mobility2d, raw, encoded.Row(i));
                 encoded.Scores[i] = samples[i].Score;
             }
         });
@@ -541,12 +684,10 @@ internal static class TrainCommand
         return encoded;
     }
 
-    private static Encoded EncodeScalarRows(FoldedIndex folded, List<ScalarRow> rows, bool hasWeights, bool mobility, int workers)
+    private static Encoded EncodeScalarRows(FoldedIndex folded, List<ScalarRow> rows, bool hasWeights, bool mobility, int workers, bool mobility2d = false)
     {
         int patternFeatures = folded.Set.FeatureCount;
-        int[] featureBase = mobility
-            ? [.. folded.FeatureBase, folded.Count, folded.Count + EvalWeights.MobilitySlotsPerSide]
-            : folded.FeatureBase;
+        int[] featureBase = BuildFeatureBase(folded, mobility, mobility2d);
         var scores = new float[rows.Count];
         float[]? rowWeights = hasWeights ? new float[rows.Count] : null;
         var encoded = new Encoded(rows.Count, featureBase, scores, rowWeights);
@@ -557,7 +698,7 @@ internal static class TrainCommand
             for (int i = worker; i < rows.Count; i += activeWorkers)
             {
                 ScalarRow r = rows[i];
-                EncodeBoard(folded, r.Own, r.Opponent, patternFeatures, featureBase, mobility, raw, encoded.Row(i));
+                EncodeBoard(folded, r.Own, r.Opponent, patternFeatures, featureBase, mobility, mobility2d, raw, encoded.Row(i));
                 scores[i] = r.Score;
                 if (rowWeights is not null)
                 {
@@ -576,6 +717,7 @@ internal static class TrainCommand
         int patternFeatures,
         int[] featureBase,
         bool mobility,
+        bool mobility2d,
         Span<int> raw,
         Span<ushort> row)
     {
@@ -587,31 +729,60 @@ internal static class TrainCommand
 
         if (mobility)
         {
-            row[patternFeatures] = (ushort)Math.Min(EvalWeights.MobilitySlotsPerSide - 1, BitOperations.PopCount(Bitboards.LegalMoves(own, opp)));
-            row[patternFeatures + 1] = (ushort)Math.Min(EvalWeights.MobilitySlotsPerSide - 1, BitOperations.PopCount(Bitboards.LegalMoves(opp, own)));
+            int om = Math.Min(EvalWeights.MobilitySlotsPerSide - 1, BitOperations.PopCount(Bitboards.LegalMoves(own, opp)));
+            int pm = Math.Min(EvalWeights.MobilitySlotsPerSide - 1, BitOperations.PopCount(Bitboards.LegalMoves(opp, own)));
+            row[patternFeatures] = (ushort)om;
+            row[patternFeatures + 1] = (ushort)pm;
+            if (mobility2d)
+            {
+                row[patternFeatures + 2] = (ushort)(EvalWeights.CoarseMobBin(om) * EvalWeights.Mobility2DBins + EvalWeights.CoarseMobBin(pm));
+            }
         }
     }
 
-    private sealed record Fit(int Loops, double TrainMae, double ValidationMae, double ValidationMse, double FreqValMae, double RareValMae, int FreqValN, int RareValN);
+    internal sealed record Fit(int Loops, double TrainMae, double ValidationMae, double ValidationMse, double FreqValMae, double RareValMae, int FreqValN, int RareValN);
 
-    private static (double[] Weights, Fit Fit) Fit1(
+    private static int[] ComputeAppear(int count, Encoded train)
+    {
+        var appear = new int[count];
+        int[] fb = train.FeatureBase;
+        for (int i = 0; i < train.Count; i++)
+        {
+            ReadOnlySpan<ushort> row = train.Row(i);
+            for (int f = 0; f < row.Length; f++)
+            {
+                appear[fb[f] + row[f]]++;
+            }
+        }
+
+        return appear;
+    }
+
+    internal static (double[] Weights, double[] RawWeights, int[] Appear, Fit Fit) Fit1(
         int count,
         Encoded train,
         Encoded validation,
         SiblingPairData? sibData,
-        TrainConfig cfg)
+        TrainConfig cfg,
+        double[]? initialWeights = null,
+        (double[] Mu, int[] Support)? parityPrior = null,
+        bool[]? skipFeatureMask = null)
     {
         int workers = cfg.Workers;
         int loops = cfg.Loops;
         double rate = cfg.Rate;
-        double prior = cfg.Prior;
+        double prior = parityPrior.HasValue ? cfg.ParityPrior : cfg.Prior;
+        int mob2dStart = cfg.Mobility2D ? count - EvalWeights.Mobility2DResidualsPerStage : count;
+        double mob2dPrior = cfg.Mob2dPrior;
         int patience = cfg.Patience;
         int minAppear = cfg.MinAppear;
         double? clipPred = cfg.ClipPred;
         bool egaroucidLr = cfg.EgaroucidLr;
+        double[]? muArr = parityPrior?.Mu;
+        int[]? nbrSupportArr = parityPrior?.Support;
 
-        var weights = new double[count];
-        var best = new double[count];
+        var weights = initialWeights is not null ? (double[])initialWeights.Clone() : new double[count];
+        var best = (double[])weights.Clone();
         var m = new double[count];
         var v = new double[count];
         var appear = new int[count];
@@ -625,6 +796,7 @@ internal static class TrainCommand
             double rw = rWeights is null ? 1.0 : rWeights[i];
             for (int f = 0; f < row.Length; f++)
             {
+                if (skipFeatureMask is not null && skipFeatureMask[f]) continue;
                 int idx = featureBase[f] + row[f];
                 appear[idx]++;
                 effectiveAppear[idx] += rw;
@@ -645,7 +817,7 @@ internal static class TrainCommand
         double[][] partial = Enumerable.Range(0, workers).Select(_ => new double[count]).ToArray();
         double[]? childPred = sibData is not null ? new double[sibData.Children.Count] : null;
         var errors = new double[workers * 2];
-        double bestMse = double.MaxValue;
+        double bestMse = initialWeights is not null ? Error(best, validation, workers, errors, clipPred, skipFeatureMask).Mse : double.MaxValue;
         double bestTrainMae = 0;
         double bestMae = 0;
         int sinceBest = 0;
@@ -685,25 +857,38 @@ internal static class TrainCommand
                     {
                         double predicted = 0;
                         int f = 0;
-                        for (; f + 4 <= features; f += 4)
+                        if (skipFeatureMask is null)
                         {
-                            int i0 = Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f);
-                            int i1 = Unsafe.Add(ref baseRef, f + 1) + Unsafe.Add(ref rowPtr, f + 1);
-                            int i2 = Unsafe.Add(ref baseRef, f + 2) + Unsafe.Add(ref rowPtr, f + 2);
-                            int i3 = Unsafe.Add(ref baseRef, f + 3) + Unsafe.Add(ref rowPtr, f + 3);
-                            Unsafe.Add(ref idxRef, f) = i0;
-                            Unsafe.Add(ref idxRef, f + 1) = i1;
-                            Unsafe.Add(ref idxRef, f + 2) = i2;
-                            Unsafe.Add(ref idxRef, f + 3) = i3;
-                            predicted += Unsafe.Add(ref wRef, i0) + Unsafe.Add(ref wRef, i1)
-                                       + Unsafe.Add(ref wRef, i2) + Unsafe.Add(ref wRef, i3);
-                        }
+                            for (; f + 4 <= features; f += 4)
+                            {
+                                int i0 = Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f);
+                                int i1 = Unsafe.Add(ref baseRef, f + 1) + Unsafe.Add(ref rowPtr, f + 1);
+                                int i2 = Unsafe.Add(ref baseRef, f + 2) + Unsafe.Add(ref rowPtr, f + 2);
+                                int i3 = Unsafe.Add(ref baseRef, f + 3) + Unsafe.Add(ref rowPtr, f + 3);
+                                Unsafe.Add(ref idxRef, f) = i0;
+                                Unsafe.Add(ref idxRef, f + 1) = i1;
+                                Unsafe.Add(ref idxRef, f + 2) = i2;
+                                Unsafe.Add(ref idxRef, f + 3) = i3;
+                                predicted += Unsafe.Add(ref wRef, i0) + Unsafe.Add(ref wRef, i1)
+                                           + Unsafe.Add(ref wRef, i2) + Unsafe.Add(ref wRef, i3);
+                            }
 
-                        for (; f < features; f++)
+                            for (; f < features; f++)
+                            {
+                                int idx = Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f);
+                                Unsafe.Add(ref idxRef, f) = idx;
+                                predicted += Unsafe.Add(ref wRef, idx);
+                            }
+                        }
+                        else
                         {
-                            int idx = Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f);
-                            Unsafe.Add(ref idxRef, f) = idx;
-                            predicted += Unsafe.Add(ref wRef, idx);
+                            for (; f < features; f++)
+                            {
+                                if (skipFeatureMask[f]) continue;
+                                int idx = Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f);
+                                Unsafe.Add(ref idxRef, f) = idx;
+                                predicted += Unsafe.Add(ref wRef, idx);
+                            }
                         }
 
                         if (clipPred.HasValue)
@@ -718,17 +903,28 @@ internal static class TrainCommand
                         absolute += rw * Math.Abs(rawRes);
 
                         f = 0;
-                        for (; f + 4 <= features; f += 4)
+                        if (skipFeatureMask is null)
                         {
-                            Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f)) += residual;
-                            Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f + 1)) += residual;
-                            Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f + 2)) += residual;
-                            Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f + 3)) += residual;
-                        }
+                            for (; f + 4 <= features; f += 4)
+                            {
+                                Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f)) += residual;
+                                Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f + 1)) += residual;
+                                Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f + 2)) += residual;
+                                Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f + 3)) += residual;
+                            }
 
-                        for (; f < features; f++)
+                            for (; f < features; f++)
+                            {
+                                Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f)) += residual;
+                            }
+                        }
+                        else
                         {
-                            Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f)) += residual;
+                            for (; f < features; f++)
+                            {
+                                if (skipFeatureMask[f]) continue;
+                                Unsafe.Add(ref sRef, Unsafe.Add(ref idxRef, f)) += residual;
+                            }
                         }
 
                         rowPtr = ref Unsafe.Add(ref rowPtr, features);
@@ -744,7 +940,7 @@ internal static class TrainCommand
             // Track A1 Item 1B: pairwise sibling-difference gradient accumulated alongside scalar residuals.
             if (sibData is not null && childPred is not null)
             {
-                AccumulateSiblingGradients(sibData, weights, childPred, partial, workers);
+                AccumulateSiblingGradients(sibData, weights, childPred, partial, workers, skipFeatureMask);
             }
 
             double trainMae = Enumerable.Range(0, workers).Sum(w => errors[2 * w + 1]) / Math.Max(1.0, totalTrainWeight);
@@ -769,7 +965,9 @@ internal static class TrainCommand
                     }
 
                     double effApp = effectiveAppear[index];
-                    double gradient = -(total - prior * weights[index]) / (effApp + prior);
+                    double effPrior = index >= mob2dStart ? mob2dPrior : prior;
+                    double targetPrior = muArr is not null ? weights[index] - muArr[index] : weights[index];
+                    double gradient = -(total - effPrior * targetPrior) / (effApp + effPrior);
                     m[index] = Beta1 * m[index] + (1 - Beta1) * gradient;
                     v[index] = Beta2 * v[index] + (1 - Beta2) * gradient * gradient;
                     double effStep = egaroucidLr
@@ -779,7 +977,7 @@ internal static class TrainCommand
                 }
             });
 
-            (double mse, double mae) = Error(weights, validation, workers, errors, clipPred);
+            (double mse, double mae) = Error(weights, validation, workers, errors, clipPred, skipFeatureMask);
             if (mse < bestMse)
             {
                 bestMse = mse;
@@ -796,27 +994,187 @@ internal static class TrainCommand
             }
         }
 
+        var rawBest = (double[])best.Clone();
         if (minAppear > 0)
         {
+            int supportCutoff = cfg.ParityMinSupport >= 0 ? cfg.ParityMinSupport : 20;
             for (int index = 0; index < count; index++)
             {
-                if (appear[index] < minAppear)
+                bool backedByNbr = nbrSupportArr is not null
+                    && (appear[index] > 0 || cfg.ParityMinSupport >= 0)
+                    && nbrSupportArr[index] >= supportCutoff;
+                if (appear[index] < minAppear && !backedByNbr)
                 {
                     best[index] = 0;
                 }
             }
 
-            (bestMse, bestMae) = Error(best, validation, workers, errors, clipPred);
+            (bestMse, bestMae) = Error(best, validation, workers, errors, clipPred, skipFeatureMask);
         }
 
         double freqMae = 0, rareMae = 0;
         int freqN = 0, rareN = 0;
-        if (egaroucidLr)
+        if (egaroucidLr || parityPrior.HasValue)
         {
-            (freqMae, rareMae, freqN, rareN) = ValidationAppearBuckets(best, validation, appear, minAppear, clipPred);
+            (freqMae, rareMae, freqN, rareN) = ValidationAppearBuckets(best, validation, appear, parityPrior.HasValue ? 0 : minAppear, clipPred);
         }
 
-        return (best, new Fit(loop - 1, bestTrainMae, bestMae, bestMse, freqMae, rareMae, freqN, rareN));
+        return (best, rawBest, appear, new Fit(loop - 1, bestTrainMae, bestMae, bestMse, freqMae, rareMae, freqN, rareN));
+    }
+
+    internal static int PickNearestTrainedStage(int stage, bool[] doneMask)
+    {
+        int bestSame = -1;
+        int bestAny = -1;
+        int bestSameDist = int.MaxValue;
+        int bestAnyDist = int.MaxValue;
+        for (int s = 0; s < doneMask.Length; s++)
+        {
+            if (!doneMask[s])
+            {
+                continue;
+            }
+
+            int dist = Math.Abs(s - stage);
+            if ((s & 1) == (stage & 1) && dist < bestSameDist)
+            {
+                bestSameDist = dist;
+                bestSame = s;
+            }
+
+            if (dist < bestAnyDist)
+            {
+                bestAnyDist = dist;
+                bestAny = s;
+            }
+        }
+
+        return bestSame >= 0 ? bestSame : bestAny;
+    }
+
+    internal static (double[] Mu, int[] Support)?[] ComputeAllSameParityPriors(
+        double[]?[] trained,
+        int[]?[] counts,
+        double nbrTau = 20.0,
+        double tau0 = 0.05)
+    {
+        var result = new (double[] Mu, int[] Support)?[trained.Length];
+        for (int s = 0; s < trained.Length; s++)
+        {
+            if (trained[s] is null || counts[s] is null)
+            {
+                continue;
+            }
+
+            result[s] = ComputeSameParityPrior(s, trained, counts, nbrTau, tau0);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Builds an Empirical Bayes prior <c>mu_s[i]</c> strictly from same-parity neighbour stages
+    /// (<c>s ± 2</c>, falling back to <c>s ± 4</c> at <c>0.25×</c> weight only when neither <c>s ± 2</c> is present).
+    /// </summary>
+    internal static (double[] Mu, int[] Support) ComputeSameParityPrior(
+        int stage,
+        double[]?[] trained,
+        int[]?[] counts,
+        double nbrTau = 20.0,
+        double tau0 = 0.05)
+    {
+        int len = trained[stage]!.Length;
+        var mu = new double[len];
+        var support = new int[len];
+
+        var neighbors = new List<(double[] W, int[] C, double Mult)>();
+        foreach (int delta in new[] { -2, 2 })
+        {
+            int ns = stage + delta;
+            if ((uint)ns < (uint)trained.Length && trained[ns] is { } nw && counts[ns] is { } nc)
+            {
+                neighbors.Add((nw, nc, 1.0));
+            }
+        }
+
+        if (neighbors.Count == 0)
+        {
+            foreach (int delta in new[] { -4, 4 })
+            {
+                int ns = stage + delta;
+                if ((uint)ns < (uint)trained.Length && trained[ns] is { } nw && counts[ns] is { } nc)
+                {
+                    neighbors.Add((nw, nc, 0.25));
+                }
+            }
+        }
+
+        if (neighbors.Count == 0)
+        {
+            return (mu, support);
+        }
+
+        for (int i = 0; i < len; i++)
+        {
+            double num = 0;
+            double den = 0;
+            long sup = 0;
+            foreach ((double[] w, int[] c, double mult) in neighbors)
+            {
+                int n = c[i];
+                if (n <= 0)
+                {
+                    continue;
+                }
+
+                double r = mult * (n / (n + nbrTau));
+                num += r * w[i];
+                den += r;
+                sup += n;
+            }
+
+            if (den > 0)
+            {
+                mu[i] = num / (tau0 + den);
+                support[i] = (int)Math.Min(int.MaxValue, sup);
+            }
+        }
+
+        return (mu, support);
+    }
+
+    internal static double[] ApplyPostParityShrinkage(
+        double[] rawWeights,
+        int[] appear,
+        double[] mu,
+        int[] nbrSupport,
+        double kappa,
+        int minSupport,
+        int minAppear = 0,
+        int parityRareGate = 0)
+    {
+        var outW = new double[rawWeights.Length];
+        for (int i = 0; i < rawWeights.Length; i++)
+        {
+            int n = appear[i];
+            if (n > 0)
+            {
+                if (minAppear > 0 && n < minAppear && nbrSupport[i] < parityRareGate)
+                {
+                    continue;
+                }
+
+                outW[i] = nbrSupport[i] > 0
+                    ? (n * rawWeights[i] + kappa * mu[i]) / (n + kappa)
+                    : rawWeights[i];
+            }
+            else if (minSupport >= 0 && nbrSupport[i] >= minSupport)
+            {
+                outW[i] = mu[i];
+            }
+        }
+
+        return outW;
     }
 
     private static void AccumulateSiblingGradients(
@@ -824,7 +1182,8 @@ internal static class TrainCommand
         double[] weights,
         double[] childPred,
         double[][] partial,
-        int workers)
+        int workers,
+        bool[]? skipFeatureMask = null)
     {
         Encoded ch = sibData.Children;
         int[] fb = ch.FeatureBase;
@@ -840,6 +1199,7 @@ internal static class TrainCommand
                 double p = 0;
                 for (int f = 0; f < features; f++)
                 {
+                    if (skipFeatureMask is not null && skipFeatureMask[f]) continue;
                     p += weights[fb[f] + row[f]];
                 }
 
@@ -862,6 +1222,7 @@ internal static class TrainCommand
                 ReadOnlySpan<ushort> rowB = ch.Row(p.ChildB);
                 for (int f = 0; f < features; f++)
                 {
+                    if (skipFeatureMask is not null && skipFeatureMask[f]) continue;
                     sum[fb[f] + rowA[f]] += diffRes;
                     sum[fb[f] + rowB[f]] -= diffRes;
                 }
@@ -934,7 +1295,7 @@ internal static class TrainCommand
         return (loss, grad);
     }
 
-    private static (double Mse, double Mae) Error(double[] weights, Encoded data, int workers, double[] errors, double? clipPred = null)
+    internal static (double Mse, double Mae) Error(double[] weights, Encoded data, int workers, double[] errors, double? clipPred = null, bool[]? skipFeatureMask = null)
     {
         int activeWorkers = data.Count >= 10_000 ? workers : 1;
         Array.Clear(errors, 0, activeWorkers * 2);
@@ -966,17 +1327,28 @@ internal static class TrainCommand
                 {
                     double predicted = 0;
                     int f = 0;
-                    for (; f + 4 <= features; f += 4)
+                    if (skipFeatureMask is null)
                     {
-                        predicted += Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f))
-                                   + Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f + 1) + Unsafe.Add(ref rowPtr, f + 1))
-                                   + Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f + 2) + Unsafe.Add(ref rowPtr, f + 2))
-                                   + Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f + 3) + Unsafe.Add(ref rowPtr, f + 3));
-                    }
+                        for (; f + 4 <= features; f += 4)
+                        {
+                            predicted += Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f))
+                                       + Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f + 1) + Unsafe.Add(ref rowPtr, f + 1))
+                                       + Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f + 2) + Unsafe.Add(ref rowPtr, f + 2))
+                                       + Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f + 3) + Unsafe.Add(ref rowPtr, f + 3));
+                        }
 
-                    for (; f < features; f++)
+                        for (; f < features; f++)
+                        {
+                            predicted += Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f));
+                        }
+                    }
+                    else
                     {
-                        predicted += Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f));
+                        for (; f < features; f++)
+                        {
+                            if (skipFeatureMask[f]) continue;
+                            predicted += Unsafe.Add(ref wRef, Unsafe.Add(ref baseRef, f) + Unsafe.Add(ref rowPtr, f));
+                        }
                     }
 
                     if (doClip)

@@ -57,12 +57,14 @@ public class PatternTests
     {
         Assert.Equal(62, PatternSet.Plus15.FeatureCount);
         Assert.Equal(64, PatternSet.Egaroucid16.FeatureCount);
+        Assert.Equal(64, PatternSet.Stello16.FeatureCount);
     }
 
     [Theory]
     [InlineData("classic11")]
     [InlineData("plus15")]
     [InlineData("egaroucid16")]
+    [InlineData("stello16")]
     public void Index_EqualsReadingSquareBySquare(string setName)
     {
         foreach ((Board board, Player player) in TestPositions.RandomPositions(seed: 11, count: 300, plies: 30))
@@ -85,6 +87,7 @@ public class PatternTests
     [InlineData("classic11")]
     [InlineData("plus15")]
     [InlineData("egaroucid16")]
+    [InlineData("stello16")]
     public void FoldedWeights_GiveTheSameSumForAllSymmetricPositions(string setName)
     {
         PatternSet set = PatternSet.ByName(setName);
@@ -212,6 +215,100 @@ public class PatternTests
         {
             ulong own = board.Discs(player);
             ulong opponent = board.Discs(player.Opponent());
+            Assert.Equal(written.Evaluate(own, opponent), read.Evaluate(own, opponent));
+        }
+    }
+
+    [Fact]
+    public void EvalWeights_WriteAndRead_WithMobility2D_GiveTheSameEvaluation()
+    {
+        PatternSet set = PatternSet.Classic11;
+        var random = new Random(23);
+        byte[] stageOf = EvalWeights.EvenStages(3);
+        var tables = new short[3][];
+        var mobTables = new short[3][];
+        var mob2dTables = new short[3][];
+        for (int stage = 0; stage < 3; stage++)
+        {
+            tables[stage] = new short[set.RawSize];
+            mobTables[stage] = new short[EvalWeights.MobilityWeightsPerStage];
+            mob2dTables[stage] = new short[EvalWeights.Mobility2DResidualsPerStage];
+            for (int i = 0; i < mobTables[stage].Length; i++)
+            {
+                mobTables[stage][i] = (short)random.Next(-200, 200);
+            }
+
+            for (int i = 0; i < mob2dTables[stage].Length; i++)
+            {
+                mob2dTables[stage][i] = (short)random.Next(-150, 150);
+            }
+        }
+
+        var v3 = new EvalWeights(set, stageOf, 32, tables, mobTables);
+        var written = new EvalWeights(set, stageOf, 32, tables, mobTables, mob2dTables);
+        using var stream = new MemoryStream();
+        written.Write(stream);
+        stream.Position = 0;
+        EvalWeights read = EvalWeights.Read(stream);
+
+        Assert.True(read.HasMobility);
+        Assert.True(read.HasMobility2D);
+        Assert.Equal(3, read.Stages);
+        Assert.Equal(32, read.UnitsPerDisc);
+        foreach ((Board board, Player player) in TestPositions.RandomPositions(seed: 29, count: 100, plies: 40))
+        {
+            ulong own = board.Discs(player);
+            ulong opponent = board.Discs(player.Opponent());
+            int expected = written.Evaluate(own, opponent);
+            Assert.Equal(expected, read.Evaluate(own, opponent));
+
+            int om = System.Numerics.BitOperations.PopCount(Bitboards.LegalMoves(own, opponent));
+            int pm = System.Numerics.BitOperations.PopCount(Bitboards.LegalMoves(opponent, own));
+            int st = read.StageOf(System.Numerics.BitOperations.PopCount(own | opponent));
+            short residual = read.StageMobility2DResiduals(st)[EvalWeights.CoarseMobBin(om) * EvalWeights.Mobility2DBins + EvalWeights.CoarseMobBin(pm)];
+            Assert.Equal(v3.Evaluate(own, opponent) + residual, expected);
+        }
+    }
+
+    [Fact]
+    public void Stello16_Has64Features_AndRoundTripsWithMobility2D()
+    {
+        PatternSet set = PatternSet.Stello16;
+        Assert.Equal("stello16", set.Name);
+        Assert.Equal(64, set.FeatureCount);
+        Assert.Same(set, PatternSet.ByName("stello16"));
+
+        var random = new Random(53);
+        byte[] stageOf = EvalWeights.EvenStages(2);
+        var tables = new short[2][];
+        var mobTables = new short[2][];
+        var mob2dTables = new short[2][];
+        for (int stage = 0; stage < 2; stage++)
+        {
+            tables[stage] = new short[set.RawSize];
+            mobTables[stage] = new short[EvalWeights.MobilityWeightsPerStage];
+            mob2dTables[stage] = new short[EvalWeights.Mobility2DResidualsPerStage];
+            for (int i = 0; i < mobTables[stage].Length; i++) mobTables[stage][i] = (short)random.Next(-100, 100);
+            for (int i = 0; i < mob2dTables[stage].Length; i++) mob2dTables[stage][i] = (short)random.Next(-100, 100);
+            for (int s = 0; s < set.Shapes.Count; s++)
+            {
+                PatternShape shape = set.Shapes[s];
+                var folded = new short[shape.Size];
+                foreach (int rep in shape.Representatives) folded[rep] = (short)random.Next(-150, 150);
+                for (int raw = 0; raw < shape.Size; raw++) tables[stage][set.Offsets[s] + raw] = folded[shape.Fold[raw]];
+            }
+        }
+
+        var written = new EvalWeights(set, stageOf, 16, tables, mobTables, mob2dTables);
+        using var stream = new MemoryStream();
+        written.Write(stream);
+        stream.Position = 0;
+        EvalWeights read = EvalWeights.Read(stream);
+        Assert.Equal("stello16", read.Set.Name);
+        Assert.True(read.HasMobility2D);
+        foreach ((Board board, Player player) in TestPositions.RandomPositions(seed: 59, count: 40, plies: 30))
+        {
+            ulong own = board.Discs(player), opponent = board.Discs(player.Opponent());
             Assert.Equal(written.Evaluate(own, opponent), read.Evaluate(own, opponent));
         }
     }

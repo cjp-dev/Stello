@@ -17,6 +17,19 @@ namespace stello::eval {
 
 inline constexpr size_t MOBILITY_SLOTS_PER_SIDE = 48;
 inline constexpr size_t MOBILITY_WEIGHTS_PER_STAGE = 2 * MOBILITY_SLOTS_PER_SIDE;
+inline constexpr size_t MOBILITY_2D_BINS = 16;
+inline constexpr size_t MOBILITY_2D_RESIDUALS_PER_STAGE = MOBILITY_2D_BINS * MOBILITY_2D_BINS;
+inline constexpr size_t MOBILITY_2D_TABLE_STRIDE = MOBILITY_SLOTS_PER_SIDE * MOBILITY_SLOTS_PER_SIDE;
+
+constexpr size_t coarse_mob_bin(uint32_t mobility) noexcept {
+    if (mobility <= 9U) return static_cast<size_t>(mobility);
+    if (mobility <= 11U) return 10U;
+    if (mobility <= 13U) return 11U;
+    if (mobility <= 16U) return 12U;
+    if (mobility <= 20U) return 13U;
+    if (mobility <= 25U) return 14U;
+    return 15U;
+}
 
 enum class EvalErrorKind : uint8_t {
     None = 0,
@@ -44,7 +57,8 @@ public:
         int32_t units_per_disc,
         std::span<const std::vector<int16_t>> stage_tables,
         EvalError* error = nullptr,
-        std::span<const std::vector<int16_t>> mobility_tables = {}
+        std::span<const std::vector<int16_t>> mobility_tables = {},
+        std::span<const std::vector<int16_t>> mobility_2d_residuals = {}
     );
 
     static const EvalWeights& built_in();
@@ -58,6 +72,7 @@ public:
     size_t stages() const noexcept { return stages_; }
     int32_t units_per_disc() const noexcept { return units_per_disc_; }
     bool has_mobility() const noexcept { return !mob_weights_.empty(); }
+    bool has_mobility_2d() const noexcept { return has_mob_2d_; }
     bool packed_vpaddw_safe() const noexcept { return packed_vpaddw_safe_; }
 
     size_t stage_of(uint32_t discs) const noexcept {
@@ -79,13 +94,12 @@ public:
     }
 
     int32_t mobility_bonus(size_t stage, uint32_t own_mobility, uint32_t opponent_mobility) const noexcept {
-        if (mob_weights_.empty()) {
+        if (mob_2d_table_.empty()) {
             return 0;
         }
-        const int16_t* const m = mob_weights_.data() + stage * MOBILITY_WEIGHTS_PER_STAGE;
-        const uint32_t om = (std::min)(own_mobility, static_cast<uint32_t>(MOBILITY_SLOTS_PER_SIDE - 1U));
-        const uint32_t pm = (std::min)(opponent_mobility, static_cast<uint32_t>(MOBILITY_SLOTS_PER_SIDE - 1U));
-        return static_cast<int32_t>(m[om]) + static_cast<int32_t>(m[MOBILITY_SLOTS_PER_SIDE + pm]);
+        const size_t om = static_cast<size_t>((std::min)(own_mobility, static_cast<uint32_t>(MOBILITY_SLOTS_PER_SIDE - 1U)));
+        const size_t pm = static_cast<size_t>((std::min)(opponent_mobility, static_cast<uint32_t>(MOBILITY_SLOTS_PER_SIDE - 1U)));
+        return static_cast<int32_t>(mob_2d_table_[(stage * MOBILITY_SLOTS_PER_SIDE + om) * MOBILITY_SLOTS_PER_SIDE + pm]);
     }
 
     int32_t mobility_bonus_for_discs(uint32_t discs, uint32_t own_mobility, uint32_t opponent_mobility) const noexcept {
@@ -114,10 +128,12 @@ private:
     size_t stages_{0};
     std::vector<int32_t> weights_;
     std::vector<int16_t> mob_weights_;
+    std::vector<int16_t> mob_2d_table_;
     std::array<const int32_t*, 65> parity_ptrs_{};
     std::vector<uint32_t> stage_even_slot_;
     std::vector<uint32_t> stage_odd_slot_;
     bool packed_vpaddw_safe_{false};
+    bool has_mob_2d_{false};
 };
 
 } // namespace stello::eval

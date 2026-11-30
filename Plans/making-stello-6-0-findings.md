@@ -1174,3 +1174,73 @@ All matches compare adopted `a1-winner-10m-full.bin` (`B`) against frozen `Stell
   - `zmm = 0` confirmed via `llvm-objdump -d` on both `clang-release` and `clang-native` `stello_engine.dll`.
   - `.NET` `Stello.Net.slnx -c Release`: `0` warnings, `0` errors; `Stello.Engine.Tests` **`522/522`**, `Stello.Net.Tests` **`127/127`**, `Egaroucid.Engine.Tests` **`125/125`** (`8` optional historic v3.0 skipped).
   - Node WASM tests: [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs) **`14/14`** + [engine-mt.test.mjs](../Stello.Cpp/tests/wasm/engine-mt.test.mjs) **`6/6`** (**`20/20`**).
+
+---
+
+### Phase 6 Track A2: Pattern Geometry (`stello16`), Rare-Gated Parity Shrinkage (`2B`), Joint 2D Mobility (`Format v4`), & Adoption (2026-11-30)
+
+- **Reference freezes (`Stello.Cpp/ref/`):**
+  - Frozen Track A1 native engine: `stello_engine_a1.dll` (`SHA-256: F0A06F51BC6E3F5F9BD6B11576743FCA0C17297C1102762998F03B3633138CB0`), alongside Phase 5 `stello_engine_p5.dll` (`SHA-256: E7FFDD625298E5E847E79FD4FEA0D3B3F3D2FDEFFA113717908F320C6414315E`).
+- **Engine & trainer upgrades (`0` build warnings):**
+  - **Format v4 (`2A` joint 2D mobility residuals, [weights.hpp](../Stello.Cpp/src/eval/weights.hpp), [weights.cpp](../Stello.Cpp/src/eval/weights.cpp), [EvalWeights.cs](../Stello.Net/Stello.Engine/Evaluation/EvalWeights.cs)):** Added `kMobility2DVersion = 4`, `CoarseMobBin(m) ∈ [0..15]`, and `256` delta-i16 coarse `(omBin, pmBin)` residuals per stage, expanded at load time into one contiguous `48 × 48` table (`MOBILITY_2D_TABLE_STRIDE = 2,304`) with a single `mob_2d_table_` lookup in `mobility_bonus` and `EvalWeights::create` `int16` overflow checks (`EvalErrorKind::DoesNotFit`), preserving Format v2/v3 compatibility.
+  - **`stello16` exact-64-slot pattern set (`2C`, [patterns.hpp](../Stello.Cpp/src/eval/patterns.hpp), [patterns.cpp](../Stello.Cpp/src/eval/patterns.cpp), [engine.cpp](../Stello.Cpp/src/search/engine.cpp), [Patterns.cs](../Stello.Net/Stello.Engine/Evaluation/Patterns.cs)):** Added named 64-feature set `stello16`, replacing `narrow-triangle` (`a1 b1 c1 d1 e1 a2 b2 a3 a4 a5`) with `center10` (`c2 d2 e2 f2 c3 d3 e3 f3 d4 e4`), keeping `egaroucid16` intact and mapping both to the 16-pattern MPC table branch.
+  - **Trainer (`2A + 2B`, [TrainCommand.cs](../Stello.Net/tools/Stello.Trainer/TrainCommand.cs), [CoordRoundOptimizer.cs](../Stello.Net/tools/Stello.Trainer/CoordRoundOptimizer.cs), [A2AuditCommand.cs](../Stello.Net/tools/Stello.Trainer/A2AuditCommand.cs)):** Fixed same-parity stage fallback (`PickNearestTrainedStage`), added `.raw` + `.counts` (`SCNT`) checkpointing, same-parity neighbor shrinkage (`--parity-mode post|pass2`, `--parity-shrink`, `--parity-rare-gate` eliminating unbacked rare-feature gzip bloat), `--mobility 2d --mob2d-prior 100.0` joint Adam training, and offline diagnostics (`audit-mob2d`, `audit-shapes`, `audit-shape-replacements`, `audit-2b`).
+
+#### Stage 1 Offline Diagnostics & Stage 2/3A `2M/disc` Ablations
+
+- **`audit-mob2d` ([report](benchmark-results/a2_audit_mob2d.md)):** Post-hoc 2D residual at `lambda = 50` on Track A1 `stello-eval.bin` lowered forced-pass MAE (`3,402` pos: `3.6888 -> 3.6361`), `om<=4 && pm<=4` MAE (`6,478` pos: `4.7292 -> 4.6965`), and `Split.Test` `min(om,pm)<=4` `d=0` regret (`2.894 -> 2.778`), while `All Split.Test` MAE shifted `3.6430 -> 3.6476`.
+- **`audit-shapes` ([report](benchmark-results/a2_audit_shapes.md)) & `audit-shape-replacements` ([report](benchmark-results/a2_audit_shape_replacements.md)):** Leave-one-out on `d in {16, 26, 36, 46}` (`500k/d`) identified `narrow-triangle` (`963,693` B, `Δ Val RMSE = -0.0220`, `Δ Test MAE = -0.0060`) and `cross` (`641,788` B, `-0.0111 / +0.0020`) as the weakest costly shapes; at `2M/d`, replacing `narrow-triangle` with `center10` (`rep2_nt_center10`) improved Val RMSE `7.2945 -> 7.2747` (`-0.0198`), Test MAE `3.5155 -> 3.4847` (`-0.0307`), and cut 4-stage size `558,393 -> 546,921` B.
+- **Ungated vs rare-gated `2B` (`2M/d`, [compact report](benchmark-results/a2_2b_compact.md)):** Ungated `post_k*` kept `appear < 10` weights nonzero (`7.80 -> 10.58 MB`); `--parity-rare-gate 999999999` (`strict`) kept zero bloat (`7,793,262` B) while matching the accuracy gain.
+- **Full `60`-stage `2M/disc` Showdown (`Split.Test`, `231,671` pos; [table](benchmark-results/a2_stage3a_showdown.md), [eval-regret](benchmark-results/a2_2c_regret_stello16_2b_2m.md)):**
+
+| Model (`60` stages, `2M/d`, `stello-bin-v6` + `new,self,sib @ 3`) | Size (B) | Static MAE (RMSE) | Rare `<10` / Med `10..49` / Early `d<=16` | `Split.Test` `d=0 / 2 / 3` (Best@3, Rank) | `mid-exact` `d=0 / 2 / 3` (Best@3) |
+|---|---:|---:|---:|---:|---:|
+| `ctrl` (`egaroucid16` baseline) | `7,803,886` | `3.7061 (4.9650)` | `5.3736 / 4.6136 / 2.8438` | `2.515 / 1.775 / 1.540` | `2.587 / 2.027 / 1.940` |
+| `2b_k30` (`ctrl + post_k30_strict`) | `7,793,262` | `3.6818 (4.9273)` | `5.2344 / 4.4608 / 2.8225` | `2.548 / 1.748 / 1.529` (`59.40 %`, `83.80 %`) | `2.680 / 2.087 / 1.867` (`65.33 %`) |
+| `2a_joint` (`egaroucid16 + mobility 2d`) | `7,808,249` | `3.7074 (4.9646)` | `5.4114 / 4.6058 / 2.8451` | `2.557 / 1.765 / 1.521` (`59.80 %`, `83.68 %`) | `2.600 / 2.133 / 1.893` (`64.33 %`) |
+| `2ab_k30` (`2a_joint + post_k30_strict`) | `7,797,290` | `3.6786 (4.9219)` | `5.2494 / 4.4475 / 2.8196` | `2.539 / 1.722 /` **`1.506`** (`59.87 %`, `83.76 %`) | `2.640 / 2.180 / 1.827` (`65.33 %`) |
+| `stello16` (`stello16`, `mob=on`) | `7,550,982` | `3.6891 (4.9552)` | `5.3991 / 4.6036 / 2.8168` | **`2.475 / 1.713`** `/ 1.507` (**`60.27 %`**, `83.95 %`) | **`2.593 / 2.093 / 1.787`** (`66.67 %`) |
+| **`stello16_2b`** (`stello16 + post_k30_strict`) | **`7,551,613`** | **`3.6598 (4.9129)`** | **`5.2281`** `/ 4.4681 /` **`2.7756`** | `2.481 / 1.736 / 1.518` (`59.87 %`, **`84.06 %`**) | `2.613 / 2.200 / 1.840` (**`67.00 %`**) |
+
+- **Native depth-10 `mid-bench` speed (`3` passes, `100` pos, `stello-cpp.exe`):** `2b_k30` `21.78M` NPS (`2,969,039` N in `0.136 s`), `2ab_k30` `21.83M` NPS (`2,875,513` N in `0.132 s`), `stello16_2b` `21.83M` NPS (`3,000,528` N in `0.137 s`).
+
+#### Full `10M/disc` Flagship Model (`stello16 + --mobility 2d + post_k30_strict + coord-round`)
+
+- Trained `stello16` with `--mobility 2d --mob2d-prior 100 --pair-weight 1.0 --pair-min-gap 1.0 --lr-mode egaroucid` on `10M/d` background + `relabel/selfplay/sib @ 10` (`d6..58` + `d59..64`), then ran `--coord-round on` across `kappa ∈ {0, 15, 30}` ([compare](benchmark-results/a2_10m_compare.md)):
+
+| Model (`10M/d`, `Split.Test` `231,671` pos) | Size (B) | Static MAE (RMSE) | Rare `<10` / Med `10..49` / Early `d<=16` | `Split.Test` `d=0 / 2 / 3` (Best@3, Rank) | `mid-exact` `d=0 / 2 / 3` (Best@3) |
+|---|---:|---:|---:|---:|---:|
+| Track A1 `stello-eval.bin` | `8,999,179` | `3.6430 (4.8773)` | `5.2677 / 4.5392 / 2.7944` | `2.494 / 1.751 / 1.482` (`83.80 %`) | `2.560 / 2.280 / 1.707` (`66.00 %`) |
+| `a2_k0` (`--parity-mode off`, [regret](benchmark-results/a2_10m_regret_k0.md)) | `8,841,548` | `3.6222 (4.8575)` | `5.3523 / 4.5272 / 2.7497` | **`2.386 / 1.697`** `/ 1.430` (`60.73 %`, **`84.12 %`**) | **`2.647 / 2.107`** `/ 1.613` (`68.00 %`) |
+| `a2_k15` (`--parity-shrink 15`, [regret](benchmark-results/a2_10m_regret_k15.md)) | `8,848,110` | `3.6155 (4.8492)` | `5.2320 / 4.3863 / 2.7261` | `2.421 /` **`1.690`** `/ 1.426` (`60.80 %`, **`84.12 %`**) | `2.687 / 2.153 / 1.593` (`68.00 %`) |
+| **`a2_k30` (`a2-winner-10m-full.bin`**, [regret](benchmark-results/a2_10m_regret_k30.md)) | **`8,768,690`** | **`3.6129 (4.8462)`** | **`5.2157 / 4.3639 / 2.7185`** | `2.409 / 1.700 /` **`1.412`** (**`61.06 %`**, **`84.12 %`**) | `2.673 / 2.127 /` **`1.480`** (**`69.00 %`**) |
+
+- **Legacy `1,040,276` `stello-bin` diagnostic ([report](benchmark-results/a2_report_winner_10m_full.md)):** All MAE/RMSE **`4.91 / 6.65`** (`1–5` empties **`2.49 / 3.72`**), vs Track A1 `4.93 / 6.69` (`2.48 / 3.73`) and Phase 5 `4.97 / 6.74` (`2.52 / 3.78`).
+- **Disjoint `Split.Mpc` & `mpc-end` calibration (`stello-bin-v6`):**
+  - Midgame (`3,900` pos, `109` cells): `σ = 1.8819 + 0.8766 x + 1.1927 x² - 0.5161 s + 0.2367 d` (`5.5 %` avg rel err, `16.3 %` worst, mean `-0.20` discs).
+  - Endgame (`1,300` pos, `4` >60 s excluded, `120` cells): `σ = 0.9382 + 15.3546 x - 11.8116 x² - 0.2666 s` (`7.5 %` avg rel err, `32.1 %` worst, mean `-0.38` discs).
+- **Search Quality & Production Clock Matches (`hash-bits=19`, `book=off`, `1t`, `--workers 8`, paired `starts-v6.txt`):**
+  - Note on engine builds: `stello` runs `windows-ffi/stello_engine.dll` (MSVC), while frozen reference libraries `stello_engine_a1.dll` and `stello_engine_p5.dll` were compiled with `clang-release` (`~2.0–2.7 %` higher raw NPS on equal hardware in `500 ms` matches).
+
+| Check / Match (`a2-winner-10m-full.bin` vs Ref) | Games / Pos | Score / Loss | Elo (`95 % CI`, LOS) | Discs / Best / Depth | NPS (A / B) | Report |
+|---|---:|---|---|---|---:|---|
+| **`mid-quality` `200 ms`** (`a2` vs `a1`) | `300` pos | `a1 0.49 ± 0.16` vs `a2 0.49 ± 0.15` | paired `0.00 ± 0.12` | `86.3 %` vs `84.7 %` best, `192` vs `193 ms` | — | [md](benchmark-results/a2_vs_a1_midquality.md) |
+| **`mid-quality` `1,000 ms`** (`a2` vs `a1`) | `300` pos | `a1 0.17 ± 0.09` vs `a2 0.21 ± 0.10` | paired `-0.04 ± 0.04` | `95.0 %` vs `93.0 %` best, `852` vs `865 ms` | — | [md](benchmark-results/a2_vs_a1_midquality.md) |
+| **`500 ms` `1t`** (`a2` vs frozen `a1`) | `1,174` g | `+459 =303 -412` (**`52.0 %`**) | **`+14`** (`0..+28`, **`97.7 %`**) | **`+0.2 ± 0.2`**, `25.87` vs `25.82`, `24.0e` | `42.32M / 41.49M` | [md](benchmark-results/match_a2_vs_a1_500ms_1t_1174g.md) |
+| **`2,000 ms` `1t`** (`a2` vs frozen `a1`) | `600` g | `+200 =194 -206` (`49.5 %`) | `-3` (`-21..+14`, `35.0 %`) | `+0.1 ± 0.2`, `29.15` vs `29.05`, `26.0e` | `47.67M / 47.51M` | [md](benchmark-results/match_a2_vs_a1_2000ms_1t_600g.md) |
+| **`500 ms` `1t`** (`a2` vs frozen `p5`) | `1,174` g | `+422 =323 -429` (`49.7 %`) | `-2` (`-16..+12`, `38.8 %`) | `0.0 ± 0.2`, `25.79` vs `25.87`, `23.9e` | `42.36M / 41.22M` | [md](benchmark-results/match_a2_vs_p5_500ms_1t_1174g.md) |
+
+#### Track A2 Adoption, Packaging, & Cross-Platform Verification (`0` Warnings, `zmm = 0`)
+
+- **Adopted model & regenerated fixtures:**
+  - Copied `a2-winner-10m-full.bin` -> [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) (`8,768,690` B raw / `8.36` MiB, **`-230,489` B** smaller than Track A1).
+  - Regenerated [positions.txt](../Stello.Cpp/tests/data/positions.txt) (`6,214` pos) and [patterns.txt](../Stello.Cpp/tests/data/patterns.txt) (including `stello16`, `checked_sets = 4`) via `Stello.Benchmark parity-data`; updated [stello-v3-signatures.txt](../Stello.Net/Stello.Engine.Tests/Data/stello-v3-signatures.txt) (`100` midgame `d=10` + `5` FFO `#40–44` **`91,677,015`** N vs Track A1 `99,296,671` N [`-7.7 %`], all `5/5` exact moves, scores, `Exact` kinds, and depths unchanged), [test_main.cpp](../Stello.Cpp/tests/test_main.cpp#L19), [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp#L398-L424) (`g01e48` d1 `-56 / -1012`, TT aging `1,105,903` N, `g21e28 -306 / -618`, `g01e48 d7/d8 237 / 87`, `g23e28 d12 1,375`), [NativeEngineTests.cs](../Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs#L100) (`g01e48` `29,489`), [BookLearnerTests.cs](../Stello.Net/Stello.Engine.Tests/BookLearnerTests.cs#L211-L217), and [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs#L161).
+- **Native & WebAssembly packaging / speed (`hash-bits=19`):**
+  - Native `clang-release`: `mid-bench d=12` (`3` passes, fresh TT per pos) **`6,904,321`** N in **`0.294 s` (`23.47M` nps)** (vs Track A1 `22.09M`); `solve-bench FFO #40–49` `1t` **`624,459,148`** N in **`8.463 s` (`73.79M` nps, 10/10 exact)**.
+  - WebAssembly ST ([stello_wasm_bg.wasm](../Stello.Net/Stello.Web/wwwroot/engine/stello_wasm_bg.wasm)): **`9,093,472` B** (`8.67` MiB) raw / **`8,864,169` B** gzip / **`8,841,052` B** (`8.43` MiB) brotli (`-234 KB` vs A1); `initSync` `3.2 ms`, `init(19)` **`411.6 ms`**, RAM **`235,864,064` B** (`224.9 MiB`); `mid-d12` `6,879,912` N in `461.1 ms` (`14.92M` nps); `FFO #40–44` `91,677,015` N in `2,038.9 ms` (`44.96M` nps).
+  - WebAssembly MT ([stello_wasm_bg.wasm](../Stello.Net/Stello.Web/wwwroot/engine-mt/stello_wasm_bg.wasm), `4` threads): **`9,128,909` B** (`8.71` MiB) raw / **`8,878,418` B** gzip / **`8,851,718` B** (`8.44` MiB) brotli; `init(19)` **`407.2 ms`**, RAM **`239,075,328` B** (`228.0 MiB`); `4t` `mid-d12` `9,482,971` N in `269.4 ms` (`35.19M` nps); `4t` `FFO #40–44` `93,408,600` N in `624.3 ms` (`149.62M` nps).
+- **Cross-platform verification (`0` warnings everywhere):**
+  - All `5/5` C++ presets (`clang-release` `37.56 s`, `clang-native` `36.46 s`, `clang-sanitized` `76.62 s` [after one-off cancel timing flake on first run], `msvc-release` `41.27 s`, `msvc-native` `40.67 s`): `0` warnings, `3/3` CTest suites (`76/76` `stello_tests`, `stello_cli_version`, `stello_cli_microbench`) passed on each.
+  - `zmm = 0` confirmed via `llvm-objdump -d` across `clang-release/stello_engine.dll`, `clang-native/stello_engine.dll`, and `windows-ffi/stello_engine.dll`.
+  - `.NET` `Stello.Net.slnx -c Release`: `0` warnings, `0` errors; `Stello.Engine.Tests` **`528/528`**, `Stello.Net.Tests` **`127/127`**, `Egaroucid.Engine.Tests` **`127/127`** (`8` optional historic v3.0 skipped).
+  - Node WASM tests: [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs) **`14/14`** + [engine-mt.test.mjs](../Stello.Cpp/tests/wasm/engine-mt.test.mjs) **`6/6`** (**`20/20`**).

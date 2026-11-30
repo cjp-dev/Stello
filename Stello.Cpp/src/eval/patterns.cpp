@@ -726,10 +726,35 @@ const PatternSet& PatternSet::egaroucid16() {
     return kSet;
 }
 
+const PatternSet& PatternSet::stello16() {
+    static const PatternSet kSet = [] {
+        std::vector<PatternShape> shapes;
+        shapes.push_back(shape_from_text("hv2", "a2 b2 c2 d2 e2 f2 g2 h2"));
+        shapes.push_back(shape_from_text("d6+2c+x", "b1 c1 d2 e3 g2 f4 g5 h6 h7"));
+        shapes.push_back(shape_from_text("hv3", "a3 b3 c3 d3 e3 f3 g3 h3"));
+        shapes.push_back(shape_from_text("d7+2corner", "a1 b1 c2 d3 e4 f5 g6 h7 h8"));
+        shapes.push_back(shape_from_text("hv4", "a4 b4 c4 d4 e4 f4 g4 h4"));
+        shapes.push_back(shape_from_text("corner9", "a1 b1 c1 a2 b2 c2 a3 b3 c3"));
+        shapes.push_back(shape_from_text("d5+2x", "b2 d1 e2 f3 g4 h5 g7"));
+        shapes.push_back(shape_from_text("d8+2c", "a1 b2 c3 d4 e5 f6 g7 h8 a2 b1"));
+        shapes.push_back(shape_from_text("edge+2x", "b2 a1 b1 c1 d1 e1 f1 g1 h1 g2"));
+        shapes.push_back(shape_from_text("triangle", "a1 b1 c1 d1 a2 b2 c2 a3 b3 a4"));
+        shapes.push_back(shape_from_text("corner+block", "a1 c1 d1 e1 f1 h1 c2 d2 e2 f2"));
+        shapes.push_back(shape_from_text("cross", "a1 b2 c3 d4 b1 c2 d3 a2 b3 c4"));
+        shapes.push_back(shape_from_text("edge+y", "c2 a1 b1 c1 d1 e1 f1 g1 h1 f2"));
+        shapes.push_back(shape_from_text("center10", "c2 d2 e2 f2 c3 d3 e3 f3 d4 e4"));
+        shapes.push_back(shape_from_text("fish", "a1 b1 a2 b2 c2 d2 b3 c3 b4 d4"));
+        shapes.push_back(shape_from_text("anvil", "c6 d6 d7 d8 c8 f8 e8 e7 e6 f6"));
+        return PatternSet("stello16", std::move(shapes));
+    }();
+    return kSet;
+}
+
 const PatternSet* PatternSet::by_name(std::string_view name) noexcept {
     if (name == "classic11") return &classic11();
     if (name == "plus15") return &plus15();
     if (name == "egaroucid16") return &egaroucid16();
+    if (name == "stello16") return &stello16();
     return nullptr;
 }
 

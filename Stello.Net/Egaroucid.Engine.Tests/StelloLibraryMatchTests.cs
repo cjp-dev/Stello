@@ -966,4 +966,84 @@ public sealed class Phase1CliRegressionTests
             Assert.InRange(Math.Abs(scaled - Math.Round(scaled)), 0.0, 1e-9);
         }
     }
+
+    [Fact]
+    public void TrackA2_SameParityStageFallbackAndShrinkagePriorPreserveParityAndUnsupportedZeroes()
+    {
+        // Stage 5 (odd) missing -> must pick nearest odd stage (stage 7, dist 2) over opposite-parity stage 6 (dist 1).
+        bool[] done = [false, false, false, false, false, false, true, true];
+        Assert.Equal(7, Trainer::Stello.Trainer.TrainCommand.PickNearestTrainedStage(5, done));
+
+        // Same-parity prior pools strictly s +- 2 (stages 3 and 7 for stage 5), ignoring strong opposite-parity stage 4 & 6.
+        double[]?[] trained =
+        [
+            null, null, null,
+            [2.0, 4.0, 0.0],   // stage 3 (odd)
+            [-99.0, -99.0, 88.0], // stage 4 (even - must be ignored for stage 5!)
+            [0.0, 0.0, 0.0],   // stage 5 (odd, target)
+            [-99.0, -99.0, 88.0], // stage 6 (even - must be ignored!)
+            [2.0, 6.0, 0.0],   // stage 7 (odd)
+        ];
+        int[]?[] counts =
+        [
+            null, null, null,
+            [100, 20, 0],
+            [1000, 1000, 1000],
+            [2, 0, 0],
+            [1000, 1000, 1000],
+            [100, 60, 0],
+        ];
+
+        (double[] mu, int[] support) = Trainer::Stello.Trainer.TrainCommand.ComputeSameParityPrior(5, trained, counts, nbrTau: 20.0, tau0: 0.0);
+        Assert.InRange(mu[0], 1.99, 2.01);
+        Assert.Equal(200, support[0]);
+        Assert.True(mu[1] > 4.0 && mu[1] < 6.0);
+        Assert.Equal(80, support[1]);
+        Assert.Equal(0.0, mu[2]);
+        Assert.Equal(0, support[2]);
+
+        // Seen-only mode (minSupport = -1) shrinks n>0 entry 0 and keeps unseen entry 1 at 0.0.
+        double[] shrunkSeenOnly = Trainer::Stello.Trainer.TrainCommand.ApplyPostParityShrinkage(
+            [1.0, 0.0, 0.0], counts[5]!, mu, support, kappa: 10.0, minSupport: -1);
+        Assert.True(shrunkSeenOnly[0] > 1.0 && shrunkSeenOnly[0] < 2.0);
+        Assert.Equal(0.0, shrunkSeenOnly[1]);
+        Assert.Equal(0.0, shrunkSeenOnly[2]);
+
+        // Backfilled mode (minSupport = 50) fills unseen entry 1 with mu[1] while keeping unsupported entry 2 at 0.0.
+        double[] shrunkFilled = Trainer::Stello.Trainer.TrainCommand.ApplyPostParityShrinkage(
+            [1.0, 0.0, 0.0], counts[5]!, mu, support, kappa: 10.0, minSupport: 50);
+        Assert.InRange(shrunkFilled[1], mu[1] - 1e-9, mu[1] + 1e-9);
+        Assert.Equal(0.0, shrunkFilled[2]);
+
+        // Rare-gated mode: entry 0 has appear=2 < minAppear=10, nbrSupport=200.
+        // strict (parityRareGate=999999999) zeros unbacked/below-gate rare entries; rg100 preserves support=200 >= 100 and zeros support=50 < 100.
+        double[] gatedStrict = Trainer::Stello.Trainer.TrainCommand.ApplyPostParityShrinkage(
+            [1.0, 0.0, 0.0], counts[5]!, mu, support, kappa: 10.0, minSupport: -1, minAppear: 10, parityRareGate: 999_999_999);
+        Assert.Equal(0.0, gatedStrict[0]);
+
+        double[] gated100 = Trainer::Stello.Trainer.TrainCommand.ApplyPostParityShrinkage(
+            [1.0, 0.0, 0.0], counts[5]!, mu, support, kappa: 10.0, minSupport: -1, minAppear: 10, parityRareGate: 100);
+        Assert.True(gated100[0] > 1.0 && gated100[0] < 2.0);
+
+        double[] gated300 = Trainer::Stello.Trainer.TrainCommand.ApplyPostParityShrinkage(
+            [1.0, 0.0, 0.0], counts[5]!, mu, support, kappa: 10.0, minSupport: -1, minAppear: 10, parityRareGate: 300);
+        Assert.Equal(0.0, gated300[0]);
+    }
+
+    [Fact]
+    public void TrackA2_CoarseMobilityBinsCoverZeroToFortySevenMonotonically()
+    {
+        int prev = -1;
+        var seen = new HashSet<int>();
+        for (int m = 0; m <= 47; m++)
+        {
+            int bin = Trainer::Stello.Trainer.A2AuditCommand.CoarseMobBin(m);
+            Assert.InRange(bin, 0, Trainer::Stello.Trainer.A2AuditCommand.MobBins - 1);
+            Assert.True(bin >= prev, $"Bin regressed at m={m}");
+            prev = bin;
+            seen.Add(bin);
+        }
+
+        Assert.Equal(Trainer::Stello.Trainer.A2AuditCommand.MobBins, seen.Count);
+    }
 }

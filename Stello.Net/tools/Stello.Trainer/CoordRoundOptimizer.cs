@@ -347,4 +347,68 @@ internal static class CoordRoundOptimizer
 
         return result;
     }
+
+    public static void SaveCounts(string path, int[]?[] counts)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        string tmp = path + ".tmp";
+        using (var fs = new BinaryWriter(File.Create(tmp)))
+        {
+            fs.Write((byte)'S');
+            fs.Write((byte)'C');
+            fs.Write((byte)'N');
+            fs.Write((byte)'T');
+            fs.Write(1);
+            fs.Write(counts.Length);
+            for (int s = 0; s < counts.Length; s++)
+            {
+                int[]? arr = counts[s];
+                fs.Write(arr is not null);
+                if (arr is not null)
+                {
+                    fs.Write(arr.Length);
+                    for (int j = 0; j < arr.Length; j++)
+                    {
+                        fs.Write(arr[j]);
+                    }
+                }
+            }
+        }
+
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public static int[]?[] LoadCounts(string path)
+    {
+        using var fs = new BinaryReader(File.OpenRead(path));
+        if (fs.ReadByte() != 'S' || fs.ReadByte() != 'C' || fs.ReadByte() != 'N' || fs.ReadByte() != 'T')
+        {
+            throw new InvalidDataException($"Invalid counts header in {path}.");
+        }
+
+        int ver = fs.ReadInt32();
+        if (ver != 1)
+        {
+            throw new InvalidDataException($"Unsupported counts version {ver} in {path}.");
+        }
+
+        int stages = fs.ReadInt32();
+        var result = new int[]?[stages];
+        for (int s = 0; s < stages; s++)
+        {
+            if (fs.ReadBoolean())
+            {
+                int len = fs.ReadInt32();
+                var arr = new int[len];
+                for (int j = 0; j < len; j++)
+                {
+                    arr[j] = fs.ReadInt32();
+                }
+
+                result[s] = arr;
+            }
+        }
+
+        return result;
+    }
 }

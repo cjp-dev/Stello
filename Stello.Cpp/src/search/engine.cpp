@@ -125,13 +125,15 @@ SearchEngine::SearchEngine(uint32_t hash_bits, SearchOptions options)
           options_.selective
               ? detail::make_probcut_errors(
                     static_cast<double>(options_.probcut_percent.value_or(DEFAULT_PROBCUT_PERCENT)) / 100.0,
-                    (options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).set().name() == "egaroucid16",
+                    ((options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).set().name() == "egaroucid16"
+                        || (options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).set().name() == "stello16"),
                     (options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).has_mobility())
               : nullptr),
       end_probcut_errors_(
           options_.selective
               ? detail::make_end_probcut_errors(
-                    (options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).set().name() == "egaroucid16",
+                    ((options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).set().name() == "egaroucid16"
+                        || (options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).set().name() == "stello16"),
                     (options_.pattern ? *options_.pattern : eval::EvalWeights::built_in()).has_mobility())
               : nullptr),
       table_(hash_bits) {
