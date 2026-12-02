@@ -302,21 +302,22 @@ internal static class MpcCommand
         }
 
         double[] c = LeastSquares(features, targets, weights);
-        double total = 0;
-        double worst = 0;
-        for (int i = 0; i < features.Count; i++)
-        {
-            double predicted = Enumerable.Range(0, c.Length).Sum(k => c[k] * features[i][k]);
-            double relative = Math.Abs(predicted - targets[i]) / targets[i];
-            worst = Math.Max(worst, relative);
-            total += relative * weights[i];
-        }
+        (double avgRel, double worstRel) = RelativeFitError(c, features, targets, weights);
 
         Console.WriteLine();
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Fit: σ = {c[0]:0.0000} + {c[1]:0.0000} x + {c[2]:0.0000} x² + {c[3]:0.0000} s  (x = discs / 64, s = shallow depth, depth >= 1)"));
+            $"Fit (quadratic): σ = {c[0]:0.0000} + {c[1]:0.0000} x + {c[2]:0.0000} x² + {c[3]:0.0000} s  (x = discs / 64, s = shallow depth, depth >= 1)"));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Relative error: {total / weights.Sum():P1} on average, {worst:P1} at worst, over {features.Count} cells."));
+            $"Relative error (quadratic): {avgRel:P1} on average, {worstRel:P1} at worst, over {features.Count} cells."));
+
+        var linFeatures = features.Select(f => new[] { f[0], f[1], f[3] }).ToList();
+        double[] cl = LeastSquares(linFeatures, targets, weights);
+        (double linAvg, double linWorst) = RelativeFitError(cl, linFeatures, targets, weights);
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Fit (linear):    σ = {cl[0]:0.0000} + {cl[1]:0.0000} x + {cl[2]:0.0000} s  (matches engine.cpp form)"));
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Relative error (linear):    {linAvg:P1} on average, {linWorst:P1} at worst, over {features.Count} cells."));
+
         int all = 0;
         double mean = 0;
         for (int discs = 0; discs <= 64; discs++)
@@ -329,6 +330,30 @@ internal static class MpcCommand
         }
 
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Mean of exact − shallow: {mean / all:0.00} discs"));
+
+        var endSamples = new List<(double Err, double ShippedSigma, double QuadSigma, double LinSigma)>();
+        foreach ((int discs, int[] values) in rows)
+        {
+            int s = EndShallowDepth(64 - discs);
+            if (s < 1 || s + 1 >= values.Length || Math.Abs(values[s + 1]) >= GameEnd)
+            {
+                continue;
+            }
+
+            double err = Math.Abs(values[0] - values[s + 1] / 100.0);
+            double x = discs / 64.0;
+            double shipped = Math.Max(2.0, 8.0571 - 1.8599 * x - 0.3890 * s);
+            double quad = Math.Max(2.0, c[0] + c[1] * x + c[2] * x * x + c[3] * s);
+            double lin = Math.Max(2.0, cl[0] + cl[1] * x + cl[2] * s);
+            endSamples.Add((err, shipped, quad, lin));
+        }
+
+        PrintTailExceedances("Endgame tail exceedance (active EndShallowDepth)", endSamples.Count,
+            [
+                ("shipped engine.cpp", endSamples.Select(e => (e.Err, e.ShippedSigma))),
+                ("fitted (quadratic)", endSamples.Select(e => (e.Err, e.QuadSigma))),
+                ("fitted (linear)", endSamples.Select(e => (e.Err, e.LinSigma))),
+            ]);
     }
 
     // Rows whose searched values are all 0 come from positions with a single legal move, which the engine plays without
@@ -429,23 +454,40 @@ internal static class MpcCommand
         }
 
         double[] c = LeastSquares(features, targets, weights);
-        double worst = 0;
-        double total = 0;
-        for (int i = 0; i < features.Count; i++)
-        {
-            double predicted = Enumerable.Range(0, c.Length).Sum(k => c[k] * features[i][k]);
-            double relative = Math.Abs(predicted - targets[i]) / targets[i];
-            worst = Math.Max(worst, relative);
-            total += relative * weights[i];
-        }
+        (double avgRel, double worstRel) = RelativeFitError(c, features, targets, weights);
 
         Console.WriteLine();
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Fit: σ = {c[0]:0.0000} + {c[1]:0.0000} x + {c[2]:0.0000} x² + {c[3]:0.0000} s + {c[4]:0.0000} d  (x = discs / 64, s and d in plies)"));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Relative error: {total / weights.Sum():P1} on average, {worst:P1} at worst, over {features.Count} cells."));
+            $"Relative error: {avgRel:P1} on average, {worstRel:P1} at worst, over {features.Count} cells."));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Mean of deep − shallow over all cells: {Enumerable.Range(0, buckets).Sum(b => Enumerable.Range(2, maxDepth - 1).Sum(d => sum[b, ShallowDepth(d), d])) / Enumerable.Range(0, buckets).Sum(b => Enumerable.Range(2, maxDepth - 1).Sum(d => count[b, ShallowDepth(d), d])):0.00} discs"));
+
+        var midSamples = new List<(double Err, double ShippedSigma, double FittedSigma)>();
+        foreach ((int discs, int[] values) in rows)
+        {
+            double x = discs / 64.0;
+            for (int deep = 2; deep < values.Length; deep++)
+            {
+                int shallow = ShallowDepth(deep);
+                if (Math.Abs(values[deep]) >= GameEnd || Math.Abs(values[shallow]) >= GameEnd)
+                {
+                    continue;
+                }
+
+                double err = Math.Abs((values[deep] - values[shallow]) / 100.0);
+                double shipped = Math.Max(0.5, 0.9972 + 5.1252 * x - 2.8746 * x * x - 0.5219 * shallow + 0.2280 * deep);
+                double fitted = Math.Max(0.5, c[0] + c[1] * x + c[2] * x * x + c[3] * shallow + c[4] * deep);
+                midSamples.Add((err, shipped, fitted));
+            }
+        }
+
+        PrintTailExceedances("Midgame tail exceedance (active ShallowDepth)", midSamples.Count,
+            [
+                ("shipped engine.cpp", midSamples.Select(m => (m.Err, m.ShippedSigma))),
+                ("fitted", midSamples.Select(m => (m.Err, m.FittedSigma))),
+            ]);
 
         Console.WriteLine();
         Console.WriteLine("Per-(shallow, deep) linear fits: σ ≈ a + b x  (x = discs / 64, d >= 2)");
@@ -484,6 +526,60 @@ internal static class MpcCommand
 
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"  d={d,2} ({s,2}→{d,2}): a = {pc[0]:0.0000}, b = {pc[1]:0.0000}  (avg {pairTotal / pairWeights.Sum():P1}, worst {pairWorst:P1}, {pairFeatures.Count} cells)"));
+        }
+    }
+
+    private static (double AvgRelativeError, double WorstRelativeError) RelativeFitError(
+        double[] coeffs, List<double[]> features, List<double> targets, List<double> weights)
+    {
+        double total = 0;
+        double worst = 0;
+        double wSum = weights.Sum();
+        for (int i = 0; i < features.Count; i++)
+        {
+            double predicted = 0;
+            for (int k = 0; k < coeffs.Length; k++)
+            {
+                predicted += coeffs[k] * features[i][k];
+            }
+
+            double relative = Math.Abs(predicted - targets[i]) / targets[i];
+            worst = Math.Max(worst, relative);
+            total += relative * weights[i];
+        }
+
+        return (wSum > 0 ? total / wSum : 0, worst);
+    }
+
+    private static void PrintTailExceedances(
+        string title,
+        int n,
+        (string Name, IEnumerable<(double Err, double Sigma)> Items)[] series)
+    {
+        if (n <= 0)
+        {
+            return;
+        }
+
+        double[] thresholds = [1.65, 1.96, 2.33, 2.58];
+        Console.WriteLine();
+        Console.WriteLine($"{title} (n = {n:N0}, |err| > t*σ for t = 1.65 / 1.96 / 2.33 / 2.58):");
+        foreach ((string name, IEnumerable<(double Err, double Sigma)> items) in series)
+        {
+            var counts = new int[thresholds.Length];
+            foreach ((double err, double sigma) in items)
+            {
+                for (int ti = 0; ti < thresholds.Length; ti++)
+                {
+                    if (err > thresholds[ti] * sigma)
+                    {
+                        counts[ti]++;
+                    }
+                }
+            }
+
+            string pcts = string.Join(" / ", counts.Select(c => string.Create(CultureInfo.InvariantCulture, $"{100.0 * c / n:0.00} %")));
+            Console.WriteLine($"  {name,-20}: {pcts}");
         }
     }
 

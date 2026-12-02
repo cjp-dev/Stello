@@ -18,14 +18,15 @@ internal static class GenerateA1Command
     public static int Relabel(Options options)
     {
         options.Allow("data", "out", "min-discs", "max-discs", "train-per-discs", "val-per-discs", "test-per-discs",
-            "mid-depth", "low-depth", "exact-empties", "workers", "hash-bits", "dedup-d4", "overwrite");
+            "mid-depth", "low-depth", "exact-empties", "workers", "hash-bits", "dedup-d4", "overwrite",
+            "shard", "write-old");
         string dataDir = options.Text("data") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-bin-v6");
         string outDir = options.Text("out") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-a1-v6");
         int minDiscs = options.Number("min-discs", 6, TrainingData.MinDiscs, TrainingData.MaxDiscs);
         int maxDiscs = options.Number("max-discs", 58, minDiscs, TrainingData.MaxDiscs);
         int trainCap = options.Number("train-per-discs", 150_000, 100, 10_000_000);
-        int valCap = options.Number("val-per-discs", 10_000, 10, 1_000_000);
-        int testCap = options.Number("test-per-discs", 10_000, 10, 1_000_000);
+        int valCap = options.Number("val-per-discs", 10_000, 0, 1_000_000);
+        int testCap = options.Number("test-per-discs", 10_000, 0, 1_000_000);
         int midDepth = options.Number("mid-depth", 14, 2, 24);
         int lowDepth = options.Number("low-depth", 12, 2, 24);
         int exactEmpties = options.Number("exact-empties", 20, 0, 26);
@@ -33,6 +34,8 @@ internal static class GenerateA1Command
         int hashBits = options.Number("hash-bits", 20, 12, 26);
         bool dedupD4 = (options.Text("dedup-d4") ?? "on").Equals("on", StringComparison.OrdinalIgnoreCase);
         bool overwrite = (options.Text("overwrite") ?? "off").Equals("on", StringComparison.OrdinalIgnoreCase);
+        int shard = options.Number("shard", 0, 0, 99);
+        bool writeOld = (options.Text("write-old") ?? "on").Equals("on", StringComparison.OrdinalIgnoreCase);
 
         if (!Directory.Exists(dataDir))
         {
@@ -40,7 +43,7 @@ internal static class GenerateA1Command
         }
 
         Directory.CreateDirectory(outDir);
-        Console.WriteLine($"relabel-a1: {dataDir} -> {outDir}, d{minDiscs}..d{maxDiscs}, " +
+        Console.WriteLine($"relabel-a1: {dataDir} -> {outDir} (shard {shard}, write-old={writeOld}), d{minDiscs}..d{maxDiscs}, " +
             $"caps {trainCap:N0}/{valCap:N0}/{testCap:N0}, depth {midDepth} (low {lowDepth}), exact <= {exactEmpties}e, " +
             $"dedup-d4={dedupD4}, workers={workers}.");
 
@@ -68,15 +71,38 @@ internal static class GenerateA1Command
                     continue;
                 }
 
-                string oldPath = LabeledData.LabPath(outDir, "old", split, d);
-                string newPath = LabeledData.LabPath(outDir, "new", split, d);
-                if (!overwrite && File.Exists(oldPath) && File.Exists(newPath))
+                string oldPath = LabeledData.LabShardPath(outDir, "old", split, d, shard);
+                string newPath = LabeledData.LabShardPath(outDir, "new", split, d, shard);
+                if (!overwrite && File.Exists(newPath) && (!writeOld || File.Exists(oldPath)))
                 {
                     continue;
                 }
 
-                // Oversample raw binary load when dedup/exclusion may drop duplicates at early disc counts.
-                long rawLoadCap = dedupD4 ? Math.Min(10_000_000L, (long)targetCap * 3) : (long)targetCap * 2;
+                HashSet<ulong>? seen = dedupD4 ? new HashSet<ulong>(targetCap) : null;
+                long existingCount = 0;
+                if (seen is not null)
+                {
+                    string fullNewPath = Path.GetFullPath(newPath);
+                    foreach (string existingPath in LabeledData.FindLabPaths(outDir, "new", split, d))
+                    {
+                        if (string.Equals(Path.GetFullPath(existingPath), fullNewPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        LabeledSample[] existing = LabeledData.ReadSamples(existingPath);
+                        existingCount += existing.Length;
+                        foreach (LabeledSample es in existing)
+                        {
+                            seen.Add(TrainingData.CanonicalBoardHash(es.Own, es.Opponent));
+                        }
+                    }
+                }
+
+                // Oversample raw binary load when dedup/exclusion/existing-shard skips drop already-seen boards.
+                long rawLoadCap = dedupD4
+                    ? Math.Min(10_000_000L, (targetCap + existingCount) * 2 + targetCap)
+                    : (long)targetCap * 2;
                 Sample[] raw = TrainingData.Load(dataDir, split, d, rawLoadCap);
                 if (raw.Length == 0)
                 {
@@ -84,7 +110,6 @@ internal static class GenerateA1Command
                 }
 
                 var selected = new List<Sample>(Math.Min(raw.Length, targetCap));
-                HashSet<ulong>? seen = dedupD4 ? new HashSet<ulong>(Math.Min(raw.Length, targetCap)) : null;
                 foreach (Sample s in raw)
                 {
                     ulong h = TrainingData.CanonicalBoardHash(s.Own, s.Opponent);
@@ -111,7 +136,7 @@ internal static class GenerateA1Command
                     continue;
                 }
 
-                var oldSamples = new LabeledSample[selected.Count];
+                LabeledSample[]? oldSamples = writeOld ? new LabeledSample[selected.Count] : null;
                 var newSamples = new LabeledSample[selected.Count];
                 int forcedInSplit = 0;
 
@@ -120,7 +145,11 @@ internal static class GenerateA1Command
                     (i, _, engine) =>
                     {
                         Sample s = selected[i];
-                        oldSamples[i] = LabeledSample.FromGameEnd(s, LabeledSource.RelabeledEgaroucid);
+                        if (oldSamples is not null)
+                        {
+                            oldSamples[i] = LabeledSample.FromGameEnd(s, LabeledSource.RelabeledEgaroucid);
+                        }
+
                         (short sc, LabeledKind kind, byte depthUsed, ushort unc, bool forcedPass) =
                             LabeledData.EvaluatePosition(engine, s.Own, s.Opponent, midDepth, lowDepth, exactEmpties);
                         if (forcedPass)
@@ -141,7 +170,11 @@ internal static class GenerateA1Command
                     },
                     _ => { });
 
-                LabeledData.WriteSamples(oldPath, oldSamples);
+                if (oldSamples is not null)
+                {
+                    LabeledData.WriteSamples(oldPath, oldSamples);
+                }
+
                 LabeledData.WriteSamples(newPath, newSamples);
                 totalRelabeled += selected.Count;
                 totalForcedPasses += forcedInSplit;
@@ -159,16 +192,17 @@ internal static class GenerateA1Command
     {
         options.Allow("data", "out", "games", "min-discs", "max-discs", "roots-per-discs", "val-per-discs",
             "sibs-per-discs", "val-sibs-per-discs", "play-depth", "mid-depth", "low-depth", "sib-depth",
-            "exact-empties", "sib-exact-empties", "workers", "hash-bits", "seed", "overwrite");
+            "exact-empties", "sib-exact-empties", "workers", "hash-bits", "seed", "overwrite",
+            "shard", "roots-per-game", "sibs-per-game", "dedup-existing-max-discs");
         string dataDir = options.Text("data") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-bin-v6");
         string outDir = options.Text("out") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-a1-v6");
         int games = options.Number("games", 250_000, 100, 5_000_000);
         int minDiscs = options.Number("min-discs", 6, TrainingData.MinDiscs, 58);
         int maxDiscs = options.Number("max-discs", 57, minDiscs, 58);
         int trainRootsCap = options.Number("roots-per-discs", 45_000, 10, 2_000_000);
-        int valRootsCap = options.Number("val-per-discs", 3_000, 10, 200_000);
-        int trainSibsCap = options.Number("sibs-per-discs", 3_500, 10, 200_000);
-        int valSibsCap = options.Number("val-sibs-per-discs", 300, 10, 50_000);
+        int valRootsCap = options.Number("val-per-discs", 3_000, 0, 200_000);
+        int trainSibsCap = options.Number("sibs-per-discs", 3_500, 0, 200_000);
+        int valSibsCap = options.Number("val-sibs-per-discs", 300, 0, 50_000);
         int playDepth = options.Number("play-depth", 6, 2, 14);
         int midDepth = options.Number("mid-depth", 14, 2, 24);
         int lowDepth = options.Number("low-depth", 12, 2, 24);
@@ -179,6 +213,10 @@ internal static class GenerateA1Command
         int hashBits = options.Number("hash-bits", 20, 12, 26);
         int seed = options.Number("seed", 20261130, 1, int.MaxValue);
         bool overwrite = (options.Text("overwrite") ?? "off").Equals("on", StringComparison.OrdinalIgnoreCase);
+        int shard = options.Number("shard", 0, 0, 99);
+        int rootsPerGame = options.Number("roots-per-game", 6, 1, 40);
+        int sibsPerGame = options.Number("sibs-per-game", 2, 0, 10);
+        int dedupExistingMaxDiscs = options.Number("dedup-existing-max-discs", 16, 0, 64);
 
         Directory.CreateDirectory(outDir);
         var clock = Stopwatch.StartNew();
@@ -189,34 +227,36 @@ internal static class GenerateA1Command
         bool anyNeeded = false;
         for (int d = minDiscs; d <= maxDiscs; d++)
         {
-            bool haveRootTrain = File.Exists(LabeledData.LabPath(outDir, "self", Split.Train, d));
-            bool haveRootVal = File.Exists(LabeledData.LabPath(outDir, "self", Split.Validation, d));
+            bool haveRootTrain = File.Exists(LabeledData.LabShardPath(outDir, "self", Split.Train, d, shard));
+            bool haveRootVal = valRootsCap == 0 || File.Exists(LabeledData.LabShardPath(outDir, "self", Split.Validation, d, shard));
             needRoots[d] = overwrite || !haveRootTrain || !haveRootVal;
 
             int sibChildDiscs = d + 1;
-            bool haveSibTrain = File.Exists(LabeledData.SibPath(outDir, "sib", Split.Train, sibChildDiscs));
-            bool haveSibVal = File.Exists(LabeledData.SibPath(outDir, "sib", Split.Validation, sibChildDiscs));
-            needSibs[d] = overwrite || !haveSibTrain || !haveSibVal;
+            bool needSibThisD = sibsPerGame > 0 && d >= 8 && d <= 55 && sibChildDiscs <= TrainingData.MaxDiscs && (trainSibsCap > 0 || valSibsCap > 0);
+            bool haveSibTrain = trainSibsCap == 0 || File.Exists(LabeledData.SibShardPath(outDir, "sib", Split.Train, sibChildDiscs, shard));
+            bool haveSibVal = valSibsCap == 0 || File.Exists(LabeledData.SibShardPath(outDir, "sib", Split.Validation, sibChildDiscs, shard));
+            needSibs[d] = needSibThisD && (overwrite || !haveSibTrain || !haveSibVal);
             anyNeeded |= needRoots[d] || needSibs[d];
         }
 
         if (!anyNeeded)
         {
-            Console.WriteLine("selfplay-a1: all target files already exist (pass --overwrite on to regenerate).");
+            Console.WriteLine($"selfplay-a1 (shard {shard}): all target files already exist (pass --overwrite on to regenerate).");
             return 0;
         }
 
         // Load all Stage 0 Split.Test D4-canonical hashes per disc count for zero-leakage exclusion (~80-160 MB brief peak).
-        Console.WriteLine($"selfplay-a1: loading Stage 0 Split.Test exclusion set from {dataDir}...");
+        Console.WriteLine($"selfplay-a1 (shard {shard}): loading Stage 0 Split.Test exclusion set from {dataDir}...");
         var testHashes = new HashSet<ulong>[TrainingData.MaxDiscs + 1];
         Parallel.For(TrainingData.MinDiscs, TrainingData.MaxDiscs + 1, new ParallelOptions { MaxDegreeOfParallelism = workers }, d =>
         {
             testHashes[d] = LoadCanonicalHashSet(dataDir, Split.Test, d) ?? [];
         });
 
-        // Collect opening seeds from opening-book.txt and starts-v6.txt.
-        List<(ulong Own, ulong Opp, Split? ForcedSplit, LabeledSource Source)> bookSeeds = LoadOpeningSeeds(testHashes);
-        Console.WriteLine($"selfplay-a1: loaded {bookSeeds.Count:N0} unique book/start positions; simulating {games:N0} games at depth {playDepth} ({workers} workers)...");
+        // Collect opening seeds from opening-book.txt and starts-v6.txt only on shard 0/1 to avoid duplicate book roots.
+        List<(ulong Own, ulong Opp, Split? ForcedSplit, LabeledSource Source)> bookSeeds =
+            shard <= 1 ? LoadOpeningSeeds(testHashes) : [];
+        Console.WriteLine($"selfplay-a1 (shard {shard}, roots/g={rootsPerGame}, sibs/g={sibsPerGame}): loaded {bookSeeds.Count:N0} unique book/start positions; simulating {games:N0} games at depth {playDepth} ({workers} workers)...");
 
         // Phase A: collect stratified candidate roots and candidate sibling parent boards per (split, discCount).
         // Indexing: split 0 = Train, 1 = Validation.
@@ -232,6 +272,33 @@ internal static class GenerateA1Command
                 sibCandidates[s, d] = [];
                 rootSeen[s, d] = [];
                 sibSeen[s, d] = [];
+            }
+        }
+
+        if (shard > 1 && dedupExistingMaxDiscs > 0)
+        {
+            int maxDedupD = Math.Min(maxDiscs, dedupExistingMaxDiscs);
+            for (int d = minDiscs; d <= maxDedupD; d++)
+            {
+                foreach (Split split in (Split[])[Split.Train, Split.Validation])
+                {
+                    int si = split == Split.Train ? 0 : 1;
+                    string currentSelf = Path.GetFullPath(LabeledData.LabShardPath(outDir, "self", split, d, shard));
+                    foreach (string existingPath in LabeledData.FindLabPaths(outDir, "self", split, d))
+                    {
+                        if (string.Equals(Path.GetFullPath(existingPath), currentSelf, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        foreach (LabeledSample es in LabeledData.ReadSamples(existingPath))
+                        {
+                            ulong h = TrainingData.CanonicalBoardHash(es.Own, es.Opponent);
+                            rootSeen[si, d].Add(h);
+                            sibSeen[si, d].Add(h);
+                        }
+                    }
+                }
             }
         }
 
@@ -286,13 +353,13 @@ internal static class GenerateA1Command
             {
                 int startGame = batchIdx * batchTarget;
                 int endGame = Math.Min(games, startGame + batchTarget);
-                var rng = new Random(HashCode.Combine(seed, batchIdx));
-                var localRoots = new List<(int SplitIdx, int Discs, ulong CanonicalHash, RootCandidate Candidate)>(batchTarget * 6);
-                var localSibs = new List<(int SplitIdx, int Discs, ulong CanonicalHash, SibCandidate Candidate)>(batchTarget * 2);
+                var rng = new Random(HashCode.Combine(seed, shard, batchIdx));
+                var localRoots = new List<(int SplitIdx, int Discs, ulong CanonicalHash, RootCandidate Candidate)>(batchTarget * Math.Min(rootsPerGame, 20));
+                var localSibs = new List<(int SplitIdx, int Discs, ulong CanonicalHash, SibCandidate Candidate)>(batchTarget * Math.Max(1, sibsPerGame));
 
                 for (int g = startGame; g < endGame; g++)
                 {
-                    PlayOneSelfPlayGame(engine, rng, g, playDepth, minDiscs, maxDiscs, localRoots, localSibs, testHashes);
+                    PlayOneSelfPlayGame(engine, rng, g, playDepth, minDiscs, maxDiscs, rootsPerGame, sibsPerGame, localRoots, localSibs, testHashes);
                 }
 
                 lock (lockObj)
@@ -339,13 +406,13 @@ internal static class GenerateA1Command
             },
             _ => { });
 
-        // Free dedup hashsets and test exclusion hashsets once candidates are locked in? Keep testHashes briefly? Already checked!
+        // Free dedup hashsets and test exclusion hashsets once candidates are locked in.
         rootSeen = new HashSet<ulong>[0, 0];
         sibSeen = new HashSet<ulong>[0, 0];
         testHashes = [];
 
         // Phase B: evaluate roots & sibling groups disc-by-disc and write cleanly.
-        Console.WriteLine($"selfplay-a1: Phase A complete in {clock.Elapsed:h\\:mm\\:ss}; labeling candidates per disc count...");
+        Console.WriteLine($"selfplay-a1 (shard {shard}): Phase A complete in {clock.Elapsed:h\\:mm\\:ss}; labeling candidates per disc count...");
         long totalSelfRoots = 0, totalSibGroups = 0, totalSibChildren = 0;
 
         for (int d = minDiscs; d <= maxDiscs; d++)
@@ -372,7 +439,7 @@ internal static class GenerateA1Command
                         },
                         _ => { });
 
-                    LabeledData.WriteSamples(LabeledData.LabPath(outDir, "self", split, d), labeled);
+                    LabeledData.WriteSamples(LabeledData.LabShardPath(outDir, "self", split, d, shard), labeled);
                     totalSelfRoots += labeled.Length;
                 }
 
@@ -422,7 +489,7 @@ internal static class GenerateA1Command
                         _ => { });
 
                     List<SiblingGroup> validGroups = groups.Where(g => g is not null).Cast<SiblingGroup>().ToList();
-                    SiblingGroup.WriteAll(LabeledData.SibPath(outDir, "sib", split, childDiscs), validGroups);
+                    SiblingGroup.WriteAll(LabeledData.SibShardPath(outDir, "sib", split, childDiscs, shard), validGroups);
                     totalSibGroups += validGroups.Count;
                     totalSibChildren += validGroups.Sum(g => g.Children.Length);
                 }
@@ -435,7 +502,7 @@ internal static class GenerateA1Command
             Console.WriteLine($"  d{d:00} flushed: cumul {totalSelfRoots:N0} self roots, {totalSibGroups:N0} sibling groups ({totalSibChildren:N0} children), {clock.Elapsed:h\\:mm\\:ss}");
         }
 
-        Console.WriteLine($"selfplay-a1 done in {clock.Elapsed:h\\:mm\\:ss}.");
+        Console.WriteLine($"selfplay-a1 (shard {shard}) done in {clock.Elapsed:h\\:mm\\:ss}.");
         return 0;
     }
 
@@ -656,6 +723,15 @@ internal static class GenerateA1Command
         return 0;
     }
 
+    public static int VerifySplitCommand(Options options)
+    {
+        options.Allow("data", "a1-dir");
+        string dataDir = options.Text("data") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-bin-v6");
+        string a1Dir = options.Text("a1-dir") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-a1-v6");
+        VerifySplitDisjointness(dataDir, a1Dir);
+        return 0;
+    }
+
     public static void VerifySplitDisjointness(string stage0Dir, string a1Dir, StringBuilder? md = null)
     {
         long overlapTotal = 0;
@@ -672,25 +748,21 @@ internal static class GenerateA1Command
             {
                 foreach (string prefix in (string[])["old", "new", "self"])
                 {
-                    string p = LabeledData.LabPath(a1Dir, prefix, sp, d);
-                    if (!File.Exists(p))
+                    foreach (string p in LabeledData.FindLabPaths(a1Dir, prefix, sp, d))
                     {
-                        continue;
-                    }
-
-                    LabeledSample[] arr = LabeledData.ReadSamples(p);
-                    totalChecked += arr.Length;
-                    foreach (LabeledSample s in arr)
-                    {
-                        if (testSet.Contains(TrainingData.CanonicalBoardHash(s.Own, s.Opponent)))
+                        LabeledSample[] arr = LabeledData.ReadSamples(p);
+                        totalChecked += arr.Length;
+                        foreach (LabeledSample s in arr)
                         {
-                            overlapTotal++;
+                            if (testSet.Contains(TrainingData.CanonicalBoardHash(s.Own, s.Opponent)))
+                            {
+                                overlapTotal++;
+                            }
                         }
                     }
                 }
 
-                string sibP = LabeledData.SibPath(a1Dir, "sib", sp, d);
-                if (File.Exists(sibP))
+                foreach (string sibP in LabeledData.FindSibPaths(a1Dir, "sib", sp, d))
                 {
                     foreach (SiblingGroup g in SiblingGroup.ReadAll(sibP))
                     {
@@ -726,6 +798,8 @@ internal static class GenerateA1Command
         int playDepth,
         int minDiscs,
         int maxDiscs,
+        int rootsPerGame,
+        int sibsPerGame,
         List<(int SplitIdx, int Discs, ulong CanonicalHash, RootCandidate Candidate)> outRoots,
         List<(int SplitIdx, int Discs, ulong CanonicalHash, SibCandidate Candidate)> outSibs,
         HashSet<ulong>[] testHashes)
@@ -793,12 +867,35 @@ internal static class GenerateA1Command
 
         int splitIdx = split == Split.Train ? 0 : 1;
 
-        // Always keep every forced-pass position encountered, plus ~6 stratified plies across early/mid/end,
-        // and ~2 uniformly chosen sibling roots across the game so every disc count gets dense coverage.
-        int step = Math.Max(1, pathBoards.Count / 6);
+        // Always keep every forced-pass position encountered, plus ~rootsPerGame stratified plies across early/mid/end,
+        // and up to sibsPerGame distinct uniformly chosen sibling roots across the game so every disc count gets dense coverage.
+        int step = Math.Max(1, pathBoards.Count / rootsPerGame);
         int phase = rng.Next(step);
-        int sibIdx1 = pathBoards.Count > 0 ? rng.Next(pathBoards.Count) : -1;
-        int sibIdx2 = pathBoards.Count > 0 ? rng.Next(pathBoards.Count) : -1;
+        Span<int> sibIndices = stackalloc int[10];
+        int sibPickCount = 0;
+        if (sibsPerGame > 0 && pathBoards.Count > 0)
+        {
+            int attempts = Math.Min(pathBoards.Count * 3, sibsPerGame * 3);
+            for (int a = 0; a < attempts && sibPickCount < sibsPerGame; a++)
+            {
+                int cand = rng.Next(pathBoards.Count);
+                bool seenIdx = false;
+                for (int k = 0; k < sibPickCount; k++)
+                {
+                    if (sibIndices[k] == cand)
+                    {
+                        seenIdx = true;
+                        break;
+                    }
+                }
+
+                if (!seenIdx)
+                {
+                    sibIndices[sibPickCount++] = cand;
+                }
+            }
+        }
+
         for (int i = 0; i < pathBoards.Count; i++)
         {
             (ulong own, ulong opp, int discs, bool forcedPass) = pathBoards[i];
@@ -808,7 +905,19 @@ internal static class GenerateA1Command
             }
 
             bool takeRoot = forcedPass || (i % step == phase);
-            bool takeSib = discs >= 8 && discs <= 55 && (i == sibIdx1 || i == sibIdx2);
+            bool takeSib = false;
+            if (discs >= 8 && discs <= 55)
+            {
+                for (int k = 0; k < sibPickCount; k++)
+                {
+                    if (sibIndices[k] == i)
+                    {
+                        takeSib = true;
+                        break;
+                    }
+                }
+            }
+
             if (!takeRoot && !takeSib)
             {
                 continue;

@@ -484,13 +484,7 @@ internal static class TrainCommand
             if (prefix == "sib")
             {
                 // Sibling children are stored in child-to-move discs = parentDiscs + 1, so `d` here matches ChildDiscs!
-                string sibPath = LabeledData.SibPath(dir, "sib", split, d);
-                if (!File.Exists(sibPath))
-                {
-                    continue;
-                }
-
-                foreach (SiblingGroup g in SiblingGroup.ReadAll(sibPath))
+                foreach (SiblingGroup g in LabeledData.ReadAllSibShards(dir, "sib", split, d))
                 {
                     foreach (LabeledSample c in g.Children)
                     {
@@ -500,13 +494,7 @@ internal static class TrainCommand
             }
             else
             {
-                string labPath = LabeledData.LabPath(dir, prefix, split, d);
-                if (!File.Exists(labPath))
-                {
-                    continue;
-                }
-
-                foreach (LabeledSample s in LabeledData.ReadSamples(labPath, maxPerDiscs))
+                foreach (LabeledSample s in LabeledData.ReadAllShards(dir, prefix, split, d, maxPerDiscs))
                 {
                     dest.Add(new ScalarRow(s.Own, s.Opponent, (float)s.ScoreDiscs, weight));
                 }
@@ -541,13 +529,7 @@ internal static class TrainCommand
 
         foreach (int d in trainDiscs)
         {
-            string p = LabeledData.SibPath(sibDir, sibPrefix, Split.Train, d);
-            if (!File.Exists(p))
-            {
-                continue;
-            }
-
-            foreach (SiblingGroup g in SiblingGroup.ReadAll(p))
+            foreach (SiblingGroup g in LabeledData.ReadAllSibShards(sibDir, sibPrefix, Split.Train, d))
             {
                 if (g.Children.Length < 2)
                 {

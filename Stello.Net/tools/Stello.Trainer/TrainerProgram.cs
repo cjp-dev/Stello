@@ -30,6 +30,7 @@ internal static class TrainerProgram
                                     error model (the spread of deep minus shallow values).
           relabel-a1 [options]      Relabel Stage 0 positions with Stello deep search / exact endgame.
           selfplay-a1 [options]     Generate Stage 0-split self-play roots, sibling groups, book, and forced passes.
+          verify-split-v6 [options] Verify 0 D4-canonical overlaps between corpus shards and Stage 0 Split.Test.
           regret-set-v6 [options]   Build untouched Stage 0 Split.Test full-child regret benchmark (.sib).
           crosscheck-a1 [options]   Cross-check labels and sibling rank agreement vs Edax AVX and Egaroucid C++.
           eval-regret --model <f>   Measure fixed-depth selective=off move regret and static error breakdown.
@@ -66,6 +67,7 @@ internal static class TrainerProgram
                 "mpc-end" => MpcCommand.RunEnd(options),
                 "relabel-a1" => GenerateA1Command.Relabel(options),
                 "selfplay-a1" => GenerateA1Command.SelfPlay(options),
+                "verify-split-v6" => GenerateA1Command.VerifySplitCommand(options),
                 "regret-set-v6" => GenerateA1Command.RegretSet(options),
                 "crosscheck-a1" => GenerateA1Command.CrossCheck(options),
                 "eval-regret" => RegretCommand.Run(options),

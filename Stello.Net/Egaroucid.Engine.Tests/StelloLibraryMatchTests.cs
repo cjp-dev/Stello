@@ -1046,4 +1046,96 @@ public sealed class Phase1CliRegressionTests
 
         Assert.Equal(Trainer::Stello.Trainer.A2AuditCommand.MobBins, seen.Count);
     }
+
+    [Fact]
+    public void LabeledData_ShardsAndVerifySplitDisjointnessWorkAcrossLabAndSibShards()
+    {
+        string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"stello-shard-test-{Guid.NewGuid():N}");
+        string stage0Dir = System.IO.Path.Combine(tempDir, "stage0");
+        string corpusDir = System.IO.Path.Combine(tempDir, "corpus");
+        Directory.CreateDirectory(stage0Dir);
+        Directory.CreateDirectory(corpusDir);
+        try
+        {
+            Assert.EndsWith("self-train-d20.lab", Trainer::Stello.Trainer.LabeledData.LabShardPath(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20, 0));
+            Assert.EndsWith("self-train-d20-s02.lab", Trainer::Stello.Trainer.LabeledData.LabShardPath(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20, 2));
+            Assert.EndsWith("sib-train-d21.sib", Trainer::Stello.Trainer.LabeledData.SibShardPath(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21, 0));
+            Assert.EndsWith("sib-train-d21-s03.sib", Trainer::Stello.Trainer.LabeledData.SibShardPath(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21, 3));
+
+            var makeSample = (ulong own, ulong opp, short sc) => new Trainer::Stello.Trainer.LabeledSample(
+                own, opp, sc, Trainer::Stello.Trainer.LabeledKind.DeepHeuristic, 14, Trainer::Stello.Trainer.LabeledSource.SelfPlayRoot, 0, 75);
+
+            var legacy = new[]
+            {
+                makeSample(1UL << 0, 1UL << 1, 100),
+                makeSample(1UL << 2, 1UL << 3, 200),
+                makeSample(1UL << 4, 1UL << 5, 300),
+                makeSample(1UL << 6, 1UL << 7, 400),
+            };
+            var s1 = new[]
+            {
+                makeSample(1UL << 8, 1UL << 9, 500),
+                makeSample(1UL << 10, 1UL << 11, 600),
+                makeSample(1UL << 12, 1UL << 13, 700),
+                makeSample(1UL << 14, 1UL << 15, 800),
+            };
+            var s2 = new[]
+            {
+                makeSample(1UL << 16, 1UL << 17, 900),
+                makeSample(1UL << 18, 1UL << 19, 1000),
+            };
+
+            string p0 = Trainer::Stello.Trainer.LabeledData.LabShardPath(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20, 0);
+            string p1 = Trainer::Stello.Trainer.LabeledData.LabShardPath(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20, 1);
+            string p2 = Trainer::Stello.Trainer.LabeledData.LabShardPath(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20, 2);
+            Trainer::Stello.Trainer.LabeledData.WriteSamples(p0, legacy);
+            Trainer::Stello.Trainer.LabeledData.WriteSamples(p1, s1);
+            Trainer::Stello.Trainer.LabeledData.WriteSamples(p2, s2);
+            File.WriteAllBytes(p2 + ".tmp", [1, 2, 3]);
+
+            List<string> foundLab = Trainer::Stello.Trainer.LabeledData.FindLabPaths(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20);
+            Assert.Equal([p0, p1, p2], foundLab);
+
+            Trainer::Stello.Trainer.LabeledSample[] all = Trainer::Stello.Trainer.LabeledData.ReadAllShards(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20);
+            Assert.Equal(10, all.Length);
+            Assert.Equal(s2[1], all[^1]);
+
+            Trainer::Stello.Trainer.LabeledSample[] capped = Trainer::Stello.Trainer.LabeledData.ReadAllShards(corpusDir, "self", Trainer::Stello.Trainer.Split.Train, 20, max: 5);
+            Assert.Equal(5, capped.Length);
+
+            var g1 = new Trainer::Stello.Trainer.SiblingGroup(21, 0, [s1[0], s1[1]]);
+            var g2 = new Trainer::Stello.Trainer.SiblingGroup(21, 0, [s2[0], s2[1]]);
+            string sp1 = Trainer::Stello.Trainer.LabeledData.SibShardPath(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21, 1);
+            string sp2 = Trainer::Stello.Trainer.LabeledData.SibShardPath(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21, 2);
+            Trainer::Stello.Trainer.SiblingGroup.WriteAll(sp1, [g1]);
+            Trainer::Stello.Trainer.SiblingGroup.WriteAll(sp2, [g2]);
+            Assert.Equal(2, Trainer::Stello.Trainer.LabeledData.ReadAllSibShards(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21).Count);
+            Assert.Single(Trainer::Stello.Trainer.LabeledData.ReadAllSibShards(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21, maxGroups: 1));
+
+            // Disjoint Stage 0 test positions at d=20 and d=21 (note popcount for synthetic test file doesn't matter to LoadCanonicalHashSet).
+            string test20 = System.IO.Path.Combine(stage0Dir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Test, 20));
+            string test21 = System.IO.Path.Combine(stage0Dir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Test, 21));
+            var buf = new byte[Trainer::Stello.Trainer.Sample.Bytes];
+            new Trainer::Stello.Trainer.Sample(1UL << 30, 1UL << 31, 0).Write(buf);
+            File.WriteAllBytes(test20, buf);
+            new Trainer::Stello.Trainer.Sample(1UL << 32, 1UL << 33, 0).Write(buf);
+            File.WriteAllBytes(test21, buf);
+
+            Trainer::Stello.Trainer.GenerateA1Command.VerifySplitDisjointness(stage0Dir, corpusDir);
+
+            // Inject a D4-rotated collision into sibling shard 2 at d=21 and verify VerifySplitDisjointness catches it.
+            ulong rotOwn = Trainer::Stello.Trainer.TrainingData.Transpose(1UL << 32);
+            ulong rotOpp = Trainer::Stello.Trainer.TrainingData.Transpose(1UL << 33);
+            Trainer::Stello.Trainer.SiblingGroup.WriteAll(sp2, [new Trainer::Stello.Trainer.SiblingGroup(21, 0, [makeSample(rotOwn, rotOpp, 0)])]);
+            Assert.Throws<InvalidOperationException>(() =>
+                Trainer::Stello.Trainer.GenerateA1Command.VerifySplitDisjointness(stage0Dir, corpusDir));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

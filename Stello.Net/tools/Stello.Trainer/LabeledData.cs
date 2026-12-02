@@ -153,6 +153,128 @@ internal static class LabeledData
     public static string SibPath(string folder, string prefix, Split split, int discs) =>
         Path.Combine(folder, $"{prefix}-{SplitPrefix(split)}-d{discs:00}.sib");
 
+    public static string LabShardPath(string folder, string prefix, Split split, int discs, int shard) =>
+        shard <= 0
+            ? LabPath(folder, prefix, split, discs)
+            : Path.Combine(folder, $"{prefix}-{SplitPrefix(split)}-d{discs:00}-s{shard:00}.lab");
+
+    public static string SibShardPath(string folder, string prefix, Split split, int discs, int shard) =>
+        shard <= 0
+            ? SibPath(folder, prefix, split, discs)
+            : Path.Combine(folder, $"{prefix}-{SplitPrefix(split)}-d{discs:00}-s{shard:00}.sib");
+
+    public static List<string> FindLabPaths(string folder, string prefix, Split split, int discs) =>
+        FindShardedPaths(folder, LabPath(folder, prefix, split, discs), $"{prefix}-{SplitPrefix(split)}-d{discs:00}-s*.lab");
+
+    public static List<string> FindSibPaths(string folder, string prefix, Split split, int discs) =>
+        FindShardedPaths(folder, SibPath(folder, prefix, split, discs), $"{prefix}-{SplitPrefix(split)}-d{discs:00}-s*.sib");
+
+    private static List<string> FindShardedPaths(string folder, string legacyPath, string shardPattern)
+    {
+        var paths = new List<string>();
+        if (File.Exists(legacyPath))
+        {
+            paths.Add(legacyPath);
+        }
+
+        if (Directory.Exists(folder))
+        {
+            string[] shards = Directory.GetFiles(folder, shardPattern);
+            Array.Sort(shards, StringComparer.Ordinal);
+            foreach (string s in shards)
+            {
+                if (!s.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                {
+                    paths.Add(s);
+                }
+            }
+        }
+
+        return paths;
+    }
+
+    public static LabeledSample[] ReadAllShards(string folder, string prefix, Split split, int discs, long max = long.MaxValue)
+    {
+        List<string> paths = FindLabPaths(folder, prefix, split, discs);
+        if (paths.Count == 0 || max <= 0)
+        {
+            return [];
+        }
+
+        if (paths.Count == 1)
+        {
+            return ReadSamples(paths[0], max);
+        }
+
+        var counts = new long[paths.Count];
+        long total = 0;
+        for (int i = 0; i < paths.Count; i++)
+        {
+            counts[i] = new FileInfo(paths[i]).Length / LabeledSample.Bytes;
+            total += counts[i];
+        }
+
+        if (total == 0)
+        {
+            return [];
+        }
+
+        if (total <= max)
+        {
+            var all = new LabeledSample[total];
+            int offset = 0;
+            for (int i = 0; i < paths.Count; i++)
+            {
+                LabeledSample[] part = ReadSamples(paths[i]);
+                part.CopyTo(all, offset);
+                offset += part.Length;
+            }
+
+            return all;
+        }
+
+        var combined = new List<LabeledSample>((int)Math.Min(max, int.MaxValue));
+        long remainingMax = max;
+        long remainingTotal = total;
+        for (int i = 0; i < paths.Count && remainingMax > 0 && remainingTotal > 0; i++)
+        {
+            long quota = i == paths.Count - 1
+                ? Math.Min(counts[i], remainingMax)
+                : Math.Min(counts[i], (long)Math.Round(counts[i] * ((double)remainingMax / remainingTotal)));
+            if (quota > 0)
+            {
+                combined.AddRange(ReadSamples(paths[i], quota));
+                remainingMax -= quota;
+            }
+
+            remainingTotal -= counts[i];
+        }
+
+        return combined.ToArray();
+    }
+
+    public static List<SiblingGroup> ReadAllSibShards(string folder, string prefix, Split split, int discs, long maxGroups = long.MaxValue)
+    {
+        var result = new List<SiblingGroup>();
+        if (maxGroups <= 0)
+        {
+            return result;
+        }
+
+        foreach (string path in FindSibPaths(folder, prefix, split, discs))
+        {
+            long need = maxGroups - result.Count;
+            if (need <= 0)
+            {
+                break;
+            }
+
+            result.AddRange(SiblingGroup.ReadAll(path, need));
+        }
+
+        return result;
+    }
+
     public static void WriteSamples(string path, ReadOnlySpan<LabeledSample> samples)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);

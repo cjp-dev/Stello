@@ -1244,3 +1244,44 @@ All matches compare adopted `a1-winner-10m-full.bin` (`B`) against frozen `Stell
   - `zmm = 0` confirmed via `llvm-objdump -d` across `clang-release/stello_engine.dll`, `clang-native/stello_engine.dll`, and `windows-ffi/stello_engine.dll`.
   - `.NET` `Stello.Net.slnx -c Release`: `0` warnings, `0` errors; `Stello.Engine.Tests` **`528/528`**, `Stello.Net.Tests` **`127/127`**, `Egaroucid.Engine.Tests` **`127/127`** (`8` optional historic v3.0 skipped).
   - Node WASM tests: [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs) **`14/14`** + [engine-mt.test.mjs](../Stello.Cpp/tests/wasm/engine-mt.test.mjs) **`6/6`** (**`20/20`**).
+
+---
+
+### Phase 6 Tier 1 Flagship Corpus (`101.97M` Positions) — Scaling, Bake-Off, & Timed Matches (2026-12-02, Candidate Unadopted)
+
+- **Tooling & frozen reference (`0` warnings, `128/128` tests):**
+  - Added multi-shard support (`-sXX` discovery, proportional `ReadAllShards` sampling, `verify-split-v6`, linear endgame fit & tail exceedance reporting in `MpcCommand`) across [LabeledData.cs](../Stello.Net/tools/Stello.Trainer/LabeledData.cs), [TrainCommand.cs](../Stello.Net/tools/Stello.Trainer/TrainCommand.cs), [GenerateA1Command.cs](../Stello.Net/tools/Stello.Trainer/GenerateA1Command.cs), [MpcCommand.cs](../Stello.Net/tools/Stello.Trainer/MpcCommand.cs), [TrainerProgram.cs](../Stello.Net/tools/Stello.Trainer/TrainerProgram.cs), and [StelloLibraryMatchTests.cs](../Stello.Net/Egaroucid.Engine.Tests/StelloLibraryMatchTests.cs).
+  - Froze adopted Track A2 native engine: `Stello.Cpp/ref/stello_engine_a2.dll` (`9,648,640` B, `SHA-256: B022535C30E4AF7FD38590E2F60487BB6096E0D3955AD6246046E5EB1081556A`).
+- **Tier 1 corpus (`Training data/stello-v6-flagship`, `860` files, `2.284 GB`, `22:03:22` generation wall time):**
+  - `relabel-a1 --shard 1` (`d06..d58`, `1M/d` train, `20k/d` val, `d14` / exact `<= 19e`): **`46,405,660`** positions in `9:54:08` (`375,123` `Split.Test` collisions skipped).
+  - `selfplay-a1 --shard 1..4` (`3.6M` depth-6 games at Track A2 weights, `d14` roots / `d12` siblings, exact `<= 19e` / `18e`): **`41,327,701`** self-play/book/pass roots + **`1,449,538`** sibling groups (**`14,231,793`** children) in `12:09:14` (`3:04:23`, `3:02:51`, `3:01:03`, `3:00:57`).
+  - `verify-split-v6`: **`0` D4-canonical overlaps** with Stage 0 `Split.Test` across **`101,965,103`** Train/Validation samples.
+- **Scaling & Architecture Bake-Off (`Split.Test` `231,671` pos / `1,505` roots + `midgame-exact.txt` `300` roots):**
+
+| Model (`stello16 + 2D mob` unless noted) | Size (B) | `Split.Test` `d=0/1` / `d=2` / `d=3` (Best@1, Rank) | `Split.Test` MAE / RMSE (`Close` / `Blowout`) | `mid-exact` `d=0/1` / `d=2` / `d=3` (Best@3) | Report |
+|---|---:|---|---|---|---:|
+| Shipped Phase 5 (`10M` game-end) | `8,892,085` | `2.568 / 1.784 / 1.498` (`48.31 %`, `83.51 %`) | `3.6484 / 4.8558` (`3.4479 / 4.5581`) | `3.113 / 2.287 / 1.927` (`—`) | [md](benchmark-results/a1_regret_p5_shipped.md) |
+| Track A1 (`0.2M` deep + `10M` bg, `egaroucid16`) | `8,999,179` | `2.494 / 1.751 / 1.482` (`48.90 %`, `83.80 %`) | `3.6430 / 4.8773` (`3.4241 / 4.6291`) | `2.560 / 2.280 / 1.707` (`66.00 %`) | [md](benchmark-results/a1_regret_winner_10m_full.md) |
+| Track A2 (`0.2M` deep + `10M` bg, adopted) | `8,768,690` | `2.409 / 1.700 / 1.412` (`61.06 %` @3, `84.12 %`) | `3.6129 / 4.8462` (`—`) | `2.673 / 2.127 / 1.480` (`69.00 %`) | [md](benchmark-results/a2_10m_regret_k30.md) |
+| `2A` Standalone `k30` (`2.3M/d` Tier 1 only) | `6,492,198` | `2.458 / 1.654 / 1.465` (`49.90 %`, `84.39 %`) | `3.6314 / 4.9337` (`3.3704 / 4.7850`) | **`2.227`** `/ 2.087 / 1.653` (`67.67 %`) | [md](benchmark-results/t1_2a_regret_k30.md) |
+| `2B-2m` `k30` (`2M` bg + Tier 1 `@ w=4`) | `7,935,322` | `2.330 /` **`1.635`** `/ 1.430` (`51.10 %`, **`84.47 %`**) | `3.5976 / 4.8705` (`3.3574 / 4.6610`) | `2.327 / 2.027 /` **`1.613`** (`68.33 %`) | [md](benchmark-results/t1_2b_regret_k30.md) |
+| **`2B-10m` `k15` (`10M` bg + Tier 1 `@ w=4`)** | **`8,892,977`** | **`2.295`** `/ 1.680 /` **`1.382`** (**`51.16 %`**, `84.42 %`) | **`3.5818 / 4.8290`** (`3.3588 /` **`4.5719`**) | `2.513 /` **`2.020`** `/ 1.633` (`68.33 %`) | [md](benchmark-results/t1_2b10m_regret_k15.md) |
+| `2B-10m` `k30` (`10M` bg + Tier 1 `@ w=4`) | `8,824,550` | `2.312 / 1.662 / 1.396` (`51.16 %`, `84.40 %`) | **`3.5799 / 4.8270`** (**`3.3574 / 4.5698`**) | `2.520 / 2.033 / 1.707` (`67.67 %`) | [md](benchmark-results/t1_2b10m_regret_k30.md) |
+| `2C` (`egaroucid16 + mob1d` on `2B-10m` `k15`) | `9,231,166` | `2.485 / 1.703 / 1.447` (`49.17 %`, `84.08 %`) | `3.6081 / 4.8479` (`3.3872 / 4.6016`) | `2.553 / 2.307 / 1.680` (`67.33 %`) | [md](benchmark-results/t1_2c_regret.md) |
+
+- **Diagnostics, legacy suite, & native search (`t1-a2-blended10m-k15.bin`):**
+  - `audit-2b` ([md](benchmark-results/t1_audit_2b.md)): `2B-10m-k15` lowers `Medium 10..49` MAE (`4.4453 -> 4.4066`), `Common 50+` (`3.5875 -> 3.5562`), and `Early d<=16` (`2.7185 -> 2.6396`) vs `a2-winner`. Legacy `1,040,276` report ([md](benchmark-results/t1_winner_report.md)): All MAE/RMSE `4.93 / 6.68` (`1–5`e `2.49 / 3.72`).
+  - Native (`windows-ffi` MSVC, `hash-bits=19`): `mid-bench d12` **`6,396,717`** N (`-7.4 %` nodes vs `a2-winner`, `0.306 s`, `20.89M` nps; [json](benchmark-results/t1_midbench_d12.json)); `FFO #40–49` `1t` **`592,849,403`** N (`-5.1 %` vs `a2-winner`, `8.975 s`, `66.06M` nps, `10/10` exact; [json](benchmark-results/t1_ffo40_49_1t.json)).
+- **Clean Disjoint `Split.Mpc` Check ([t1_mpc_check.md](benchmark-results/t1_mpc_check.md)):**
+  - Midgame (`39,248` pairs): `σ = 1.7529 + 1.0536 x + 1.3393 x² - 0.5012 s + 0.2326 d` (`4.9 %` avg rel err, `16.8 %` worst); tail exceedances (`>1.65 / 1.96 / 2.33 / 2.58σ`): shipped `engine.cpp` **`8.99 % / 5.29 % / 2.97 % / 2.02 %`** vs fitted `9.09 % / 5.35 % / 3.01 % / 2.03 %`.
+  - Endgame (`1,288` solved): linear `σ = 6.4392 - 0.7907 x - 0.2797 s` (`7.1 %` avg rel err, `26.0 %` worst); tail exceedances: shipped `engine.cpp` **`7.76 % / 4.27 % / 2.17 % / 1.24 %`** vs linear `8.77 % / 4.97 % / 2.56 % / 1.48 %`. Kept shipped [engine.cpp](../Stello.Cpp/src/search/engine.cpp) MPC unchanged.
+- **Production Clock Matches (`t1-a2-blended10m-k15.bin`, `starts-v6.txt`, `hash-bits=19`, `book=off`, `1t`, `--workers 8`, shipped MSVC build):**
+
+| Match (`B = t1_win` vs Ref `A`) | Games | Score (`W/D/L`) | Elo (`95 % CI`, LOS) | Discs / Depth / 1st Solve | NPS (A / B) | Report |
+|---|---:|---|---|---|---:|---|
+| **`500 ms` `1t` vs adopted `a2_0.2m`** (equal MSVC) | `1,174` | **`607–567` (`51.7 %`)**, `+444 =326 −404` | **`+12`** (`-2..+26`, **`95.4 %`**) | `+0.1 ± 0.2`, `25.06/25.11`, `23.6e` | `30.92M / 30.75M` | [md](benchmark-results/match_t1_vs_a2_500ms_1t_1174g.md) |
+| **`2,000 ms` `1t` vs adopted `a2_0.2m`** (equal MSVC) | `600` | `298.5–301.5` (`49.7 %`), `+208 =181 −211` | `-2` (`-21..+17`, `42.9 %`) | `0.0 ± 0.2`, `28.48/28.55`, `25.7e` | `36.06M / 35.68M` | [md](benchmark-results/match_t1_vs_a2_2000ms_1t_600g.md) |
+| **`500 ms` `1t` vs frozen `p5_ref`** (`clang-release`) | `1,174` | **`617–557` (`52.6 %`)**, `+472 =290 −412` | **`+18`** (**`+3..+33`**, `50.4 %..54.7 %`, **`99.0 %`**) | **`+0.3 ± 0.2`**, `25.06/25.15`, `23.6e` | `31.49M / 30.55M` | [md](benchmark-results/match_t1_vs_p5_500ms_1t_1174g.md) |
+| **`2,000 ms` `1t` vs frozen `p5_ref`** (`clang-release`) | `600` | **`315–285` (`52.5 %`)**, `+217 =196 −187` | **`+17`** (**`0..+35`**, `50.0 %..55.0 %`, **`97.5 %`**) | **`+0.2 ± 0.2`**, `28.52/28.55`, `25.6e` | `36.27M / 35.35M` | [md](benchmark-results/match_t1_vs_p5_2000ms_1t_600g.md) |
+
+*(Left unadopted in [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) pending user decision: adopt `t1-a2-blended10m-k15.bin`, expand corpus to Tier 2, or proceed to Track B neural training.)*
