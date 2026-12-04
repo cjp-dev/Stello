@@ -130,6 +130,8 @@ public sealed class OpeningBook
 
     internal bool Contains(Board board, Player player) => _positions.ContainsKey(Canonical(board, player).Key);
 
+    internal bool Contains(BookKey key) => _positions.ContainsKey(key);
+
     internal bool TryGetReplies(BookKey key, [NotNullWhen(true)] out List<BookEntry>? replies) =>
         _positions.TryGetValue(key, out replies);
 

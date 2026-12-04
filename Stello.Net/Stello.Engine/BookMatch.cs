@@ -61,6 +61,10 @@ internal sealed record MatchGame(Player ColourB, IReadOnlyList<Move> Moves, int 
 
     public TimeSpan ElapsedB { get; init; }
 
+    public int BookMovesA { get; init; }
+
+    public int BookMovesB { get; init; }
+
     public ClockOverrunSide FirstOverrun { get; init; }
 }
 
@@ -292,6 +296,8 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
         SideStats statsB = default;
         TimeSpan usedA = TimeSpan.Zero;
         TimeSpan usedB = TimeSpan.Zero;
+        int bookMovesA = 0;
+        int bookMovesB = 0;
         ClockOverrunSide firstOverrun = ClockOverrunSide.None;
 
         while (!board.IsGameOver)
@@ -321,6 +327,11 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
             {
                 usedB += used;
                 statsB = statsB.Add(result, empties, used);
+                if (result.Kind == ScoreKind.Book)
+                {
+                    bookMovesB++;
+                }
+
                 if (firstOverrun == ClockOverrunSide.None && side.Limits.Mode == TimeControlMode.TimePerGame && usedB > side.Limits.Time)
                 {
                     firstOverrun = ClockOverrunSide.B;
@@ -330,6 +341,11 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
             {
                 usedA += used;
                 statsA = statsA.Add(result, empties, used);
+                if (result.Kind == ScoreKind.Book)
+                {
+                    bookMovesA++;
+                }
+
                 if (firstOverrun == ClockOverrunSide.None && side.Limits.Mode == TimeControlMode.TimePerGame && usedA > side.Limits.Time)
                 {
                     firstOverrun = ClockOverrunSide.A;
@@ -347,6 +363,8 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
             StatsB = statsB,
             ElapsedA = usedA,
             ElapsedB = usedB,
+            BookMovesA = bookMovesA,
+            BookMovesB = bookMovesB,
             FirstOverrun = firstOverrun,
         };
     }

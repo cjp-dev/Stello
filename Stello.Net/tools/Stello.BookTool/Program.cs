@@ -22,11 +22,19 @@ internal static class Program
                                            Search the leaves again; writes <book>.report.txt.
           calclib <book.txt> [--time-s 60 | --depth N] [--threshold 100] [--max-ply 30] [--max-adds 3] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
                                            Search unbooked legal moves (`onlyMoves`) and add moves within threshold.
-          expand <book.txt> [--time-s 60 | --depth N] [--omega 50] [--max-ply 28] [--max-positions 6000] [--iterations N] [--max-time-min M] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
-                                           Expand promising leaves with Lincke Drop-Out Expansion (DOE).
+          expand <book.txt> [--time-s 60 | --depth N] [--omega 50] [--max-ply 28] [--max-positions 6000] [--iterations N] [--max-time-min M] [--priority doe|uncertainty] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
+                                           Expand promising leaves with Lincke Drop-Out Expansion (DOE) or uncertainty priority.
+          fill <book.txt> [--verify-beats] [--time-s 60 | --depth N] [--hash-bits 19] [--dry-run]
+                                           Link unlisted moves whose child positions already exist in the book.
+          make-panel <ply> --out <panel.txt> [--max-starts N] [--seed 1] [--split-dev <dev.txt>] [--split-eval <eval.txt>]
+                                           Enumerate symmetry-deduplicated shallow openings independent of any book.
+          exits <book.txt> --games <games.txt> [--out <exits.txt>] [--top 30]
+                                           Aggregate first off-book exits and re-entries by canonical position.
+          exit-repair <book.txt> --exits <exits.txt> [--max-steps 200] [--max-ply 28] [--threshold 100] [--time-s 60 | --depth N] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
+                                           Expand and verify frequently reached off-book exits.
           compare <old book> <new book> [--out <report.txt>]
                                            Report the values and first moves that changed.
-          match <book A> <book B> (--starts <report.txt> | --starts-ply N) [--max-starts N]
+          match <book A> <book B> (--starts <report.txt> | --starts-ply N) [--max-starts N] [--log-games <games.txt>]
                 [--depth 10 | --time-s S] [--workers N] [--threads 1] [--hash-bits 19]
                                            Play the books against each other, two games per start position.
                                            --threads: each engine's search threads (1-256); keep workers × threads
@@ -48,11 +56,12 @@ internal static class Program
             string[] flags = args[0] switch
             {
                 "trim" or "repair" => ["dry-run"],
-                "calclib" or "expand" => ["fresh"],
+                "fill" => ["dry-run", "verify-beats"],
+                "calclib" or "expand" or "exit-repair" => ["fresh"],
                 _ => [],
             };
             Options options = Options.Parse(args[1..], flags);
-            if (args[0] is not ("trim" or "repair" or "recalc" or "calclib" or "expand" or "compare" or "match"))
+            if (args[0] is not ("trim" or "repair" or "fill" or "make-panel" or "exits" or "exit-repair" or "recalc" or "calclib" or "expand" or "compare" or "match"))
             {
                 options.Allow();
             }
@@ -67,6 +76,10 @@ internal static class Program
                 ("stats", 1) => Stats(options[0]),
                 ("trim", 1) => Trim(options),
                 ("repair", 1) => Repair(options),
+                ("fill", 1) => Fill(options),
+                ("make-panel", 1) => MakePanel(options),
+                ("exits", 1) => Exits(options),
+                ("exit-repair", 1) => SearchCommands.ExitRepair(options),
                 ("recalc", 1) => SearchCommands.Recalc(options),
                 ("calclib", 1) => SearchCommands.Calclib(options),
                 ("expand", 1) => SearchCommands.Expand(options),
@@ -184,13 +197,17 @@ internal static class Program
         OpeningBook book = OpeningBook.Load(path);
         BookStatistics stats = BookAnalysis.Statistics(book);
 
-        Console.WriteLine($"Positions:          {stats.Positions:N0}");
-        Console.WriteLine($"Moves:              {stats.Moves:N0}");
-        Console.WriteLine($"Leaf moves:         {stats.LeafMoves:N0}");
-        Console.WriteLine($"Passes:             {stats.PassMoves:N0}");
-        Console.WriteLine($"Longest line:       {stats.LongestLine} plies");
-        Console.WriteLine($"Unsupported proofs: {stats.UnsupportedProofs:N0}");
-        Console.WriteLine($"Replies to d3:      {string.Join(", ", stats.RootMoves.Select(m => $"{m.Move} ({m.Value}, {m.Origin})"))}");
+        Console.WriteLine($"Positions:            {stats.Positions:N0}");
+        Console.WriteLine($"Moves:                {stats.Moves:N0}");
+        Console.WriteLine($"Leaf moves:           {stats.LeafMoves:N0}");
+        Console.WriteLine($"Passes:               {stats.PassMoves:N0}");
+        Console.WriteLine($"Longest line:         {stats.LongestLine} plies");
+        Console.WriteLine($"Incomplete positions: {stats.IncompletePositions:N0}");
+        Console.WriteLine($"Preferred-leaf exits: {stats.PreferredLeafExits:N0}");
+        Console.WriteLine($"Unlinked known links: {stats.UnlinkedKnownChildren:N0}");
+        Console.WriteLine($"Direct proofs:        Exact {stats.DirectExact:N0}, WinLossDraw {stats.DirectWinLossDraw:N0}");
+        Console.WriteLine($"Unsupported proofs:   {stats.UnsupportedProofs:N0}");
+        Console.WriteLine($"Replies to d3:        {string.Join(", ", stats.RootMoves.Select(m => $"{m.Move} ({m.Value}, {m.Origin})"))}");
 
         Console.WriteLine();
         Console.WriteLine("Origin of the values:");
@@ -274,6 +291,124 @@ internal static class Program
 
         return 0;
     }
+
+    private static int Fill(Options options)
+    {
+        options.Allow("verify-beats", "time-s", "depth", "hash-bits", "dry-run");
+        string path = options[0];
+        bool dryRun = options.Flag("dry-run");
+        bool verifyBeats = options.Flag("verify-beats");
+        int hashBits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
+        SearchLimits? limits = verifyBeats ? options.Limits(SearchLimits.TimePerMove(TimeSpan.FromSeconds(60))) : null;
+
+        OpeningBook book = OpeningBook.Load(path);
+        BookFillResult result = BookFiller.Fill(book, limits, hashBits, dryRun);
+        Console.WriteLine(
+            $"{(dryRun ? "Dry run fill" : "Filled")} {path}: {result.Links.Count:N0} unlinked known children " +
+            $"({result.BeatBest:N0} beat current best).");
+        if (!dryRun)
+        {
+            Console.WriteLine(
+                $"  Linked: {result.Linked:N0}, verified promoted: {result.VerifiedPromoted:N0}, verified rejected: {result.VerifiedRejected:N0}.");
+            if (result.Linked > 0)
+            {
+                WriteText(book, path);
+                Console.WriteLine($"Wrote {path}. Run build to update the binary book.");
+            }
+        }
+        else if (result.BeatBest > 0)
+        {
+            foreach (BookFillLink link in result.Links.Where(l => l.BeatsBest).Take(10))
+            {
+                Console.WriteLine($"  Beat candidate: {link.Line} {link.Move} ({link.BackedUpValue} > {link.PreviousBestValue})");
+            }
+        }
+
+        return 0;
+    }
+
+    private static int MakePanel(Options options)
+    {
+        options.Allow("out", "max-starts", "seed", "split-dev", "split-eval");
+        if (!int.TryParse(options[0], NumberStyles.None, CultureInfo.InvariantCulture, out int ply)
+            || ply < 1
+            || ply > BookPanel.MaxSupportedPly)
+        {
+            throw new ArgumentException($"ply must be between 1 and {BookPanel.MaxSupportedPly}.");
+        }
+
+        string outPath = options.Text("out") ?? throw new ArgumentException("Specify --out <panel.txt>.");
+        int? maxStarts = options.Text("max-starts") is not null
+            ? options.Number("max-starts", 1, 1, int.MaxValue)
+            : null;
+        int seed = options.Number("seed", 1, 0, int.MaxValue);
+
+        List<string> lines = BookPanel.Generate(ply, maxStarts, seed);
+        WritePanelFile(outPath, $"# Stello canonical ply-{ply} panel ({lines.Count} positions, seed={seed})", lines);
+        Console.WriteLine($"Wrote {lines.Count:N0} canonical ply-{ply} starts to {outPath}.");
+
+        string? splitDev = options.Text("split-dev");
+        string? splitEval = options.Text("split-eval");
+        if (splitDev is not null || splitEval is not null)
+        {
+            (List<string> dev, List<string> eval) = BookPanel.SplitByFamily(lines);
+            if (splitDev is not null)
+            {
+                WritePanelFile(splitDev, $"# Stello ply-{ply} dev split ({dev.Count} positions)", dev);
+            }
+
+            if (splitEval is not null)
+            {
+                WritePanelFile(splitEval, $"# Stello ply-{ply} eval split ({eval.Count} positions)", eval);
+            }
+
+            Console.WriteLine($"Family-disjoint split: dev {dev.Count:N0}, eval {eval.Count:N0}.");
+        }
+
+        return 0;
+    }
+
+    private static int Exits(Options options)
+    {
+        options.Allow("games", "out", "top");
+        OpeningBook book = OpeningBook.Load(options[0]);
+        string gamesPath = options.Text("games") ?? throw new ArgumentException("Specify --games <games.txt>.");
+        int top = options.Number("top", 30, 1, 100_000);
+
+        List<(string MoveLine, int DiscsBlack)> games = BookExitAnalyzer.ReadGames(gamesPath);
+        List<ObservedExit> exits = BookExitAnalyzer.Analyze(book, games);
+
+        if (options.Text("out") is { } outPath)
+        {
+            WriteAtomically(outPath, stream =>
+            {
+                using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                BookExitAnalyzer.WriteExits(writer, exits);
+            });
+            Console.WriteLine($"Wrote {exits.Count:N0} canonical exits from {games.Count:N0} games to {outPath}.");
+        }
+
+        Console.WriteLine($"Top {Math.Min(top, exits.Count):N0} observed exits from {games.Count:N0} games ({exits.Count:N0} unique):");
+        foreach (ObservedExit exit in exits.Take(top))
+        {
+            string kind = exit.IsLeafExit ? "leaf" : "dev ";
+            Console.WriteLine(
+                $"  {exit.Count,4:N0}x (re {exit.Reentries,3:N0}) [{kind}] ply {exit.Ply,2} avg {exit.AvgDiscsForMover,+6:0.00}  {exit.Line}");
+        }
+
+        return 0;
+    }
+
+    private static void WritePanelFile(string path, string header, IReadOnlyList<string> lines) =>
+        WriteAtomically(path, stream =>
+        {
+            using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            writer.WriteLine(header);
+            foreach (string line in lines)
+            {
+                writer.WriteLine(line);
+            }
+        });
 
     private static int? ParseOppLoss(string? text)
     {

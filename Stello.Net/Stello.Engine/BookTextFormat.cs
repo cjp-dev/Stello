@@ -186,15 +186,10 @@ internal static class BookTextFormat
         }
 
         Move move = OpeningBook.Transform(ParseMove(fields[0], board, player), symmetry);
-        BookOrigin origin = fields[2] switch
+        if (!TryParseOrigin(fields[2], out BookOrigin origin))
         {
-            "U" => BookOrigin.Unknown,
-            "H" => BookOrigin.Heuristic,
-            "W" => BookOrigin.WinLossDraw,
-            "X" => BookOrigin.Exact,
-            "B" => BookOrigin.BackedUp,
-            _ => throw new FormatException($"'{fields[2]}' in '{token}' is not an origin (U, H, W, X, B)."),
-        };
+            throw new FormatException($"'{fields[2]}' in '{token}' is not an origin (U, H, W, X, B).");
+        }
 
         if (fields.Length == 3)
         {
@@ -202,14 +197,40 @@ internal static class BookTextFormat
         }
 
         if (!BookEntry.IsSearchOrigin(origin)
-            || !TryParseLimit(fields[3], out EffortKind kind, out int amount)
-            || !TryParsePrefixed(fields[4], 'd', out int depth)
-            || !TryParsePrefixed(fields[5], 'v', out int engine))
+            || !TryParseEffort(fields[3], fields[4], fields[5], out BookEffort effort))
         {
             throw new FormatException($"'{token}' does not have a valid search effort (limit:d<depth>:v<engine>).");
         }
 
-        return new BookEntry(move, value, origin, new BookEffort(kind, amount, depth, engine));
+        return new BookEntry(move, value, origin, effort);
+    }
+
+    internal static bool TryParseOrigin(string text, out BookOrigin origin)
+    {
+        (origin, bool ok) = text switch
+        {
+            "U" => (BookOrigin.Unknown, true),
+            "H" => (BookOrigin.Heuristic, true),
+            "W" => (BookOrigin.WinLossDraw, true),
+            "X" => (BookOrigin.Exact, true),
+            "B" => (BookOrigin.BackedUp, true),
+            _ => (BookOrigin.Unknown, false),
+        };
+        return ok;
+    }
+
+    internal static bool TryParseEffort(string limitText, string depthText, string engineText, out BookEffort effort)
+    {
+        effort = default;
+        if (!TryParseLimit(limitText, out EffortKind kind, out int amount)
+            || !TryParsePrefixed(depthText, 'd', out int depth)
+            || !TryParsePrefixed(engineText, 'v', out int engine))
+        {
+            return false;
+        }
+
+        effort = new BookEffort(kind, amount, depth, engine);
+        return true;
     }
 
     private static Move ParseMove(string text, Board board, Player player)
@@ -243,17 +264,18 @@ internal static class BookTextFormat
     private static bool TryParseNumber(string text, out int number) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
 
+    internal static char OriginChar(BookOrigin origin) => origin switch
+    {
+        BookOrigin.Heuristic => 'H',
+        BookOrigin.WinLossDraw => 'W',
+        BookOrigin.Exact => 'X',
+        BookOrigin.BackedUp => 'B',
+        _ => 'U',
+    };
+
     private static void AppendEntry(StringBuilder text, Move move, BookEntry entry)
     {
-        char origin = entry.Origin switch
-        {
-            BookOrigin.Heuristic => 'H',
-            BookOrigin.WinLossDraw => 'W',
-            BookOrigin.Exact => 'X',
-            BookOrigin.BackedUp => 'B',
-            _ => 'U',
-        };
-        text.Append(CultureInfo.InvariantCulture, $"{MoveText(move)}:{entry.Value}:{origin}");
+        text.Append(CultureInfo.InvariantCulture, $"{MoveText(move)}:{entry.Value}:{OriginChar(entry.Origin)}");
 
         BookEffort effort = entry.Effort;
         if (entry.IsSearched && effort != default)

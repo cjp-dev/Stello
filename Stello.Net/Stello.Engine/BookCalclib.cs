@@ -30,6 +30,7 @@ internal sealed class BookCalclib
     private readonly int _maxAdds;
     private readonly int _workers;
     private readonly int _hashBits;
+    private readonly BookDeviationCache? _deviationCache;
     private readonly List<PendingPosition> _pending;
 
     public BookCalclib(
@@ -40,7 +41,8 @@ internal sealed class BookCalclib
         int maxAdds = 3,
         int workers = 1,
         int hashBits = 19,
-        IReadOnlySet<BookKey>? completedKeys = null)
+        IReadOnlySet<BookKey>? completedKeys = null,
+        BookDeviationCache? deviationCache = null)
     {
         ArgumentNullException.ThrowIfNull(book);
         ArgumentOutOfRangeException.ThrowIfNegative(threshold);
@@ -54,6 +56,7 @@ internal sealed class BookCalclib
         _maxAdds = maxAdds;
         _workers = workers;
         _hashBits = hashBits;
+        _deviationCache = deviationCache;
 
         List<PendingPosition> candidates = CollectPositions(book, maxPly);
         CandidatePositions = candidates.Count;
@@ -147,10 +150,8 @@ internal sealed class BookCalclib
                     }
 
                     // Clean hash per position makes calclib deterministic regardless of worker count.
-                    engine.ClearHash();
-                    (int value, BookOrigin origin, BookEffort effort, Square square) =
-                        BookSearch.Search(engine, pos.Board, pos.Player, remaining, _limits, cancellationToken);
-                    short clamped = BookMinimax.Clamp(value);
+                    (short clamped, BookOrigin origin, BookEffort effort, Square square) = BookDeviationCache.SearchOrGet(
+                        engine, pos.Board, pos.Player, pos.Key, pos.Symmetry, remaining, _limits, _deviationCache, cancellationToken);
 
                     bool beatBest;
                     lock (gate)

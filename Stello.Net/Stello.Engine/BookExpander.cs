@@ -8,6 +8,12 @@ internal enum ExpandStepKind
     Deviation,
 }
 
+internal enum ExpandPriorityMode
+{
+    Doe,
+    Uncertainty,
+}
+
 /// <param name="Line">Line to the expanded leaf (or deviation position), e.g. "d3c5f6".</param>
 /// <param name="Move">Expanded/discovered move at the leaf or deviation.</param>
 internal sealed record ExpandProgress(
@@ -43,6 +49,8 @@ internal sealed class BookExpander
     private readonly TimeSpan? _maxTime;
     private readonly int _workers;
     private readonly int _hashBits;
+    private readonly BookDeviationCache? _deviationCache;
+    private readonly ExpandPriorityMode _priorityMode;
     private readonly HashSet<BookKey> _pendingDeviations;
     private readonly HashSet<BookKey> _inFlightDeviations = [];
     private readonly HashSet<BookKey> _inFlightTargets = [];
@@ -58,7 +66,9 @@ internal sealed class BookExpander
         TimeSpan? maxTime = null,
         int workers = 1,
         int hashBits = 19,
-        IEnumerable<BookKey>? pendingDeviations = null)
+        IEnumerable<BookKey>? pendingDeviations = null,
+        BookDeviationCache? deviationCache = null,
+        ExpandPriorityMode priorityMode = ExpandPriorityMode.Doe)
     {
         ArgumentNullException.ThrowIfNull(book);
         ArgumentOutOfRangeException.ThrowIfNegative(omega);
@@ -76,6 +86,8 @@ internal sealed class BookExpander
         _maxTime = maxTime;
         _workers = workers;
         _hashBits = hashBits;
+        _deviationCache = deviationCache;
+        _priorityMode = priorityMode;
         _pendingDeviations = pendingDeviations is null ? [] : [.. pendingDeviations];
         PruneStalePendingDeviations();
     }
@@ -269,10 +281,8 @@ internal sealed class BookExpander
             return;
         }
 
-        engine.ClearHash();
-        (int value, BookOrigin origin, BookEffort effort, Square square) =
-            BookSearch.Search(engine, dev.Board, dev.Player, remaining, _limits, cancellationToken);
-        short clamped = BookMinimax.Clamp(value);
+        (short clamped, BookOrigin origin, BookEffort effort, Square square) = BookDeviationCache.SearchOrGet(
+            engine, dev.Board, dev.Player, dev.Key, dev.Symmetry, remaining, _limits, _deviationCache, cancellationToken);
 
         lock (gate)
         {
@@ -521,6 +531,7 @@ internal sealed class BookExpander
             }
 
             short bestRaw = replies.Max(e => e.Value);
+            short? secondBestRaw = SecondBest(replies);
             foreach (BookEntry entry in replies)
             {
                 Move move = OpeningBook.Transform(entry.Move, symmetry);
@@ -545,8 +556,11 @@ internal sealed class BookExpander
                 }
                 else if (allowLeaves && !_inFlightTargets.Contains(childKey) && !_terminalLeaves.Contains(childKey))
                 {
+                    long leafPriority = _priorityMode == ExpandPriorityMode.Uncertainty
+                        ? Math.Max(0L, nextPriority + UncertaintyAdjustment(entry, bestRaw, secondBestRaw))
+                        : nextPriority;
                     var candidate = new LeafTask(
-                        key, move, child, opponent, childKey, symmetry, nextPly, nextLine, nextPriority);
+                        key, move, child, opponent, childKey, symmetry, nextPly, nextLine, leafPriority);
                     if (IsBetter(candidate, bestTask))
                     {
                         bestTask = candidate;
@@ -556,6 +570,32 @@ internal sealed class BookExpander
         }
 
         return bestTask;
+    }
+
+    private static short? SecondBest(List<BookEntry> replies)
+    {
+        if (replies.Count < 2)
+        {
+            return null;
+        }
+
+        return replies.Select(e => e.Value).OrderDescending().Skip(1).First();
+    }
+
+    internal static long UncertaintyAdjustment(BookEntry entry, short bestRaw, short? secondBestRaw)
+    {
+        if (entry.Origin is BookOrigin.Exact or BookOrigin.WinLossDraw)
+        {
+            return 10_000;
+        }
+
+        long bonus = Math.Clamp(32 - entry.Effort.DepthReached, 0, 32) * 5L;
+        if (secondBestRaw is { } second && EdgeLoss(bestRaw, second) <= 150)
+        {
+            bonus += 100;
+        }
+
+        return -bonus;
     }
 
     internal static long EdgeLoss(short bestRaw, short candidateRaw)

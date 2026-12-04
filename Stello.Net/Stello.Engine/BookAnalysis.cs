@@ -12,7 +12,12 @@ internal sealed record BookStatistics(
     IReadOnlyDictionary<BookOrigin, int> Origins,
     IReadOnlyDictionary<string, int> Limits,
     IReadOnlyList<(Move Move, int Value, BookOrigin Origin)> RootMoves,
-    int UnsupportedProofs);
+    int UnsupportedProofs,
+    int DirectExact = 0,
+    int DirectWinLossDraw = 0,
+    int IncompletePositions = 0,
+    int PreferredLeafExits = 0,
+    int UnlinkedKnownChildren = 0);
 
 /// <param name="NotBackedUp">Moves whose value is not minus the best value of the book position after them.</param>
 /// <param name="NotSorted">Positions whose moves are not sorted best first.</param>
@@ -31,6 +36,7 @@ internal static class BookAnalysis
         var origins = new SortedDictionary<BookOrigin, int>();
         var limits = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int moves = 0, leaves = 0, passes = 0, unsupportedProofs = 0;
+        int directExact = 0, directWinLossDraw = 0, incompletePositions = 0, preferredLeafExits = 0, unlinkedKnownChildren = 0;
 
         foreach (BookLine line in lines)
         {
@@ -38,10 +44,19 @@ internal static class BookAnalysis
             (int Positions, int LeafMoves) current = perPly.GetValueOrDefault(ply);
             perPly[ply] = (current.Positions + 1, current.LeafMoves);
 
+            OpeningBook.Symmetry lineSymmetry = OpeningBook.Canonical(line.Board, line.Player).Symmetry;
+            ulong inBookMask = 0;
+            int replyIndex = 0;
+
             foreach ((BookEntry entry, Board child, Player opponent) in Replies(book, line.Board, line.Player))
             {
                 moves++;
                 passes += entry.Move.IsPass ? 1 : 0;
+                if (OpeningBook.Transform(entry.Move, lineSymmetry).Square is { } sq)
+                {
+                    inBookMask |= sq.Bit;
+                }
+
                 origins[entry.Origin] = origins.GetValueOrDefault(entry.Origin) + 1;
                 if (entry.IsSearched)
                 {
@@ -52,13 +67,42 @@ internal static class BookAnalysis
                 if (!book.Contains(child, opponent))
                 {
                     leaves++;
+                    if (replyIndex == 0)
+                    {
+                        preferredLeafExits++;
+                    }
+
                     if (BookTrimmer.IsUnsupportedProof(entry, child.EmptyCount))
                     {
                         unsupportedProofs++;
                     }
+                    else if (entry.Origin == BookOrigin.Exact)
+                    {
+                        directExact++;
+                    }
+                    else if (entry.Origin == BookOrigin.WinLossDraw)
+                    {
+                        directWinLossDraw++;
+                    }
 
                     (int Positions, int LeafMoves) next = perPly.GetValueOrDefault(ply + 1);
                     perPly[ply + 1] = (next.Positions, next.LeafMoves + 1);
+                }
+
+                replyIndex++;
+            }
+
+            ulong unbooked = line.Board.LegalMoves(line.Player) & ~inBookMask;
+            if (unbooked != 0)
+            {
+                incompletePositions++;
+                foreach (Square sq in Square.InMask(unbooked))
+                {
+                    (Board child, Player opponent) = OpeningBook.Play(line.Board, line.Player, new Move(sq));
+                    if (book.Contains(child, opponent))
+                    {
+                        unlinkedKnownChildren++;
+                    }
                 }
             }
         }
@@ -80,7 +124,12 @@ internal static class BookAnalysis
             origins,
             limits,
             rootMoves,
-            unsupportedProofs);
+            unsupportedProofs,
+            directExact,
+            directWinLossDraw,
+            incompletePositions,
+            preferredLeafExits,
+            unlinkedKnownChildren);
     }
 
     public static IReadOnlyList<string> UnsupportedProofs(OpeningBook book)

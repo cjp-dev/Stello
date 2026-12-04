@@ -201,9 +201,12 @@ internal static class BookTrimmer
     }
 
     internal static bool IsUnsupportedProof(BookEntry entry, int childEmptyCount) =>
-        entry.Origin is BookOrigin.Exact or BookOrigin.WinLossDraw
-        && entry.Effort.Kind != EffortKind.None
-        && entry.Effort.DepthReached < childEmptyCount;
+        IsUnsupportedProof(entry.Origin, entry.Effort, childEmptyCount);
+
+    internal static bool IsUnsupportedProof(BookOrigin origin, BookEffort effort, int childEmptyCount) =>
+        origin is BookOrigin.Exact or BookOrigin.WinLossDraw
+        && effort.Kind != EffortKind.None
+        && effort.DepthReached < childEmptyCount;
 
     internal static short DowngradeToHeuristic(short value) =>
         Math.Abs((int)value) > SearchEngine.WinScore

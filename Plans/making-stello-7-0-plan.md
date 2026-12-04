@@ -1,4 +1,4 @@
-# Stello 7.0: evaluation (super-minimaxing linear patterns and NNUE)
+# Stello 7.0: evaluation and opening book play-time features
 
 This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans/making-stello-7-0-findings.md`, will be created when Stello 7.0 starts and updated after every phase. Planned branch: `feature/stello-7.0`, from `main` (Stello 6.0 release, tagged `v6.0`).
 
@@ -13,10 +13,11 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   - Frozen Tier 2 reference `Stello.Cpp/ref/stello_engine_t2.dll` (and the future `v6.0` release binary `stello_engine_v6.dll`) serves as the exact control baseline.
 
 ## Decisions (initial Stello 7.0 scope)
-- **Current scope — Evaluation only (2 items deferred from Stello 6.0 Phase 6):**
-  1. **Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit).
-  2. **NNUE / neural evaluation experiment** (RTX 4080 GPU training with zero-dependency C++20 SIMD / WASM runtime inference).
-  *(Additional Stello 7.0 phases — speed, threads, search, endgame, opening book — may be added later as needed.)*
+- **Current scope — Evaluation (2 items deferred from Stello 6.0 Phase 6) + Opening Book play-time features (deferred from Stello 6.0 Phase 7 Item 2):**
+  1. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit).
+  2. **Evaluation — NNUE / neural evaluation experiment** (RTX 4080 GPU training with zero-dependency C++20 SIMD / WASM runtime inference).
+  3. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints).
+  *(Additional Stello 7.0 phases — speed, threads, search, endgame, further book construction — may be added later as needed.)*
 - **Zero-dependency runtime & Zen 4 discipline:** Keep inference in `Stello.Cpp` **100 % free of external runtime dependencies** (using optional Python/PyTorch/CUDA tooling on the RTX 4080 alongside `Stello.Trainer` only offline during training) and preserve **`zmm = 0`** in `x86-64-v4` Zen 4 dispatch.
 - **Desktop/Web split policy:** Allow a separate desktop vs web evaluator (`stello-eval-desktop.bin` / `stello-eval-web.bin`) **only** if both native desktop and browser WASM measurements independently justify maintaining two models and two disjoint MPC/MPC-end fits.
 
@@ -71,15 +72,36 @@ Explore non-linear and compact neural evaluation paths on the RTX 4080 against t
 
 ---
 
+## Phase 2: opening book (play-time features & TT hint policy)
+Moved from Stello 6.0 Phase 7 Item 2 so Stello 6.0 can proceed directly to targeted construction upgrades and the `v6` master book rebuild. Keep default competitive play unchanged and evaluate runtime book features carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
+
+1. **Opt-in varied opening play ([Opening book improvment.md](Opening%20book%20improvment.md) Phase 4):**
+   - Treat variety/randomness strictly as an **opt-in playing feature**, not an Elo claim. Margin `0` (default) must preserve [OpeningBook.TryGetMove](../Stello.Net/Stello.Engine/OpeningBook.cs#L98) identically (random symmetric Black first move, then first stored move even on ties).
+   - For nonzero variety, filter for trustworthy outcomes and convert scores to comparable units before sampling — checking `Origin` explicitly (`Unknown` markers can be `±32,665`, so `|value| > WinScore` is not itself a certificate, and `WLD` wins do not carry exact margins) — and test a per-side **cumulative** loss allowance so several small concessions cannot accumulate unchecked. Cover with seeded unit tests.
+2. **Offline bridge discovery first; guarded live verification only if warranted:**
+   - In the `v5` book, only `62 / 3,049` unlisted ply `1–8` off-book moves (and `13 / 2,311` preferred-leaf exits) have an immediate reply back into the book, and a familiar child is an ordering hint rather than proof of a good move — evaluate one-missing-position bridges **offline** instead of adding unconditional live child-transposition fallbacks.
+   - For optional live unbooked-move NWS verification at `≥ 2 s` (noting `100 ms` `exit` `49.6 %` and `all` `50.4 %` both failed in [improve-stello-strength-findings.md](improve-stello-strength-findings.md#L482), and Egaroucid's `ai.hpp:612` checks mover alternatives rather than an unlisted opponent refutation of the incumbent), target only shallow/stale entries, verify the incumbent as well as alternatives under one shared deadline, keep the legal incumbent on interruption, and coordinate with [BookTracker.cs](../Stello.Net/Stello.Engine/BookTracker.cs#L5) (3-miss rule) and [WebEngineHost.cs](../Stello.Net/Stello.Web/Services/WebEngineHost.cs#L83).
+3. **`book_feed_hash` TT move hints only (no partial-book cutoffs):**
+   - Unlike Edax (`book.c:1142`, which seeds from book hits with full search metadata), Stello exits on a book miss (and Stello 6.0 Phase 4 Item `2C` rejected a dedicated `pv_table`).
+   - Prototype **move-ordering hints only** from reachable known book children into the unified TT — **never** write partial-book minimax estimates as search cutoff bounds or invent depths. Measure later hits, ordering cutoffs, latency, and eviction of normal search entries; consider certified compatible bounds only separately (relying on Stello 6.0 Phase 7 Item 1's strict proof provenance).
+
+**Gate B7 (Opening book play-time gate):**
+- **Varied play & default safety:** Margin `0` is 100 % bit-identical to `OpeningBook.TryGetMove`; opt-in nonzero variety passes seeded unit tests (including `Unknown` sentinel, solved-boundary, and cumulative-loss guards) without UI/Web regression.
+- **Live verification & TT hints:** No added latency or playing-strength regression at `500 ms` / `2,000 ms` (`book=on`), cleanly reverted if live overhead or TT eviction outweighs any savings.
+
+---
+
 ## Verification summary
 | Item | Check |
 |---|---|
-| 1 (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; improved fixed-depth exact regret (`selective=off`) & `Split.Test` accuracy vs `Stello 6.0`; clean `Split.Mpc` tail check; `500 ms` `1,174` g (CI > `50 %`) + `2 s` `600` g + `8t` matches won; 0 warnings / `zmm = 0` |
-| 2 (NNUE / neural eval) | Same-data comparison vs Item 1 / `Stello 6.0`; exact `selective=off` move regret & real in-search accumulator speed measured; dedicated `Split.Mpc` refit; `500 ms` `1,174` g + `2 s` `600` g + `8t` matches + WASM transfer/init/RAM/speed gates met; 0 warnings / `zmm = 0` |
+| Phase 1.1 (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; improved fixed-depth exact regret (`selective=off`) & `Split.Test` accuracy vs `Stello 6.0`; clean `Split.Mpc` tail check; `500 ms` `1,174` g (CI > `50 %`) + `2 s` `600` g + `8t` matches won; 0 warnings / `zmm = 0` |
+| Phase 1.2 (NNUE / neural eval) | Same-data comparison vs Item 1 / `Stello 6.0`; exact `selective=off` move regret & real in-search accumulator speed measured; dedicated `Split.Mpc` refit; `500 ms` `1,174` g + `2 s` `600` g + `8t` matches + WASM transfer/init/RAM/speed gates met; 0 warnings / `zmm = 0` |
+| Phase 2 (Book play-time & TT hints) | Margin `0` unchanged; seeded variety tests (incl. `Unknown` & cumulative loss) pass; offline bridge & `book_feed_hash` move hints validated without cutoff corruption or timed regressions; 0 warnings / `zmm = 0` |
 
 **Tools:**
 - `Stello.Trainer` (`relabel-a1`, `selfplay-a1`, `verify-split-v6`, `train`, `eval-regret`, `audit-2b`, `report`, `mpc`, `mpc-end`) + optional **RTX 4080** PyTorch/CUDA training scripts;
 - `Stello.Benchmark` `mid-bench`, `solve-bench`, `mid-quality`, and `match` (`--resume`, `opt=`, `threads=`, `engine=stello-v6|stello-v5|egaroucid-cpp|edax`);
+- `Stello.BookTool` (`verify`, `stats`, `match`, `repair`, `recalc`, `calclib`, `expand`, `fill`, `exits`, `exit-repair`, `make-panel`);
 - `ctest --preset clang-release|clang-native|msvc-release|msvc-native|clang-sanitized --output-on-failure`;
 - `dotnet test Stello.Net/Stello.Net.slnx -c Release` (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`);
 - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs`.
