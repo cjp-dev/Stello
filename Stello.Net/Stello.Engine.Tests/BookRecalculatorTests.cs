@@ -76,13 +76,26 @@ public class BookRecalculatorTests
     {
         OpeningBook book = Book("d3 c5 f6 f5");
         BookEntry f5 = BookTestData.Entry(book, "d3 c5 f6", "f5");
-        var solved = new BookEffort(EffortKind.Time, 60_000, 20, 3);
+        var solved = new BookEffort(EffortKind.Time, 60_000, 56, 3);
         f5.Set(0, BookOrigin.WinLossDraw, solved);
 
         new BookRecalculator(book, SearchLimits.FixedDepth(1), workers: 1, hashBits: 10).Run(null, null, 0, CancellationToken.None);
 
         Assert.Equal(BookOrigin.WinLossDraw, f5.Origin);
         Assert.Equal(0, f5.Value);
+        Assert.Equal(EffortKind.Depth, f5.Effort.Kind);
+    }
+
+    [Fact]
+    public void Run_ReplacesUnsupportedInheritedWinLossDrawEntry()
+    {
+        OpeningBook book = Book("d3 c5 f6 f5");
+        BookEntry f5 = BookTestData.Entry(book, "d3 c5 f6", "f5");
+        f5.Set(32602, BookOrigin.WinLossDraw, new BookEffort(EffortKind.Time, 60_000, 22, 5));
+
+        new BookRecalculator(book, SearchLimits.FixedDepth(1), workers: 1, hashBits: 10).Run(null, null, 0, CancellationToken.None);
+
+        Assert.Equal(BookOrigin.Heuristic, f5.Origin);
         Assert.Equal(EffortKind.Depth, f5.Effort.Kind);
     }
 
@@ -142,17 +155,18 @@ public class BookRecalculatorTests
     }
 
     [Fact]
-    public void Run_ResearchesTimedExactEntriesFromOldEngines_WhileKeepingUntimedExact()
+    public void Run_ResearchesTimedExactEntriesFromOldEngines_AndUnsupportedInheritedExact_WhileKeepingFullExact()
     {
-        OpeningBook book = Book("d3 c5 f6 f5", "d3 c3 c4 c5", "d3 e3 f4 c3");
-        BookTestData.Entry(book, "d3 c5 f6", "f5").Set(32610, BookOrigin.Exact, new BookEffort(EffortKind.Time, 60_000, 22, 4));
+        OpeningBook book = Book("d3 c5 f6 f5", "d3 c3 c4 c5", "d3 e3 f4 c3", "d3 c5 d6 e3");
+        BookTestData.Entry(book, "d3 c5 f6", "f5").Set(32610, BookOrigin.Exact, new BookEffort(EffortKind.Time, 60_000, 56, 4));
         BookTestData.Entry(book, "d3 c3 c4", "c5").Set(32612, BookOrigin.Exact);
-        BookTestData.Entry(book, "d3 e3 f4", "c3").Set(32614, BookOrigin.Exact, new BookEffort(EffortKind.Time, 60_000, 22, 5));
+        BookTestData.Entry(book, "d3 e3 f4", "c3").Set(32614, BookOrigin.Exact, new BookEffort(EffortKind.Time, 60_000, 56, 5));
+        BookTestData.Entry(book, "d3 c5 d6", "e3").Set(32604, BookOrigin.Exact, new BookEffort(EffortKind.Time, 60_000, 22, 5));
 
         var recalculator = new BookRecalculator(book, SearchLimits.TimePerMove(TimeSpan.FromSeconds(60)), workers: 1, hashBits: 10);
 
-        Assert.Equal(3, recalculator.LeafPositions);
-        Assert.Equal(1, recalculator.ToSearch);
+        Assert.Equal(4, recalculator.LeafPositions);
+        Assert.Equal(2, recalculator.ToSearch);
     }
 
     [Fact]

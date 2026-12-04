@@ -17,6 +17,7 @@ internal static class Program
           stats <book>                     Statistics for a book file (text, binary or C++).
           trim <book.txt> [--hero-loss 100] [--opp-loss <N|unlimited>] [--max-ply 30] [--dry-run]
                                            Prune unreachable branches and over-deep tails from the book.
+          repair <book.txt> [--dry-run]    Downgrade solved leaf entries whose recorded depth is shallower than the child position's empty count.
           recalc <book.txt> [--time-s 60 | --depth N] [--workers N] [--save-every 10] [--hash-bits 19]
                                            Search the leaves again; writes <book>.report.txt.
           calclib <book.txt> [--time-s 60 | --depth N] [--threshold 100] [--max-ply 30] [--max-adds 3] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
@@ -46,12 +47,12 @@ internal static class Program
         {
             string[] flags = args[0] switch
             {
-                "trim" => ["dry-run"],
+                "trim" or "repair" => ["dry-run"],
                 "calclib" or "expand" => ["fresh"],
                 _ => [],
             };
             Options options = Options.Parse(args[1..], flags);
-            if (args[0] is not ("trim" or "recalc" or "calclib" or "expand" or "compare" or "match"))
+            if (args[0] is not ("trim" or "repair" or "recalc" or "calclib" or "expand" or "compare" or "match"))
             {
                 options.Allow();
             }
@@ -65,6 +66,7 @@ internal static class Program
                 ("verify", 2) => Verify(options[0], options[1]),
                 ("stats", 1) => Stats(options[0]),
                 ("trim", 1) => Trim(options),
+                ("repair", 1) => Repair(options),
                 ("recalc", 1) => SearchCommands.Recalc(options),
                 ("calclib", 1) => SearchCommands.Calclib(options),
                 ("expand", 1) => SearchCommands.Expand(options),
@@ -132,16 +134,34 @@ internal static class Program
         OpeningBook book = BookTextFormat.Read(new StringReader(text));
         string normal = ToText(book);
         int errors = 0;
+        int warnings = 0;
 
         Console.WriteLine($"{textPath}: {book.PositionCount:N0} positions, {book.NodeCount:N0} moves, every move legal and every position reached from d3.");
         if (text != normal)
         {
             Console.WriteLine("Warning: the file is not in the normal form (header, order of the lines, or the line that keys a position); run format.");
+            warnings++;
         }
 
         BookConsistency consistency = BookAnalysis.Consistency(book);
-        Report("Warning: moves whose value is not backed up from the position after them", consistency.NotBackedUp);
-        Report("Warning: positions whose moves are not sorted best first", consistency.NotSorted);
+        if (consistency.NotBackedUp.Count > 0)
+        {
+            warnings++;
+            Report("Warning: moves whose value is not backed up from the position after them", consistency.NotBackedUp);
+        }
+
+        if (consistency.NotSorted.Count > 0)
+        {
+            warnings++;
+            Report("Warning: positions whose moves are not sorted best first", consistency.NotSorted);
+        }
+
+        IReadOnlyList<string> unsupportedProofs = BookAnalysis.UnsupportedProofs(book);
+        if (unsupportedProofs.Count > 0)
+        {
+            warnings++;
+            Report("Warning: solved leaf entries with unsupported inherited depth", unsupportedProofs);
+        }
 
         if (binaryPath is not null)
         {
@@ -156,7 +176,7 @@ internal static class Program
             }
         }
 
-        return errors == 0 ? 0 : 1;
+        return errors == 0 && warnings == 0 ? 0 : 1;
     }
 
     private static int Stats(string path)
@@ -164,12 +184,13 @@ internal static class Program
         OpeningBook book = OpeningBook.Load(path);
         BookStatistics stats = BookAnalysis.Statistics(book);
 
-        Console.WriteLine($"Positions:    {stats.Positions:N0}");
-        Console.WriteLine($"Moves:        {stats.Moves:N0}");
-        Console.WriteLine($"Leaf moves:   {stats.LeafMoves:N0}");
-        Console.WriteLine($"Passes:       {stats.PassMoves:N0}");
-        Console.WriteLine($"Longest line: {stats.LongestLine} plies");
-        Console.WriteLine($"Replies to d3: {string.Join(", ", stats.RootMoves.Select(m => $"{m.Move} ({m.Value}, {m.Origin})"))}");
+        Console.WriteLine($"Positions:          {stats.Positions:N0}");
+        Console.WriteLine($"Moves:              {stats.Moves:N0}");
+        Console.WriteLine($"Leaf moves:         {stats.LeafMoves:N0}");
+        Console.WriteLine($"Passes:             {stats.PassMoves:N0}");
+        Console.WriteLine($"Longest line:       {stats.LongestLine} plies");
+        Console.WriteLine($"Unsupported proofs: {stats.UnsupportedProofs:N0}");
+        Console.WriteLine($"Replies to d3:      {string.Join(", ", stats.RootMoves.Select(m => $"{m.Move} ({m.Value}, {m.Origin})"))}");
 
         Console.WriteLine();
         Console.WriteLine("Origin of the values:");
@@ -227,6 +248,27 @@ internal static class Program
         if (!dryRun)
         {
             WriteText(result.Book, path);
+            Console.WriteLine($"Wrote {path}. Run build to update the binary book.");
+        }
+
+        return 0;
+    }
+
+    private static int Repair(Options options)
+    {
+        options.Allow("dry-run");
+        string path = options[0];
+        bool dryRun = options.Flag("dry-run");
+
+        OpeningBook book = OpeningBook.Load(path);
+        BookRepairResult result = BookTrimmer.RepairUnsupportedProofs(book);
+        Console.WriteLine(
+            $"{(dryRun ? "Dry run repair" : "Repaired")} {result.Repaired:N0} unsupported proof entries " +
+            $"({result.RepairedExact:N0} Exact, {result.RepairedWinLossDraw:N0} WinLossDraw).");
+
+        if (!dryRun && result.Repaired > 0)
+        {
+            WriteText(book, path);
             Console.WriteLine($"Wrote {path}. Run build to update the binary book.");
         }
 

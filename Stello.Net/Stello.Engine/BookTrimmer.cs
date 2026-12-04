@@ -11,6 +11,8 @@ internal sealed record BookTrimResult(
     int LeavesAfter,
     int SeveredEdges);
 
+internal sealed record BookRepairResult(int Repaired, int RepairedExact, int RepairedWinLossDraw);
+
 /// <summary>
 /// Prunes unreachable branches and over-deep self-play tails from an opening book (Phase 6 Item 2, <c>trim</c>),
 /// keeping the union of positions reachable from <c>d3</c> at <c>ply &lt;= maxPly</c> when Stello plays Black
@@ -18,6 +20,10 @@ internal sealed record BookTrimResult(
 /// </summary>
 internal static class BookTrimmer
 {
+    private readonly record struct ProofInterval(int Lo, int Hi)
+    {
+        public static readonly ProofInterval Unconstrained = new(-64, 64);
+    }
     /// <summary>
     /// Returns a trimmed copy of <paramref name="book"/> containing only positions reachable within
     /// <paramref name="heroLoss"/> (for Stello's side), <paramref name="oppLoss"/> (for the opponent, or null for
@@ -49,7 +55,7 @@ internal static class BookTrimmer
         HashSet<BookKey> keptKeys = ReachableKeys(book, Player.Black, heroLoss, oppLoss, maxPly);
         keptKeys.UnionWith(ReachableKeys(book, Player.White, heroLoss, oppLoss, maxPly));
 
-        var provenanceCache = new Dictionary<BookKey, (BookOrigin Origin, BookEffort Effort)>();
+        var boundsCache = new Dictionary<BookKey, ProofInterval>();
         var visiting = new HashSet<BookKey>();
 
         OpeningBook trimmed = OpeningBook.CreateEmpty();
@@ -72,26 +78,18 @@ internal static class BookTrimmer
                 (Board child, Player opponent) = OpeningBook.Play(line.Board, line.Player, move);
                 BookKey childKey = OpeningBook.Canonical(child, opponent).Key;
 
+                short value = entry.Value;
                 BookOrigin origin = entry.Origin;
                 BookEffort effort = entry.Effort;
 
                 if (origin == BookOrigin.BackedUp && !keptKeys.Contains(childKey))
                 {
-                    if (book.Contains(child, opponent))
-                    {
-                        (origin, effort) = ResolveLeafProvenance(book, child, opponent, provenanceCache, visiting);
-                    }
-                    else
-                    {
-                        origin = Math.Abs((int)entry.Value) > SearchEngine.WinScore ? BookOrigin.WinLossDraw : BookOrigin.Heuristic;
-                        effort = default;
-                    }
-
+                    (value, origin, effort) = ResolveSeveredEdge(book, child, opponent, entry, boundsCache, visiting);
                     severedEdges++;
                 }
 
                 Move canonicalTarget = OpeningBook.Transform(move, targetSymmetry);
-                targetReplies.Add(new BookEntry(canonicalTarget, entry.Value, origin, effort));
+                targetReplies.Add(new BookEntry(canonicalTarget, value, origin, effort));
             }
         }
 
@@ -202,60 +200,148 @@ internal static class BookTrimmer
         return value;
     }
 
-    private static (BookOrigin Origin, BookEffort Effort) ResolveLeafProvenance(
-        OpeningBook book,
-        Board board,
-        Player player,
-        Dictionary<BookKey, (BookOrigin Origin, BookEffort Effort)> cache,
-        HashSet<BookKey> visiting)
+    internal static bool IsUnsupportedProof(BookEntry entry, int childEmptyCount) =>
+        entry.Origin is BookOrigin.Exact or BookOrigin.WinLossDraw
+        && entry.Effort.Kind != EffortKind.None
+        && entry.Effort.DepthReached < childEmptyCount;
+
+    internal static short DowngradeToHeuristic(short value) =>
+        Math.Abs((int)value) > SearchEngine.WinScore
+            ? (short)Math.Clamp(ScoreInUnits(value), -6400, 6400)
+            : value;
+
+    /// <summary>
+    /// Downgrades solved leaf entries whose search effort depth is shallower than the child board's empty count,
+    /// stripping solved-score sentinels and borrowed descendant metadata, then refreshes backed-up values.
+    /// </summary>
+    public static BookRepairResult RepairUnsupportedProofs(OpeningBook book)
     {
-        (BookKey key, OpeningBook.Symmetry symmetry) = OpeningBook.Canonical(board, player);
-        if (cache.TryGetValue(key, out (BookOrigin Origin, BookEffort Effort) cached))
-        {
-            return cached;
-        }
+        ArgumentNullException.ThrowIfNull(book);
 
-        book.TryGetReplies(key, out List<BookEntry>? replies);
-        if (replies is null || replies.Count == 0 || !visiting.Add(key))
-        {
-            return (BookOrigin.Heuristic, default);
-        }
+        int repairedExact = 0;
+        int repairedWld = 0;
 
-        try
+        foreach (BookLine line in BookTextFormat.Lines(book))
         {
-            short bestValue = replies.Max(e => e.Value);
-            (BookOrigin Origin, BookEffort Effort) bestProvenance = (BookOrigin.Unknown, default);
-            int bestRank = -1;
-
-            foreach (BookEntry entry in replies)
+            book.TryGetReplies(line.Board, line.Player, out List<BookEntry>? replies, out OpeningBook.Symmetry symmetry);
+            foreach (BookEntry entry in replies!)
             {
-                if (entry.Value != bestValue)
+                (Board child, Player opponent) = OpeningBook.Play(line.Board, line.Player, OpeningBook.Transform(entry.Move, symmetry));
+                if (book.Contains(child, opponent) || !IsUnsupportedProof(entry, child.EmptyCount))
                 {
                     continue;
                 }
 
-                Move move = OpeningBook.Transform(entry.Move, symmetry);
-                (Board child, Player opponent) = OpeningBook.Play(board, player, move);
-                (BookOrigin origin, BookEffort effort) = book.Contains(child, opponent)
-                    ? ResolveLeafProvenance(book, child, opponent, cache, visiting)
-                    : (entry.Origin, entry.Effort);
-
-                if (origin == BookOrigin.BackedUp)
+                if (entry.Origin == BookOrigin.Exact)
                 {
-                    origin = Math.Abs((int)entry.Value) > SearchEngine.WinScore ? BookOrigin.WinLossDraw : BookOrigin.Heuristic;
-                    effort = default;
+                    repairedExact++;
+                }
+                else
+                {
+                    repairedWld++;
                 }
 
-                int rank = OriginRank(origin);
-                if (rank > bestRank || (rank == bestRank && effort.EngineVersion > bestProvenance.Effort.EngineVersion))
+                entry.Set(DowngradeToHeuristic(entry.Value), BookOrigin.Heuristic, default);
+            }
+        }
+
+        int repaired = repairedExact + repairedWld;
+        if (repaired > 0)
+        {
+            BookMinimax.Run(book);
+        }
+
+        return new BookRepairResult(repaired, repairedExact, repairedWld);
+    }
+
+    private static (short Value, BookOrigin Origin, BookEffort Effort) ResolveSeveredEdge(
+        OpeningBook book,
+        Board child,
+        Player opponent,
+        BookEntry entry,
+        Dictionary<BookKey, ProofInterval> cache,
+        HashSet<BookKey> visiting)
+    {
+        if (!book.Contains(child, opponent))
+        {
+            return (DowngradeToHeuristic(entry.Value), BookOrigin.Heuristic, default);
+        }
+
+        ProofInterval childBounds = ResolveProofBounds(book, child, opponent, cache, visiting);
+        int edgeLo = -childBounds.Hi;
+        int edgeHi = -childBounds.Lo;
+
+        if (edgeLo == edgeHi)
+        {
+            return (EncodeSolved(edgeLo), BookOrigin.Exact, default);
+        }
+
+        if (edgeLo >= 1)
+        {
+            return ((short)(SearchEngine.WinScore + edgeLo), BookOrigin.WinLossDraw, default);
+        }
+
+        if (edgeHi <= -1)
+        {
+            return ((short)(edgeHi - SearchEngine.WinScore), BookOrigin.WinLossDraw, default);
+        }
+
+        return (DowngradeToHeuristic(entry.Value), BookOrigin.Heuristic, default);
+    }
+
+    private static ProofInterval ResolveProofBounds(
+        OpeningBook book,
+        Board board,
+        Player player,
+        Dictionary<BookKey, ProofInterval> cache,
+        HashSet<BookKey> visiting)
+    {
+        (BookKey key, OpeningBook.Symmetry symmetry) = OpeningBook.Canonical(board, player);
+        if (cache.TryGetValue(key, out ProofInterval cached))
+        {
+            return cached;
+        }
+
+        ulong legalMask = board.LegalMoves(player);
+        bool hasMove = legalMask != 0;
+        bool oppHasMove = !hasMove && board.HasLegalMove(player.Opponent());
+        if (!hasMove && !oppHasMove)
+        {
+            int terminalDiscs = GameOverDiscs(board, player);
+            var exact = new ProofInterval(terminalDiscs, terminalDiscs);
+            cache[key] = exact;
+            return exact;
+        }
+
+        if (!book.TryGetReplies(key, out List<BookEntry>? replies) || replies.Count == 0 || !visiting.Add(key))
+        {
+            return ProofInterval.Unconstrained;
+        }
+
+        try
+        {
+            int bestLo = int.MinValue;
+            int bestHi = int.MinValue;
+
+            if (hasMove)
+            {
+                foreach (Square sq in Square.InMask(legalMask))
                 {
-                    bestRank = rank;
-                    bestProvenance = (origin, effort);
+                    ProofInterval bounds = LegalMoveBounds(book, board, player, new Move(sq), symmetry, replies, cache, visiting);
+                    bestLo = Math.Max(bestLo, bounds.Lo);
+                    bestHi = Math.Max(bestHi, bounds.Hi);
                 }
             }
+            else
+            {
+                ProofInterval bounds = LegalMoveBounds(book, board, player, Move.Pass, symmetry, replies, cache, visiting);
+                bestLo = bounds.Lo;
+                bestHi = bounds.Hi;
+            }
 
-            cache[key] = bestProvenance;
-            return bestProvenance;
+            var interval = new ProofInterval(bestLo, bestHi);
+            cache[key] = interval;
+            return interval;
         }
         finally
         {
@@ -263,14 +349,72 @@ internal static class BookTrimmer
         }
     }
 
-    private static int OriginRank(BookOrigin origin) => origin switch
+    private static ProofInterval LegalMoveBounds(
+        OpeningBook book,
+        Board board,
+        Player player,
+        Move move,
+        OpeningBook.Symmetry symmetry,
+        List<BookEntry> replies,
+        Dictionary<BookKey, ProofInterval> cache,
+        HashSet<BookKey> visiting)
     {
-        BookOrigin.Exact => 4,
-        BookOrigin.WinLossDraw => 3,
-        BookOrigin.Heuristic => 2,
-        BookOrigin.Unknown => 1,
-        _ => 0,
-    };
+        Move canonical = OpeningBook.Transform(move, symmetry);
+        BookEntry? reply = replies.Find(e => e.Move == canonical);
+        if (reply is null)
+        {
+            return ProofInterval.Unconstrained;
+        }
+
+        (Board nextBoard, Player nextPlayer) = OpeningBook.Play(board, player, move);
+        if (book.Contains(nextBoard, nextPlayer))
+        {
+            ProofInterval next = ResolveProofBounds(book, nextBoard, nextPlayer, cache, visiting);
+            return new ProofInterval(-next.Hi, -next.Lo);
+        }
+
+        return DirectLeafBounds(reply, nextBoard.EmptyCount);
+    }
+
+    private static ProofInterval DirectLeafBounds(BookEntry entry, int childEmptyCount)
+    {
+        if (IsUnsupportedProof(entry, childEmptyCount))
+        {
+            return ProofInterval.Unconstrained;
+        }
+
+        int value = entry.Value;
+        return entry.Origin switch
+        {
+            BookOrigin.Exact when value == 0 => new(0, 0),
+            BookOrigin.Exact when value > SearchEngine.WinScore && value <= SearchEngine.WinScore + 64 =>
+                new(value - SearchEngine.WinScore, value - SearchEngine.WinScore),
+            BookOrigin.Exact when value < -SearchEngine.WinScore && value >= -SearchEngine.WinScore - 64 =>
+                new(value + SearchEngine.WinScore, value + SearchEngine.WinScore),
+            BookOrigin.WinLossDraw when value > SearchEngine.WinScore && value <= SearchEngine.WinScore + 64 =>
+                new(1, 64),
+            BookOrigin.WinLossDraw when value < -SearchEngine.WinScore && value >= -SearchEngine.WinScore - 64 =>
+                new(-64, -1),
+            BookOrigin.WinLossDraw when value == 0 && entry.Effort.EngineVersion > 0 =>
+                new(0, 0),
+            _ => ProofInterval.Unconstrained,
+        };
+    }
+
+    private static short EncodeSolved(int discs) => discs > 0
+        ? (short)(SearchEngine.WinScore + discs)
+        : discs < 0
+            ? (short)(discs - SearchEngine.WinScore)
+            : (short)0;
+
+    private static int GameOverDiscs(Board board, Player player)
+    {
+        int difference = board.Count(player) - board.Count(player.Opponent());
+        int empties = board.EmptyCount;
+        return difference > 0 ? difference + empties
+            : difference < 0 ? difference - empties
+            : 0;
+    }
 
     private static int CountLeaves(OpeningBook book)
     {

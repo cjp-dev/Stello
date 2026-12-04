@@ -11,7 +11,8 @@ internal sealed record BookStatistics(
     IReadOnlyList<(int Ply, int Positions, int LeafMoves)> PerPly,
     IReadOnlyDictionary<BookOrigin, int> Origins,
     IReadOnlyDictionary<string, int> Limits,
-    IReadOnlyList<(Move Move, int Value, BookOrigin Origin)> RootMoves);
+    IReadOnlyList<(Move Move, int Value, BookOrigin Origin)> RootMoves,
+    int UnsupportedProofs);
 
 /// <param name="NotBackedUp">Moves whose value is not minus the best value of the book position after them.</param>
 /// <param name="NotSorted">Positions whose moves are not sorted best first.</param>
@@ -29,7 +30,7 @@ internal static class BookAnalysis
         var perPly = new SortedDictionary<int, (int Positions, int LeafMoves)>();
         var origins = new SortedDictionary<BookOrigin, int>();
         var limits = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        int moves = 0, leaves = 0, passes = 0;
+        int moves = 0, leaves = 0, passes = 0, unsupportedProofs = 0;
 
         foreach (BookLine line in lines)
         {
@@ -51,6 +52,11 @@ internal static class BookAnalysis
                 if (!book.Contains(child, opponent))
                 {
                     leaves++;
+                    if (BookTrimmer.IsUnsupportedProof(entry, child.EmptyCount))
+                    {
+                        unsupportedProofs++;
+                    }
+
                     (int Positions, int LeafMoves) next = perPly.GetValueOrDefault(ply + 1);
                     perPly[ply + 1] = (next.Positions, next.LeafMoves + 1);
                 }
@@ -73,7 +79,27 @@ internal static class BookAnalysis
             perPly.Select(pair => (pair.Key, pair.Value.Positions, pair.Value.LeafMoves)).ToList(),
             origins,
             limits,
-            rootMoves);
+            rootMoves,
+            unsupportedProofs);
+    }
+
+    public static IReadOnlyList<string> UnsupportedProofs(OpeningBook book)
+    {
+        var unsupported = new List<string>();
+        foreach (BookLine line in BookTextFormat.Lines(book))
+        {
+            OpeningBook.Symmetry symmetry = OpeningBook.Canonical(line.Board, line.Player).Symmetry;
+            foreach ((BookEntry entry, Board child, Player opponent) in Replies(book, line.Board, line.Player))
+            {
+                if (!book.Contains(child, opponent) && BookTrimmer.IsUnsupportedProof(entry, child.EmptyCount))
+                {
+                    string move = BookTextFormat.MoveText(OpeningBook.Transform(entry.Move, symmetry));
+                    unsupported.Add($"{line.Moves} {move} ({entry.Origin}, d{entry.Effort.DepthReached} < {child.EmptyCount}e)");
+                }
+            }
+        }
+
+        return unsupported;
     }
 
     public static BookConsistency Consistency(OpeningBook book)

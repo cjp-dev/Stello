@@ -31,7 +31,7 @@ internal sealed class BookRecalculator
 
         List<Leaf> leaves = CollectLeaves(book);
         LeafPositions = leaves.Count;
-        _pending = leaves.Where(leaf => leaf.Entries.Exists(NeedsSearch)).ToList();
+        _pending = leaves.Where(leaf => leaf.Entries.Exists(entry => NeedsSearch(entry, leaf.Board.EmptyCount))).ToList();
     }
 
     /// <summary>The number of different positions after the book's leaves.</summary>
@@ -67,13 +67,13 @@ internal sealed class BookRecalculator
 
                 lock (gate)
                 {
-                    foreach (BookEntry entry in leaf.Entries.Where(NeedsSearch))
+                    foreach (BookEntry entry in leaf.Entries.Where(entry => NeedsSearch(entry, leaf.Board.EmptyCount)))
                     {
                         // A proven result is kept when the new search could not solve the position: a win or loss
                         // (beyond ±32 600), or a draw that Stello itself solved (its effort has an engine version). A
-                        // win/loss/draw entry with an evaluation-sized value (from the C++ book's INEXACT flag) is
-                        // not a proof and gets the new value.
-                        if (entry.Origin == BookOrigin.WinLossDraw && IsProof(entry) && origin == BookOrigin.Heuristic)
+                        // win/loss/draw entry with an evaluation-sized value (from the C++ book's INEXACT flag) or
+                        // an unsupported inherited proof depth is not a proof and gets the new value.
+                        if (entry.Origin == BookOrigin.WinLossDraw && IsProof(entry, leaf.Board.EmptyCount) && origin == BookOrigin.Heuristic)
                         {
                             entry.Set(entry.Value, BookOrigin.WinLossDraw, effort);
                         }
@@ -97,8 +97,13 @@ internal sealed class BookRecalculator
         ParallelWork.Run(Math.Min(_workers, _pending.Count), Work, cancellationToken);
     }
 
-    private bool NeedsSearch(BookEntry entry)
+    private bool NeedsSearch(BookEntry entry, int childEmptyCount)
     {
+        if (BookTrimmer.IsUnsupportedProof(entry, childEmptyCount))
+        {
+            return true;
+        }
+
         // Timed Exact entries from EngineVersion <= 4 could have come from an aborted solve before the 3.1 Phase 1.1 fix;
         // untimed Exact entries (and any Exact entry from EngineVersion >= 5) are full solves and stay kept.
         if (entry.Origin == BookOrigin.Exact
@@ -113,10 +118,12 @@ internal sealed class BookRecalculator
             && entry.Effort.Amount >= _target.Amount);
     }
 
-    // A win or loss is stored beyond ±32 600; a draw is 0, so it is a proof only if Stello searched it.
-    private static bool IsProof(BookEntry entry) =>
-        Math.Abs((int)entry.Value) > SearchEngine.WinScore
-        || (entry.Value == 0 && entry.Effort.EngineVersion > 0);
+    // A win or loss is stored beyond ±32 600; a draw is 0, so it is a proof only if Stello searched it,
+    // and its recorded depth matches the child board's empty count (when effort is known).
+    private static bool IsProof(BookEntry entry, int childEmptyCount) =>
+        !BookTrimmer.IsUnsupportedProof(entry, childEmptyCount)
+        && (Math.Abs((int)entry.Value) > SearchEngine.WinScore
+            || (entry.Value == 0 && entry.Effort.EngineVersion > 0));
 
     // In the order of the text book, so the leaves nearest the start come first.
     private static List<Leaf> CollectLeaves(OpeningBook book)

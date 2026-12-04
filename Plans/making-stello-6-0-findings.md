@@ -1347,3 +1347,25 @@ All matches compare adopted `a1-winner-10m-full.bin` (`B`) against frozen `Stell
   - `zmm = 0` confirmed via `llvm-objdump -d` across `clang-release/stello_engine.dll`, `clang-native/stello_engine.dll`, and `windows-ffi/stello_engine.dll`.
   - `.NET` `Stello.Net.slnx -c Release`: `0` warnings, `0` errors; `Stello.Engine.Tests` **`528/528`**, `Stello.Net.Tests` **`127/127`**, `Egaroucid.Engine.Tests` **`128/128`** (`8` optional historic v3.0 skipped).
   - Node WASM tests: [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs) **`14/14`** + [engine-mt.test.mjs](../Stello.Cpp/tests/wasm/engine-mt.test.mjs) **`6/6`** (**`20/20`**).
+
+---
+
+## Phase 7: Opening Book
+
+### Item 1: Proof Provenance Fix & 41-Entry Master Book Repair (2026-12-04)
+
+- **Root cause fixed (`ResolveLeafProvenance` -> interval propagation over all legal replies):**
+  - [BookTrimmer.cs](../Stello.Net/Stello.Engine/BookTrimmer.cs) previously copied the deepest descendant leaf's `BookOrigin` and `BookEffort` onto severed `BackedUp` edges (`ResolveLeafProvenance`), converting `41` severed entries in the `v5` master (`36` `Exact`, `5` `WinLossDraw`) into unsupported proof labels whose recorded search depth was shallower than the child board's empty count (`DepthReached < child.EmptyCount`).
+  - Replaced `ResolveLeafProvenance` / `OriginRank` with exact game-theoretic `[lo, hi]` interval propagation across **all legal replies** (`ResolveSeveredEdge` / `ResolveProofBounds`, handling omitted legal moves as unconstrained `[-64, +64]`, terminal game-over boards, direct leaf bounds via `DirectLeafBounds`, and forced passes `Move.Pass`):
+    - Propagates `Exact` (`edgeLo == edgeHi`) only when every legal reply (including forced passes) fixes the minimax value.
+    - Propagates `WinLossDraw` win (`edgeLo >= 1`) when every legal reply for the opponent is a proven loss, and `WinLossDraw` loss (`edgeHi <= -1`) when the opponent holds at least one proven winning reply (even if siblings are omitted).
+    - Otherwise downgrades severed edges to `BookOrigin.Heuristic` with `Effort = default` and strips solved-score sentinels (`DowngradeToHeuristic` maps `|value| > 32600` back to centidiscs `±(diff * 100)`), retaining the ordering estimate without borrowed certificates or effort metadata.
+  - Added `BookTrimmer.IsUnsupportedProof` and `BookTrimmer.RepairUnsupportedProofs` for explicit master-book repair.
+- **Defense-in-depth in [BookRecalculator.cs](../Stello.Net/Stello.Engine/BookRecalculator.cs), [BookAnalysis.cs](../Stello.Net/Stello.Engine/BookAnalysis.cs), & [Stello.BookTool/Program.cs](../Stello.Net/tools/Stello.BookTool/Program.cs):**
+  - `BookRecalculator.NeedsSearch` now queues unsupported inherited proofs regardless of `EngineVersion`, and `BookRecalculator.IsProof` refuses to retain an unsupported `WinLossDraw` tag if a fresh search finishes `Heuristic`.
+  - Added `BookAnalysis.UnsupportedProofs` and `BookStatistics.UnsupportedProofs`; added `Stello.BookTool repair <book.txt> [--dry-run]` and updated `Stello.BookTool verify` to fail (`exit 1`) on any warning (format, not-backed-up, not-sorted, or unsupported inherited proof depth).
+- **Master Book (`v5`) Repair & Verification (`0` warnings, `0` unsupported proofs):**
+  - Pre-repair `Stello.BookTool verify` flagged exactly **`41`** unsupported proof entries (`36` `Exact`, `5` `WinLossDraw`) and exited `1`.
+  - `Stello.BookTool repair` downgraded all **`41`** entries (`36` `Exact` + `5` `WinLossDraw`), ran `BookMinimax`, and `Stello.BookTool build` rebuilt [opening-book.bin](../Stello.Net/Book/opening-book.bin) (`114,169 -> 114,087` B; `6,000` positions, `13,154` moves, `7,047` leaf moves, longest line `31` plies, root `d3`: `c5 (81, B)`, `c3 (-62, B)`, `e3 (-500, B)`).
+  - Origin counts (`opening-book.txt` before -> after): **`Exact` `60 -> 24`**, **`WinLossDraw` `144 -> 139`**, **`Heuristic` `6,843 -> 6,884`**, **`BackedUp` `6,107` (unchanged)**, **`Unsupported proofs` `41 -> 0`** (`60s` leaves `7,047 -> 7,006`, repaired `unknown`-effort leaves `41`).
+  - Post-repair `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` exited **`0`** (`0` warnings, `0` errors); `dotnet test Stello.Net/Stello.Net.slnx -c Release -warnaserror` passed with **`0` warnings**: `Stello.Engine.Tests` **`533/533`** (expanded [BookTrimmerTests.cs](../Stello.Net/Stello.Engine.Tests/BookTrimmerTests.cs) & [BookRecalculatorTests.cs](../Stello.Net/Stello.Engine.Tests/BookRecalculatorTests.cs), plus `MasterBook_HasZeroUnsupportedProofLabels` and `StartsV6File_HoldsPrefixFreeBalancedBookLines`), `Egaroucid.Engine.Tests` **`128/128`** (`8` optional historic `v3.0` skipped), `Stello.Net.Tests` **`127/127`**.
