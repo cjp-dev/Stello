@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using Stello.App.Models;
 using Stello.Engine;
 using Stello.Net.Services;
@@ -144,5 +145,25 @@ public sealed class BookLoaderTests : IDisposable
 
         Assert.Null(book);
         Assert.Equal("No opening book was found.", notice);
+    }
+
+    [Fact]
+    public void Load_PrefersSavedUserBookOverShippedBook()
+    {
+        OpeningBook userBook = OpeningBook.Load(new MemoryStream(Encoding.UTF8.GetBytes("# Stello opening book, format 2\nd3 c5:123:H\n")));
+        string userBookFile = Path.Combine(_directory, "OPENING");
+        userBook.Save(userBookFile);
+        byte[] before = File.ReadAllBytes(userBookFile);
+
+        OpeningBook? loaded = BookLoader.Load([userBookFile, ShippedBook], out string? notice);
+
+        Assert.NotNull(loaded);
+        Assert.Null(notice);
+        Assert.Equal(before, File.ReadAllBytes(userBookFile));
+        Assert.Equal(1, loaded!.PositionCount);
+        Assert.True(loaded.TryGetMove(GameRecordFormat.Parse("d3").Board, Player.White, new Random(0), out BookMove move));
+        Assert.Equal(Square.Parse("c5"), move.Square);
+        Assert.Equal(123, move.Value);
+        Assert.Equal([AppPaths.UserBookFile, AppPaths.DefaultBookFile], AppPaths.BookFiles.ToArray());
     }
 }

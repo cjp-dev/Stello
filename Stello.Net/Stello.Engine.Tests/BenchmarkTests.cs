@@ -87,8 +87,16 @@ public class BenchmarkTests
     [Fact]
     public void StartsV6File_HoldsPrefixFreeBalancedBookLines()
     {
-        using StreamReader reader = File.OpenText(DataFile("starts-v6.txt"));
-        List<string> starts = BookMatch.ReadStarts(reader);
+        List<(string Start, int Value)> entries = File.ReadLines(DataFile("starts-v6.txt"))
+            .Where(line => line.Length > 0 && !line.StartsWith('#'))
+            .Select(line =>
+            {
+                string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                Assert.Equal(2, parts.Length);
+                return (parts[0], int.Parse(parts[1]));
+            })
+            .ToList();
+        List<string> starts = entries.Select(entry => entry.Start).ToList();
 
         Assert.Equal(587, starts.Count);
         Assert.Equal(starts.Count, starts.Distinct(StringComparer.Ordinal).Count());
@@ -101,14 +109,13 @@ public class BenchmarkTests
             }
         }
 
-        Assert.All(starts, start =>
+        Assert.All(entries, entry =>
         {
-            Assert.InRange(start.Length, 20, 28);
-            Assert.DoesNotContain(start, ancestors);
-            (Board board, Player player) = BookTextFormat.Replay(start);
+            Assert.InRange(entry.Start.Length, 20, 28);
+            Assert.DoesNotContain(entry.Start, ancestors);
+            (Board board, Player player) = BookTextFormat.Replay(entry.Start);
             Assert.True(board.HasLegalMove(player));
-            Assert.True(BookTestData.Master.TryGetReplies(board, player, out List<BookEntry>? replies, out _));
-            Assert.InRange(replies!.Max(r => r.Value), -220, 220);
+            Assert.InRange(entry.Value, -220, 220);
         });
     }
 

@@ -1,4 +1,7 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using GameShell;
 using Microsoft.JSInterop;
 using Stello.App.Models;
@@ -105,9 +108,55 @@ public sealed class WebHostTests
         Assert.Equal([1, 2], js.Client.Signals);
     }
 
+    [Fact]
+    public async Task StartupBook_LoadsShippedBookWhenEmpty_AndPreservesSavedUserBookOnUpgrade()
+    {
+        byte[] shippedBytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", "OPENING"));
+        int httpRequests = 0;
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            httpRequests++;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(shippedBytes) };
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://stello.test/") };
+        var js = new FakeJsRuntime();
+        var store = new LocalStorageBookStore(js);
+
+        // Fresh install: empty localStorage falls back to data/OPENING.bin without overwriting storage.
+        var freshStartup = new StartupBook(http, store);
+        await freshStartup.LoadAsync();
+        Assert.Null(freshStartup.Notice);
+        Assert.Equal(1, httpRequests);
+        Assert.Equal(6_000, freshStartup.Book.PositionCount);
+        Assert.False(js.Storage.ContainsKey("stello.book"));
+
+        // Upgrade with saved user games: preserves localStorage book without hitting HTTP or overwriting it.
+        OpeningBook userBook = OpeningBook.Load(new MemoryStream(Encoding.UTF8.GetBytes("# Stello opening book, format 2\nd3 c5:123:H\n")));
+        Assert.True(store.Save(userBook));
+        string savedPayload = js.Storage["stello.book"];
+        int requestsBeforeUpgrade = httpRequests;
+
+        var upgradeStartup = new StartupBook(http, store);
+        await upgradeStartup.LoadAsync();
+        Assert.Null(upgradeStartup.Notice);
+        Assert.Equal(requestsBeforeUpgrade, httpRequests);
+        Assert.Equal(savedPayload, js.Storage["stello.book"]);
+        Assert.Equal(1, upgradeStartup.Book.PositionCount);
+        Assert.True(upgradeStartup.Book.TryGetMove(GameRecordFormat.Parse("d3").Board, Player.White, new Random(0), out BookMove move));
+        Assert.Equal(Square.Parse("c5"), move.Square);
+        Assert.Equal(123, move.Value);
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
+
     private sealed class FakeJsRuntime : IJSInProcessRuntime
     {
         public FakeClient Client { get; } = new();
+        public Dictionary<string, string> Storage { get; } = new(StringComparer.Ordinal);
         public JSException? ThrowOnInvoke { get; init; }
         public JSException? ThrowOnInvokeAsync { get; init; }
 
@@ -116,6 +165,15 @@ public sealed class WebHostTests
             if (ThrowOnInvoke is not null)
             {
                 throw ThrowOnInvoke;
+            }
+            if (identifier == "localStorage.getItem" && args is [string getKey])
+            {
+                return Storage.TryGetValue(getKey, out string? value) ? (TResult)(object)value : default!;
+            }
+            if (identifier == "localStorage.setItem" && args is [string setKey, string setValue])
+            {
+                Storage[setKey] = setValue;
+                return default!;
             }
             return default!;
         }

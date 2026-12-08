@@ -397,14 +397,18 @@ internal sealed class BookExitRepair
                     }
                 }
 
-                // 2) Expand missing child exit position or add deviation at exit position.
+                // 2) Expand missing child exit position or add deviation at exit position (only if reachable from parent).
                 bool inBook;
+                bool reachableFromParent;
                 lock (gate)
                 {
                     inBook = _book.Contains(exitKey);
+                    reachableFromParent = inBook
+                        || (_book.TryGetReplies(parentKey, out List<BookEntry>? pr)
+                            && pr.Exists(e => e.Move == OpeningBook.Transform(playedMove, parentSym)));
                 }
 
-                if (!inBook && !exitBoard.IsGameOver)
+                if (!inBook && reachableFromParent && !exitBoard.IsGameOver)
                 {
                     ulong legal = exitBoard.LegalMoves(exitPlayer);
                     if (legal == 0)

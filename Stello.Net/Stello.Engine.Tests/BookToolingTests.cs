@@ -215,6 +215,25 @@ public class BookToolingTests
         // Also check symmetric Start-from-e6 does not crash when first exit is a re-entry back to a book node.
         List<ObservedExit> noCrash = BookExitAnalyzer.Analyze(book, [($"{symC4}{symE3}{symE6}", 0)]);
         Assert.NotNull(noCrash);
+
+        // Rejected dev exit (threshold: 0 against much stronger incumbent) must NOT leave an unreachable orphan exit node in book.
+        OpeningBook orphanCheckBook = BookTestData.ReadText(Header + "d3 c5:193:H:4ply:d4:v5\n");
+        ObservedExit weakDevExit = new(
+            OpeningBook.Canonical(BookTextFormat.Replay("d3e3").Board, BookTextFormat.Replay("d3e3").Player).Key,
+            "d3e3",
+            Ply: 2,
+            IsLeafExit: false,
+            PlayedMove: new Move(Square.Parse("e3")),
+            Count: 10,
+            Reentries: 0,
+            AvgDiscsForMover: -5);
+        ExitRepairResult orphanResult = new BookExitRepair(
+            orphanCheckBook, [weakDevExit], SearchLimits.FixedDepth(4), maxSteps: 5, maxPly: 6, threshold: 0, workers: 1, hashBits: 10)
+            .Run(null, null, 0, CancellationToken.None);
+        Assert.Equal(0, orphanResult.AddedPositions);
+        Assert.Equal(0, orphanResult.AddedMoves);
+        Assert.False(orphanCheckBook.Contains(BookTextFormat.Replay("d3e3").Board, BookTextFormat.Replay("d3e3").Player));
+        Assert.Equal(1, orphanCheckBook.PositionCount);
     }
 
     [Fact]
@@ -253,8 +272,8 @@ public class BookToolingTests
 
         BookStatistics stats = BookAnalysis.Statistics(BookTestData.Master);
         Assert.Equal(0, stats.UnsupportedProofs);
-        Assert.Equal(24, stats.DirectExact);
-        Assert.Equal(139, stats.DirectWinLossDraw);
+        Assert.Equal(2, stats.DirectExact);
+        Assert.Equal(13, stats.DirectWinLossDraw);
         Assert.True(stats.IncompletePositions > 0);
         Assert.True(stats.PreferredLeafExits > 0);
     }

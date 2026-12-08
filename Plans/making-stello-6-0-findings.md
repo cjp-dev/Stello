@@ -1387,3 +1387,44 @@ All matches compare adopted `a1-winner-10m-full.bin` (`B`) against frozen `Stell
   - Extended [BookAnalysis.cs](../Stello.Net/Stello.Engine/BookAnalysis.cs) `BookStatistics` and `Stello.BookTool stats`; read-only check on the repaired `v5` master ([opening-book.txt](../Stello.Net/Book/opening-book.txt), untouched):
     - **`6,000`** positions, **`13,154`** moves, **`7,047`** leaf moves, **`5,971`** incomplete positions, **`2,325`** preferred-leaf exits, **`23`** unlinked known links (`fill --dry-run`: `1` beat candidate `d3c5f6d2c6d6e6c7c3e3 c4` `437 > 356`), direct proofs **`24` Exact / `139` WinLossDraw**, **`0` unsupported proofs** (`Stello.BookTool verify` exit **`0`**).
   - Added [BookToolingTests.cs](../Stello.Net/Stello.Engine.Tests/BookToolingTests.cs); `Stello.Net.slnx -c Release -warnaserror` and `Stello.BookTool.csproj` built with **`0` warnings / `0` errors**; `dotnet test` passed: `Stello.Engine.Tests` **`539/539`**, `Egaroucid.Engine.Tests` **`128/128`** (`8` optional historic `v3.0` skipped), `Stello.Net.Tests` **`127/127`**.
+
+### Item 4: Full `60 s` Flagship `v6` Master Book Build, Gate P7, & Adoption (2026-12-08)
+
+- **Engine, version bump, & safety fix:**
+  - Bumped [OpeningBook.EngineVersion](../Stello.Net/Stello.Engine/OpeningBook.cs#L27) from `5` to `6`, using the adopted Tier 2 `clang-release` engine (`Stello.Cpp/ref/stello_engine_t2.dll`, `SHA-256: F979D6114E6888B599050D874B61C8CEAD47067BDAF8198AB754CFE86F5362EE`).
+  - Fixed an orphan-creation edge case in [BookExitRepair.cs](../Stello.Net/Stello.Engine/BookExitRepair.cs) (step 2 `reachableFromParent` guard so weak `dev` exits rejected by `IsWithinThreshold` at the parent cannot expand unreachable orphan nodes) with unit coverage in [BookToolingTests.cs](../Stello.Net/Stello.Engine.Tests/BookToolingTests.cs).
+- **Stage-by-stage flagship construction pipeline (`Choice A — 60 s/search`, `8` workers, `hb=19`, `6,000`-position cap):**
+  1. **Independent panels & Stage 1 `dev` exit collection (`Stello.BookTool make-panel` + `500 ms` `1t` match):** Built `panel-ply5` (`322` canonical ply-5 starts) and family-disjoint `panel-ply6` (`1,773` canonical ply-6 starts split into `820` dev / `953` eval). Played `empty` (`A`) vs repaired `v5` (`B`) on `panel-ply6-dev-250` (`250` pairs = `500` games, `15m 30s`): `248.5/500` (`49.7 %`, `95 %` CI `48.7–50.7 %`, `0.18` book moves/g) -> aggregated **`71`** unique canonical first `dev` exits via `Stello.BookTool exits`.
+  2. **Stage 2 `trim` (`--hero-loss 100 --opp-loss unlimited --max-ply 30`):** Pruned `6,000 -> 2,105` positions (`4,640` moves, `2,506` leaves, `433` severed edges, `0` unsupported proofs, `verify` exit `0`).
+  3. **Stage 3 `recalc` (`60 s`, `2,498` leaves searched, `1` direct `Exact` retained, `~4h 52m`):** Changed **`4,522`** values and **`384`** first book moves (e.g., `d3c5e6 d2:87 -> f5:200`), upgrading `Heuristic -> WinLossDraw` (`8`) and `Heuristic -> Exact` (`1`).
+  4. **Stage 4 `calclib` (`60 s`, `--threshold 100 --max-ply 30`, `4h 07m`):** Checked `2,084` incomplete positions (populating `2,084` `.devcache.txt` entries), adding **`+329`** moves (`4,640 -> 4,969`), changing `325` backed-up values and **`109`** first book moves.
+  5. **Stage 6A `exit-repair` (`60 s`, `~4m`):** Processed all **`71`** observed canonical `dev` exits (`2,105 -> 2,116` positions, `+11` moves, `9` values changed, `0` first-move changes).
+  6. **Stage 6B `expand` (`60 s`, `--omega 50 --max-ply 28 --priority doe`):** Grew `2,116 -> 6,000` positions (`12,772` moves; cleanly checkpointed and resumed at `4,031 -> 6,000` in `8h 19m`).
+  7. **Stage 7 `fill --verify-beats --time-s 60`:** Linked all **`15`** unlinked known-child transpositions (**`2`** beat candidates both verified promoted, `0` rejected), leaving **`0` unlinked known links**.
+- **Adopted `v6` vs `v5` Master Book Comparison:**
+
+| Metric | `v5` Shipped | `v5` Repaired (`Item 1`) | **`v6` Adopted (`Item 4`)** |
+|---|---:|---:|---:|
+| Positions / Moves | `6,000` / `13,154` | `6,000` / `13,154` | **`6,000` / `12,787`** |
+| Binary size (raw / brotli / Base64) | `114,169` B / — / `152,228` chars | `114,087` B / — / — | **`110,060` B** (`-4,109` B) / `31,865` B (`38,300` gzip) / **`146,748` chars** |
+| Leaf moves (search limit / engine) | `7,047` (`60s:v5` + `41` inherited) | `7,047` (`7,006` `60s:v5`, `41` unknown) | **`6,666`** (all `60s:v6`) |
+| BackedUp moves / Max ply | `6,107` / `31` | `6,107` / `31` | **`6,121`** / `31` |
+| Preferred-leaf exits / Unlinked links | `2,317` / `23` | `2,325` / `23` | **`2,034`** / **`0`** |
+| Direct proofs (`Exact` / `WLD`) | `24` / `139` (`+41` unsupported) | `24` / `139` (`0` unsupported) | **`2`** / **`13`** (**`0` unsupported**) |
+| Replies to `d3` | `c5 (81), c3 (-62), e3 (-500)` | `c5 (81), c3 (-62), e3 (-500)` | **`c5 (200), c3 (-6), e3 (-512)`** |
+
+  - `Stello.BookTool compare` (`v5` shipped -> `v6` adopted): **`6,960`** values changed across shared lines and **`671`** shared positions changed their first book move.
+- **Gate P7 Book-On Strength Matches (`500 ms` `1t` `hash-bits=19` `--workers 8`, `v5` shipped [`A`] vs `v6` [`B`], variety `0`):**
+
+| Match Panel (Color-Swapped) | Pairs (Games) | Score (`v6`) | `95 %` CI | Discs/g | Book moves/g (`A` -> `B`) | Search time saved | Result |
+|---|---:|---:|---|---:|---:|---:|---|
+| **Independent `panel-ply5`** (all canonical ply-5) | `322` (`644`) | `317.5 / 644` (`49.3 %`) | `48.2 %–50.4 %` | `-0.1` | `0.49 -> 0.50` (`+0.02`) | `+0.01 s/g` (`7.25 -> 7.24 s`) | **Statistical tie** |
+| **Independent `panel-ply6-eval-300`** (disjoint ply-6) | `300` (`600`) | `306.0 / 600` (`51.0 %`) | `49.6 %–52.4 %` | `0.0` | `0.17 -> 0.18` (`0.00`) | `+0.01 s/g` (`7.17 -> 7.16 s`) | **Statistical tie** |
+| **Diagnostic `compare-v5-to-v6`** (`671` changed-move starts) | `671` (`1,342`) | **`735.5 / 1,342` (`54.8 %`)** | **`53.3 %–56.3 %`** | **`+0.4`** | **`1.20 -> 1.40` (`+0.20`)** | **`+0.09 s/g` (`5.09 -> 5.00 s`)** | **`v6` stronger** |
+
+  - **Gate P7 verdict:** On independent shallow panels (`panel-ply5` `49.3 %` and `panel-ply6-eval-300` `51.0 %`; combined `623.5 / 1,244 = 50.1 %`), `v6` and `v5` are statistically tied because `~80–85 %` of arbitrary ply-5/6 boards fall outside both books' `heroLoss <= 100` selective repertoires (`< 0.5` book moves/g). On the **`671`-start changed-move diagnostic**, `v6` wins decisively at **`54.8 %`** (`95 %` CI `53.3 %–56.3 %`, `+0.4` discs/g, `+0.20` book moves/g, `+0.09 s/g` saved). Adopting `v6` is justified by the decisive `54.8 %` shared-repertoire gain, smaller binary (`-4,109` B), `0` unsupported proofs, `0` unlinked known links, fewer preferred-leaf exits (`2,034` vs `2,317`), and uniform `60 s` Stello 6.0 searches. *(Gate P7's varied-play tests were deferred with Item 2 to [making-stello-7-0-plan.md](making-stello-7-0-plan.md).)*
+- **Payload Parity, Upgrade Paths, & Verification (`0` Warnings):**
+  - Adopted [opening-book.txt](../Stello.Net/Book/opening-book.txt) & rebuilt [opening-book.bin](../Stello.Net/Book/opening-book.bin) (`110,060` B, `38,300` B gzip, `31,865` B brotli, `146,748` Base64 chars; `SHA-256: 57F6ED58EC08610A8FFFB91B31C030D0D73F0DF6072A91441A71A6D319BCAF59`).
+  - Verified exact byte/SHA-256 parity across `Stello.Net/Book/opening-book.bin`, desktop build & `dotnet publish` `Data/OPENING`, `Stello.Web/wwwroot/data/OPENING.bin`, and `Stello.Web` `dotnet publish` `wwwroot/data/OPENING.bin`; `Stello.BookTool verify` exited **`0`** (`0` warnings, `0` errors) against the tracked binary and both published desktop/web payloads.
+  - Updated [OpeningBookTests.cs](../Stello.Net/Stello.Engine.Tests/OpeningBookTests.cs) (`d3 -> c5` value `200`, `v6` main line), [BookToolingTests.cs](../Stello.Net/Stello.Engine.Tests/BookToolingTests.cs) (`DirectExact = 2`, `DirectWinLossDraw = 13`), and [BenchmarkTests.cs](../Stello.Net/Stello.Engine.Tests/BenchmarkTests.cs) (`StartsV6File_HoldsPrefixFreeBalancedBookLines` validates structural prefix-freedom, legality, and recorded values without requiring `v5`-derived `starts-v6.txt` — kept frozen for Phase 8 — to remain inside `v6`), plus added fresh-install and saved-book upgrade tests in [SettingsAndBookTests.cs](../Stello.Net/Stello.Net.Tests/SettingsAndBookTests.cs) (`Load_PrefersSavedUserBookOverShippedBook`) and [WebHostTests.cs](../Stello.Net/Stello.Net.Tests/WebHostTests.cs) (`StartupBook_LoadsShippedBookWhenEmpty_AndPreservesSavedUserBookOnUpgrade`).
+  - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror`: **`0` warnings, `0` errors**; `dotnet test Stello.Net/Stello.Net.slnx -c Release -warnaserror`: `Stello.Engine.Tests` **`539/539`**, `Stello.Net.Tests` **`129/129`**, `Egaroucid.Engine.Tests` **`128/128`** (`8` optional historic `v3.0` skipped).

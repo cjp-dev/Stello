@@ -22,8 +22,9 @@ public sealed class OpeningBook
     /// Bumped by hand when a change to the evaluation or the search changes the values it finds. Versions 3 and 4 are
     /// Stello 2.0, whose heuristic values are in 1/100 disc: 3 the first 2.0 release, 4 with the phase 5 search
     /// (docs chapters 22 and 23). Version 5 is Stello 5.0 (C++ search, egaroucid16 + mobility evaluation).
+    /// Version 6 is Stello 6.0 (Phase 2–5 speed/search/endgame + Tier 2 stello16 + 2D mobility evaluation).
     /// </summary>
-    internal const int EngineVersion = 5;
+    internal const int EngineVersion = 6;
 
     internal const Player RootPlayer = Player.White;
 
