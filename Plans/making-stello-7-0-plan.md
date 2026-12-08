@@ -1,4 +1,4 @@
-# Stello 7.0: evaluation and opening book play-time features
+# Stello 7.0: evaluation and opening book
 
 This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans/making-stello-7-0-findings.md`, will be created when Stello 7.0 starts and updated after every phase. Planned branch: `feature/stello-7.0`, from `main` (Stello 6.0 release, tagged `v6.0`).
 
@@ -11,13 +11,15 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   - Scaling clean `d14`/exact data across `0.2M → 2.3M → 5.4M` positions per disc (`Track A2` → `Tier 1` → `Tier 2`) reduced `Common 50+` MAE by only `0.016` discs (`3.5590 → 3.5429`) from Tier 1 to Tier 2 and flattened `2,000 ms 1t` head-to-head play (`-3` Elo, `+0.1` discs), demonstrating additive linear-table model-bias saturation rather than sample scarcity.
   - Both planned 7.0 tracks start with the clean Stage 0 splits and **`237,445,512`** D4-deduped Train/Validation samples (`113,576,191` relabeled `s01..s03` + `92,266,121` self-play/book/pass roots `s01..s09` + `31,603,200` sibling children) already persisted in `Training data/stello-v6-flagship` (`5.319 GB`, **`0` D4-canonical overlaps** with Stage 0 `Split.Test`) alongside the **Ryzen 7 7800X3D + NVIDIA GeForce RTX 4080** workstation.
   - Frozen Tier 2 reference `Stello.Cpp/ref/stello_engine_t2.dll` (and the future `v6.0` release binary `stello_engine_v6.dll`) serves as the exact control baseline.
+- **Where Stello 6.0 leaves the opening book:** Phase 7 adopted the `60 s` flagship `v6` book in [opening-book.txt](../Stello.Net/Book/opening-book.txt) / [opening-book.bin](../Stello.Net/Book/opening-book.bin) (`6,000` positions, `12,787` moves, `6,666` leaves all `60s:v6`, `110,060` B raw / `31,865` B brotli / `146,748` Base64 chars, `0` unsupported proofs, `0` unlinked known links, `2,034` preferred-leaf exits; `54.8 %` vs `v5` on `671` changed-move shared starts and statistically tied `49.3 %` / `51.0 %` on independent ply-5 / ply-6 panels).
 
 ## Decisions (initial Stello 7.0 scope)
-- **Current scope — Evaluation (2 items deferred from Stello 6.0 Phase 6) + Opening Book play-time features (deferred from Stello 6.0 Phase 7 Item 2):**
+- **Current scope — Evaluation (2 items deferred from Stello 6.0 Phase 6) + Opening Book (play-time features deferred from Stello 6.0 Phase 7 Item 2 + `10,000`-position `v7` expansion):**
   1. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit).
   2. **Evaluation — NNUE / neural evaluation experiment** (RTX 4080 GPU training with zero-dependency C++20 SIMD / WASM runtime inference).
   3. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints).
-  *(Additional Stello 7.0 phases — speed, threads, search, endgame, further book construction — may be added later as needed.)*
+  4. **Opening book — Expand the master opening book to `10,000` positions (`v7`)** (recalculating and extending from `6,000` to `10,000` positions with the final Stello 7.0 evaluator/engine, targeting broader midgame/exit coverage and browser footprint verification).
+  *(Additional Stello 7.0 phases — speed, threads, search, endgame — may be added later as needed.)*
 - **Zero-dependency runtime & Zen 4 discipline:** Keep inference in `Stello.Cpp` **100 % free of external runtime dependencies** (using optional Python/PyTorch/CUDA tooling on the RTX 4080 alongside `Stello.Trainer` only offline during training) and preserve **`zmm = 0`** in `x86-64-v4` Zen 4 dispatch.
 - **Desktop/Web split policy:** Allow a separate desktop vs web evaluator (`stello-eval-desktop.bin` / `stello-eval-web.bin`) **only** if both native desktop and browser WASM measurements independently justify maintaining two models and two disjoint MPC/MPC-end fits.
 
@@ -72,8 +74,8 @@ Explore non-linear and compact neural evaluation paths on the RTX 4080 against t
 
 ---
 
-## Phase 2: opening book (play-time features & TT hint policy)
-Moved from Stello 6.0 Phase 7 Item 2 so Stello 6.0 can proceed directly to targeted construction upgrades and the `v6` master book rebuild. Keep default competitive play unchanged and evaluate runtime book features carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
+## Phase 2: opening book (`10,000`-position `v7` expansion, play-time features, & TT hints)
+Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master book from `6,000` to **`10,000` positions** after Phase 1's new Stello 7.0 evaluator settles. Keep default competitive play unchanged and evaluate runtime book features and construction choices carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
 
 1. **Opt-in varied opening play ([Opening book improvment.md](Opening%20book%20improvment.md) Phase 4):**
    - Treat variety/randomness strictly as an **opt-in playing feature**, not an Elo claim. Margin `0` (default) must preserve [OpeningBook.TryGetMove](../Stello.Net/Stello.Engine/OpeningBook.cs#L98) identically (random symmetric Black first move, then first stored move even on ties).
@@ -84,8 +86,14 @@ Moved from Stello 6.0 Phase 7 Item 2 so Stello 6.0 can proceed directly to targe
 3. **`book_feed_hash` TT move hints only (no partial-book cutoffs):**
    - Unlike Edax (`book.c:1142`, which seeds from book hits with full search metadata), Stello exits on a book miss (and Stello 6.0 Phase 4 Item `2C` rejected a dedicated `pv_table`).
    - Prototype **move-ordering hints only** from reachable known book children into the unified TT — **never** write partial-book minimax estimates as search cutoff bounds or invent depths. Measure later hits, ordering cutoffs, latency, and eviction of normal search entries; consider certified compatible bounds only separately (relying on Stello 6.0 Phase 7 Item 1's strict proof provenance).
+4. **Expand the master opening book to `10,000` positions (`v7`, after Phase 1 evaluation settles):**
+   - Freeze `v6` as baseline (`Stello.Net/Book/opening-book.{txt,bin}`) and bump `OpeningBook.EngineVersion` from `6` to `7` so searches use the final Stello 7.0 evaluator/engine (`clang-release`, `hb=19`).
+   - Checkpoint the full pipeline (`trim → recalc → calclib → exit-repair → expand → fill --verify-beats`) up to **`10,000` positions**, leveraging persistent `.devcache.txt` caching and observed `dev`-exit repair (`Stello.BookTool make-panel` / `match --log-games` / `exits` / `exit-repair`). Evaluate `doe` vs `uncertainty` expansion priority (`--priority`) cleanly and ensure `0` unsupported proofs and `0` unlinked known links at completion.
+   - Measure the larger binary's raw, gzip, brotli, and Base64 `localStorage` footprint (`v6`: `110,060` B / `31,865` B brotli / `146,748` chars; keep `localStorage` headroom well within browser limits) and verify exact SHA-256 parity across tracked `opening-book.bin`, desktop `Data/OPENING`, and web `wwwroot/data/OPENING.bin` build/publish outputs without touching frozen `starts-v6.txt`.
+   - Benchmark `v7` vs frozen `v6` at `500 ms` (`1t`, color-swapped, variety `0`) using the same final 7.0 engine on independent symmetry-deduplicated shallow panels (`make-panel` ply-5 and family-disjoint ply-6) plus the `compare` changed-move shared diagnostic, reporting book moves/game, preferred-leaf exit counts, and time saved.
 
-**Gate B7 (Opening book play-time gate):**
+**Gate B7 (Opening book gate):**
+- **Master `v7` (`10,000` positions) & payload parity:** `Stello.BookTool verify` exits `0` (`0` warnings, `0` errors, `0` unsupported proofs, `0` unlinked known links) on `opening-book.txt`, `opening-book.bin`, and published desktop/web payloads; Base64 `localStorage` size fits safely and desktop/web user-book upgrade tests preserve saved user games; `v7` vs `v6` shows competitive or improved book-on play on independent panels and the changed-move diagnostic with higher book depth/coverage.
 - **Varied play & default safety:** Margin `0` is 100 % bit-identical to `OpeningBook.TryGetMove`; opt-in nonzero variety passes seeded unit tests (including `Unknown` sentinel, solved-boundary, and cumulative-loss guards) without UI/Web regression.
 - **Live verification & TT hints:** No added latency or playing-strength regression at `500 ms` / `2,000 ms` (`book=on`), cleanly reverted if live overhead or TT eviction outweighs any savings.
 
@@ -96,7 +104,7 @@ Moved from Stello 6.0 Phase 7 Item 2 so Stello 6.0 can proceed directly to targe
 |---|---|
 | Phase 1.1 (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; improved fixed-depth exact regret (`selective=off`) & `Split.Test` accuracy vs `Stello 6.0`; clean `Split.Mpc` tail check; `500 ms` `1,174` g (CI > `50 %`) + `2 s` `600` g + `8t` matches won; 0 warnings / `zmm = 0` |
 | Phase 1.2 (NNUE / neural eval) | Same-data comparison vs Item 1 / `Stello 6.0`; exact `selective=off` move regret & real in-search accumulator speed measured; dedicated `Split.Mpc` refit; `500 ms` `1,174` g + `2 s` `600` g + `8t` matches + WASM transfer/init/RAM/speed gates met; 0 warnings / `zmm = 0` |
-| Phase 2 (Book play-time & TT hints) | Margin `0` unchanged; seeded variety tests (incl. `Unknown` & cumulative loss) pass; offline bridge & `book_feed_hash` move hints validated without cutoff corruption or timed regressions; 0 warnings / `zmm = 0` |
+| Phase 2 (Book `10k` `v7`, play-time, & TT hints) | `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated; margin `0` unchanged, seeded variety tests pass, offline bridge & `book_feed_hash` validated; 0 warnings / `zmm = 0` |
 
 **Tools:**
 - `Stello.Trainer` (`relabel-a1`, `selfplay-a1`, `verify-split-v6`, `train`, `eval-regret`, `audit-2b`, `report`, `mpc`, `mpc-end`) + optional **RTX 4080** PyTorch/CUDA training scripts;
