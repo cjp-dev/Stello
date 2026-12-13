@@ -161,7 +161,7 @@ internal static class MatchCommands
     /// <summary>
     /// A side such as <c>time-ms=100</c>, <c>depth=8</c>, <c>game-s=60,hash-bits=20,name=new,opt=ybwc=off</c> or
     /// <c>engine=egaroucid,time-ms=100,book=on</c>. The engines are <c>stello</c> (the current C++ engine, the
-    /// default), <c>stello-v5</c> (Stello 5.0 in C++, preserved), <c>stello-v4</c> (Stello 4.0 in C++, preserved),
+    /// default), <c>stello-v6</c> (Stello 6.0 in C++, preserved), <c>stello-v5</c> (Stello 5.0 in C++, preserved), <c>stello-v4</c> (Stello 4.0 in C++, preserved),
     /// <c>stello-v3</c> (Stello 3.1 in Rust, preserved), <c>stello-v2</c> (Stello 2.0's C# engine, frozen),
     /// <c>stello-v1</c> (Stello 1, frozen), <c>stello-lib</c> (a separate native library), <c>edax</c> (native C Edax),
     /// <c>egaroucid</c> (the C# port) and <c>egaroucid-cpp</c> (native C++ Egaroucid).
@@ -211,12 +211,13 @@ internal static class MatchCommands
                         "stello-v3" => EngineKind.StelloV3,
                         "stello-v4" => EngineKind.StelloV4,
                         "stello-v5" => EngineKind.StelloV5,
+                        "stello-v6" => EngineKind.StelloV6,
                         "stello-lib" => EngineKind.StelloLibrary,
                         "edax" => EngineKind.Edax,
                         "edax-avx" => EngineKind.EdaxAvx,
                         "egaroucid" => EngineKind.Egaroucid,
                         "egaroucid-cpp" => EngineKind.EgaroucidCpp,
-                        _ => throw new ArgumentException($"engine must be stello, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, stello-lib, edax, edax-avx, egaroucid or egaroucid-cpp in the side \"{text}\"."),
+                        _ => throw new ArgumentException($"engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, stello-lib, edax, edax-avx, egaroucid or egaroucid-cpp in the side \"{text}\"."),
                     };
                     break;
                 case "lib":
@@ -302,7 +303,7 @@ internal static class MatchCommands
         bool egaroucid = engine == EngineKind.Egaroucid;
         bool egaroucidAny = engine is EngineKind.Egaroucid or EngineKind.EgaroucidCpp;
         bool library = engine == EngineKind.StelloLibrary;
-        bool nativeRef = engine is EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5;
+        bool nativeRef = engine is EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5 or EngineKind.StelloV6;
         bool externalNative = engine is EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EgaroucidCpp;
         if (mode is null)
         {
@@ -321,9 +322,10 @@ internal static class MatchCommands
                 EngineKind.StelloV3 => "stello-v3",
                 EngineKind.StelloV4 => "stello-v4",
                 EngineKind.StelloV5 => "stello-v5",
+                EngineKind.StelloV6 => "stello-v6",
                 _ => "stello-lib",
             };
-            bool allowEvalForGap = engine == EngineKind.StelloV5 && stdLevel is <= 6;
+            bool allowEvalForGap = engine is (EngineKind.StelloV5 or EngineKind.StelloV6) && stdLevel is <= 6;
             string? unsupported = new[] { "book-file", "book-acc", "seed", "time-strict", "eval", "soft-pct", "mpc", "selective", "ybwc", "opt" }
                 .Where(k => !(allowEvalForGap && k == "eval"))
                 .FirstOrDefault(keys.Contains);
@@ -362,9 +364,9 @@ internal static class MatchCommands
         }
 
         // Only native engines search with threads; the frozen C# engines and Egaroucid port use 1.
-        if (keys.Contains("threads") && engine is not (EngineKind.Stello or EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EgaroucidCpp))
+        if (keys.Contains("threads") && engine is not (EngineKind.Stello or EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5 or EngineKind.StelloV6 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EgaroucidCpp))
         {
-            throw new ArgumentException($"threads is only for engine=stello, stello-v5, stello-v4, stello-v3, stello-lib, edax, edax-avx or egaroucid-cpp (side \"{text}\").");
+            throw new ArgumentException($"threads is only for engine=stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-lib, edax, edax-avx or egaroucid-cpp (side \"{text}\").");
         }
 
         if (keys.Contains("ybwc") && engine != EngineKind.Stello)
@@ -381,11 +383,11 @@ internal static class MatchCommands
         {
             ("depth", !egaroucidAny, "engine=stello, stello-v2, stello-v1, edax and edax-avx"),
             ("level", egaroucidAny, "engine=egaroucid and egaroucid-cpp"),
-            ("std-level", engine is EngineKind.Stello or EngineKind.StelloV5 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.Egaroucid or EngineKind.EgaroucidCpp,
-                "engine=stello, stello-v5, edax, edax-avx, egaroucid and egaroucid-cpp"),
+            ("std-level", engine is EngineKind.Stello or EngineKind.StelloV6 or EngineKind.StelloV5 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.Egaroucid or EngineKind.EgaroucidCpp,
+                "engine=stello, stello-v6, stello-v5, edax, edax-avx, egaroucid and egaroucid-cpp"),
             ("book-acc", egaroucid, "engine=egaroucid"),
             ("seed", egaroucid, "engine=egaroucid"),
-            ("eval", engine == EngineKind.Stello || (engine == EngineKind.StelloV5 && stdLevel is <= 6), "engine=stello"),
+            ("eval", engine == EngineKind.Stello || (engine is (EngineKind.StelloV5 or EngineKind.StelloV6) && stdLevel is <= 6), "engine=stello"),
             ("book-file", !egaroucidAny, "engine=stello, stello-v2, stello-v1, edax and edax-avx"),
             ("time-strict", egaroucid, "engine=egaroucid"),
             ("soft-pct", engine == EngineKind.Stello, "engine=stello"),
@@ -399,9 +401,11 @@ internal static class MatchCommands
             }
         }
 
-        if (stdLevel is int stdLvl && engine == EngineKind.StelloV5 && stdLvl <= 6 && evalFile is null)
+        if (stdLevel is int stdLvl && engine is (EngineKind.StelloV5 or EngineKind.StelloV6) && stdLvl <= 6 && evalFile is null)
         {
-            throw new ArgumentException($"engine=stello-v5 with std-level={stdLvl} needs eval=<v5-eval.bin> for the C# midgame gap.");
+            string engineLabel = engine == EngineKind.StelloV6 ? "stello-v6" : "stello-v5";
+            string evalLabel = engine == EngineKind.StelloV6 ? "v6" : "v5";
+            throw new ArgumentException($"engine={engineLabel} with std-level={stdLvl} needs eval=<{evalLabel}-eval.bin> for the C# midgame gap.");
         }
 
         SearchLimits limits = mode switch
@@ -468,8 +472,11 @@ internal static class MatchCommands
                 EngineKind.StelloV3 => ResolvedNativeSide(name ?? text, limits, bits, description, "Rust", StelloLibrary.ResolveV3()),
                 EngineKind.StelloV4 => ResolvedNativeSide(name ?? text, limits, bits, description, "C++", StelloLibrary.ResolveV4()),
                 EngineKind.StelloV5 => stdLevel is int v5StdLevel
-                    ? StdLevelV5Side(name ?? text, limits, bits, description, StelloLibrary.ResolveV5(), v5StdLevel, evalFile)
+                    ? StdLevelNativeRefSide(name ?? text, limits, bits, description, StelloLibrary.ResolveV5(), v5StdLevel, evalFile)
                     : ResolvedNativeSide(name ?? text, limits, bits, description, "C++", StelloLibrary.ResolveV5()),
+                EngineKind.StelloV6 => stdLevel is int v6StdLevel
+                    ? StdLevelNativeRefSide(name ?? text, limits, bits, description, StelloLibrary.ResolveV6(), v6StdLevel, evalFile)
+                    : ResolvedNativeSide(name ?? text, limits, bits, description, "C++", StelloLibrary.ResolveV6()),
                 EngineKind.StelloLibrary => StelloLibrarySide(name ?? text, limits, bits, description, libraryFile!, librarySha256!),
                 _ => stdLevel is int stelloStdLevel
                     ? StdLevelStelloSide(name ?? text, limits, bits, book, description, evalFile, softTimePercent, probCutPercent, ybwc, stelloStdLevel)
@@ -550,7 +557,7 @@ internal static class MatchCommands
             CreatePlayer: () => new StelloLibraryMatchPlayer(resolved.FullPath, resolved.Hash, bits),
             Description: $"Stello {resolved.VersionText} ({language}), {description}, SHA-256 {resolved.Hash}");
 
-    private static MatchSide StdLevelV5Side(string name, SearchLimits limits, int bits, string description,
+    private static MatchSide StdLevelNativeRefSide(string name, SearchLimits limits, int bits, string description,
         (string FullPath, string Hash, string VersionText) resolved, int level, string? evalFile)
     {
         EvalWeights? gapEval = level <= 6 && evalFile is not null ? PatternOptions(evalFile).Pattern : null;
@@ -710,6 +717,9 @@ internal enum EngineKind
 
     /// <summary>Stello.Cpp 5.0 (<c>stello_engine_v5</c>), preserved as the 5.0 baseline.</summary>
     StelloV5,
+
+    /// <summary>Stello.Cpp 6.0 (<c>stello_engine_v6</c>), preserved as the 6.0 baseline.</summary>
+    StelloV6,
 
     /// <summary>A separately loaded Stello native library.</summary>
     StelloLibrary,

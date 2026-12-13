@@ -25,6 +25,8 @@ public sealed class StelloLibraryMatchTests(ReferenceLibraryFixture fixture) : I
     [InlineData("engine=stello-v4,depth=1,opt=ybwc=off", "no book or search switches")]
     [InlineData("engine=stello-v5,depth=1,book=on", "no book or search switches")]
     [InlineData("engine=stello-v5,depth=1,opt=ybwc=off", "no book or search switches")]
+    [InlineData("engine=stello-v6,depth=1,book=on", "no book or search switches")]
+    [InlineData("engine=stello-v6,depth=1,opt=ybwc=off", "no book or search switches")]
     [InlineData("engine=edax,depth=1,book=on", "no book or search switches")]
     [InlineData("engine=edax,level=5", "only for engine=egaroucid")]
     [InlineData("engine=edax-avx,depth=1,book=on", "no book or search switches")]
@@ -77,6 +79,57 @@ public sealed class StelloLibraryMatchTests(ReferenceLibraryFixture fixture) : I
 
         Assert.Equal(4, result.Depth);
         Assert.True(result.Nodes > 0);
+    }
+
+    [Fact]
+    public void StelloV6_LoadsSearchesAndTearsDownAlongsideCurrentAndV5()
+    {
+        string repoRef = System.IO.Path.Combine(Program.RepositoryFolder(), "Stello.Cpp", "ref",
+            OperatingSystem.IsWindows() ? "stello_engine_v6.dll" : OperatingSystem.IsMacOS() ? "libstello_engine_v6.dylib" : "libstello_engine_v6.so");
+        if (!File.Exists(repoRef))
+        {
+            return;
+        }
+
+        (string v6Path, string v6Hash, string v6Version) = StelloLibrary.ResolveV6();
+        Assert.Equal("6.0.0", v6Version);
+        using (StelloLibrary v6Lib = StelloLibrary.Open(v6Path, v6Hash))
+        {
+            Assert.Equal(60_000u, v6Lib.Version);
+        }
+
+        MatchSide v6Side = MatchCommands.ParseSide("engine=stello-v6,depth=4,name=v6");
+        using var v6Player = Assert.IsType<StelloLibraryMatchPlayer>(v6Side.NewPlayer());
+        var current = new SearchEngine(10);
+        var limits = SearchLimits.FixedDepth(4, useOpeningBook: false, hashBits: 10);
+
+        v6Player.NewGame();
+        EngineSearchResult v6Result = v6Player.ChooseMove(EngineBoard.Initial, Player.Black, limits, CancellationToken.None);
+        EngineSearchResult currentResult = current.Search(EngineBoard.Initial, Player.Black, limits);
+
+        Assert.Equal(4, v6Result.Depth);
+        Assert.True(v6Result.Nodes > 0);
+        Assert.NotNull(v6Result.Move.Square);
+        Assert.True(EngineBoard.Initial.IsLegal(Player.Black, v6Result.Move.Square.Value));
+        Assert.NotNull(currentResult.Move.Square);
+
+        string v5Ref = System.IO.Path.Combine(Program.RepositoryFolder(), "Stello.Cpp", "ref",
+            OperatingSystem.IsWindows() ? "stello_engine_v5.dll" : OperatingSystem.IsMacOS() ? "libstello_engine_v5.dylib" : "libstello_engine_v5.so");
+        if (File.Exists(v5Ref))
+        {
+            MatchSide v5Side = MatchCommands.ParseSide("engine=stello-v5,depth=4,name=v5");
+            using var v5Player = Assert.IsType<StelloLibraryMatchPlayer>(v5Side.NewPlayer());
+            v5Player.NewGame();
+            EngineSearchResult v5Result = v5Player.ChooseMove(EngineBoard.Initial, Player.Black, limits, CancellationToken.None);
+            Assert.Equal(4, v5Result.Depth);
+            Assert.True(v5Result.Nodes > 0);
+        }
+
+        // Also verify BenchSearcher resolves --engine stello-v6 and disposes cleanly.
+        using BenchSearcher bench = BenchSearcher.Create(Options.Parse(["--engine", "stello-v6", "--hash-bits", "10"]), limits, "depth 4");
+        EngineSearchResult benchResult = bench.Search(new BenchmarkPosition("init", EngineBoard.Initial, Player.Black, null, []));
+        Assert.Equal(4, benchResult.Depth);
+        Assert.Equal(v6Result.Nodes, benchResult.Nodes);
     }
 
     [Fact]
