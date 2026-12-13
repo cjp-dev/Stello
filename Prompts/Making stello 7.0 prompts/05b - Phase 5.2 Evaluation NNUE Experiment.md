@@ -1,0 +1,63 @@
+# Stello 7.0 Prompt 05b — Phase 5.2: NNUE / Neural Evaluation & `Edax AVX` Checkpoint #3
+
+- **Recommended Agent:** **Carbon** (`High` effort)
+- **Session Mode:** **Fresh conversation (start a new agent)**
+- **Branch:** `feature/stello-7.0`
+- **Phase Gate:** **Gate E7 (Final Evaluation)** + **Edax AVX Progress Checkpoint #3** (`500 ms 8t` & `1t`)
+
+---
+
+## Role & Mission
+
+You are executing **Phase 5 Item 2 (`5.2`: NNUE / Neural Evaluation Experiment)** of `Plans/making-stello-7-0-plan.md` using the workstation's **NVIDIA GeForce RTX 4080** for offline GPU training and **zero-dependency C++20 SIMD / WebAssembly** for runtime inference. Compete strictly on **identical boards and labels** against both `Stello 6.0` Tier 2 AND Prompt `05a`'s linear champion (`Phase 5.1`). You must test in-order **`2A` (zero leaf matmul enumerated tables) → `2B` (pattern-embedding NNUE desktop candidate) → `2C` (compact square-input WASM NNUE) → `2D` (conditional dual evaluator)** under honest equal-clock matches, and settle whether Stello 7.0 ships a single unified evaluator or separate desktop/web models before Phase 6 rebuilds the `10k` opening book.
+
+---
+
+## 1. Mandatory Onboarding Reads (Read First)
+
+1. Read the **latest** `"Content and state of the Stello project as of *.md"` in the repository root.
+2. Read `Plans/making-stello-7-0-findings.md` (Phase 0–4 engine + Prompt `05a` Tier 3+ corpus/linear ceiling results + exact `.bin` control paths).
+3. Read `Plans/making-stello-7-0-plan.md` **`## Decisions`** (Zero-dependency runtime, Desktop/Web split policy), **`## Phase 5: evaluation` Item 2 (`2A`–`2E`)**, and **`Gate E7`**.
+4. Check available Python/CUDA/PyTorch environment on Windows + RTX 4080 VRAM/idle status via quick read-only probe, and review `Stello.Cpp/src/eval/` (`weights.hpp`, `patterns.hpp`, `eval.hpp`) + `Stello.Cpp/src/search/kernel.hpp`.
+
+---
+
+## 2. Phase 5.2 Escalation Order (`2A → 2E`) & Hardware Discipline
+
+Follow this exact progression — **do not skip straight to big dense networks without establishing `2A` and incremental accumulator costs**:
+
+1. **2A — Offline per-pattern small-network training → enumerated `STELLOEV` lookup tables (`0 %` leaf matmul):**
+   - Following Takuto Yamana's IEEE ToG paper (*"Compressing the Evaluation Function With Small-Scale Deep Learning on Othello"*, `10.1109/TG.2025.3624825`), train small shared D4/shape-symmetric MLPs on RTX 4080 mapping ternary configuration + stage + symmetry-invariant context to pattern weights, enumerate every finite entry offline, and export to `Stello`'s existing `STELLOEV` v4 table format.
+   - Compare directly on **identical data** against `05a`'s linear table (`Split.Test` MAE, rare `< 10` / medium `10..49` generalization, exact regret `selective=off`, WASM init latency/RAM if generated at startup).
+2. **2B — Pattern-Embedding NNUE (Desktop strength candidate):**
+   - Avoid `60` separate `320k`-entry sparse embedding tables; start with a compact phase-shared / phase-bucketed trunk (`SCReLU` / `CReLU`, `int8`/`int16` quantization using AVX-512VL/VNNI `vpdpbusd` on `V4` — strictly **`zmm = 0`!** — and AVX2 `vpmaddubsw` on `V3` + `Portable`/WASM fallbacks) → small hidden `L2[16–32]` → phase-bucketed output.
+   - Measure **real in-search incremental accumulator updates** across disc flips (`advance`), side-to-move changes, passes, and sibling `eval_and_sort` inside `Search`/`Endgame` (NEVER trust isolated dense-layer microbenchmarks alone!). Compare fixed-depth `selective=off` regret + equal-clock `starts-v6.txt` play against `05a`.
+3. **2C — Compact Square-Input NNUE (WebAssembly packaging candidate):**
+   - Test a square-input incremental accumulator (`Othello-Zero` / `neural-reversi` style) targeting **`1–3 MB` brotli WASM download** (vs `8.58 MiB` brotli linear `v6.0`). Judge strictly on **BOTH smaller transfer size AND equal/stronger browser move speed & playing strength** (`engine.test.mjs` / `engine-mt.test.mjs` Node benchmarks).
+4. **2D — Small/Big Dual Evaluator (conditional, last only):**
+   - Pursue **ONLY** if a larger NNUE first proves meaningfully lower fixed-depth exact move regret than the fast evaluator. Measure phase/window disagreement, test cheap-model ordering first, keep heuristic bounds strictly out of `SEL_EXACT` solver entries, and maintain unified TT score compatibility.
+5. **2E — Mandatory controls, `Split.Mpc` refits, & Packaging Decision:**
+   - For every promising candidate: *(i)* measure fixed-depth `selective=off` exact regret (`midgame-exact.txt` + `Split.Test`); *(ii)* refit dedicated `Split.Mpc` & `mpc-end` error models + verify tail exceedances; *(iii)* run user-approved `starts-v6.txt` matches (`500 ms` `1,174` g CI > `50 %`, `2,000 ms` `600` g, `8t`).
+   - Decide explicitly using measurements whether Stello 7.0 ships: *(a)* a single unified evaluator (`stello-eval.bin`), OR *(b)* separate desktop (`stello-eval-desktop.bin`) + web (`stello-eval-web.bin`) models with independent `ProbCutErrors` / `EndProbCutErrors` fits (update `embed_eval.cmake` / C# reader / tests cleanly if split).
+
+---
+
+## 3. Bounded Discovery, Guardrails & Checkpoint #3
+
+- **Bounded evidence-gated discovery:** Neural architectures, quantization tricks, or training regularizers backed by `Split.Test`/`Val` regret and in-search cycle telemetry are welcome; keep runtime `Stello.Cpp` **100 % free of external runtime libraries** (`ONNX`, `libtorch`, etc. are strictly forbidden in `Stello.Cpp`; GPU Python/PyTorch stays offline in git-ignored or clean training scripts). Never commit GPU `.pt`/`.ckpt` weights or `Training data/`.
+- **Long-run approval (Working Rule #1):** Always ask the user with time estimates before multi-hour RTX 4080 training sweeps, `starts-v6.txt` matches, or WASM full AOT checks. Check RTX 4080 + CPU idle state before every run.
+
+### Edax AVX Progress Checkpoint #3 (Final Post-Evaluation Strength Check)
+With the chosen **Stello 7.0 final evaluation** (`05a` linear or `05b` NNUE) integrated and `Split.Mpc` refitted, propose to the user running:
+1. `Stello 7.0 Phase 5` vs `edax-avx` (`Edax AVX 4.5.7`) at **`500 ms 8t`** (`1,174` g, `--workers 1`, `~3h 20m`).
+2. `Stello 7.0 Phase 5` vs `edax-avx` at **`500 ms 1t`** (`1,174` g, `--workers 8`, `~28m`), plus `stello-v6` (`500 ms 8t` & `1t`) and `std-level` L1/L5/L10 non-selective eval matches (`stello-v7` candidate vs `stello-v6`, `edax-avx`, `egaroucid-cpp`).
+
+---
+
+## 4. End-of-Phase Handoff
+
+1. Cleanly remove all unchosen neural/A/B prototypes and temporary `SearchOptions` switches.
+2. Regenerate parity fixtures (`positions.txt`, `patterns.txt`, `perft.txt`, `stello-v3-signatures.txt`) ONLY for the final accepted Stello 7.0 evaluator; verify all `5` C++ presets (`3/3` CTest), **`zmm = 0`** across all native DLLs, `.NET -c Release -warnaserror`, all `3` `.NET` test projects, and WASM ST/MT `20/20` (recording exact desktop DLL + WASM ST/MT raw/gzip/brotli sizes and browser RAM/init latency).
+3. Update `Plans/making-stello-7-0-findings.md` with `2A–2E` ablation tables, `Split.Test` / `mid-exact` regret, `Split.Mpc` refits, Checkpoint #3 vs `Edax AVX`, and final packaging decision.
+4. Update and `git mv` the newest `"Content and state of the Stello project as of *.md"` to `"Content and state of the Stello project as of YYYY.MM.DD.md"`.
+5. Commit tracked code/eval/plan files cleanly on `feature/stello-7.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + `Co-Authored-By: Antigravity <noreply@google.com>`), run `git fsck --no-dangling`, and ask before pushing.

@@ -1,28 +1,30 @@
 # Stello 7.0: speed, threads, search, endgame, evaluation and opening book
 
-This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans/making-stello-7-0-findings.md`, will be created when Stello 7.0 starts and updated after every phase. Planned branch: `feature/stello-7.0`, from `main` (Stello 6.0 release, tagged `v6.0`).
+This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans/making-stello-7-0-findings.md`, will be created in Phase 0 and updated after every phase. Planned branch: `feature/stello-7.0`, from `main` (Stello 6.0 release `6.0.0` / `60000`, commit `df9ab21`, tagged `v6.0`).
 
 ## Context
 - **Where Stello 6.0 leaves evaluation:** Phase 6 adopted Tier 2 flagship `t2-a2-blended10m-k30.bin` (`stello16` 64-slot `4 × ymm` pattern geometry + Format v4 coarse `16×16 → 48×48` single-lookup 2D mobility + `post_k30_strict` rare-gated same-parity shrinkage + coordinate integer rounding):
-  - **Footprint:** `8,921,653` B raw (`8.51` MiB) in [stello-eval.bin](../Stello.Net/Book/stello-eval.bin), `9,246,420` B raw / **`8,993,244` B (`8.58` MiB) brotli** for WASM ST.
+  - **Footprint & `v6.0` binaries:** `8,921,653` B raw (`8.51` MiB) in [stello-eval.bin](../Stello.Net/Book/stello-eval.bin), `stello_engine.dll` `9,801,728` B (`zmm = 0`), WASM ST `9,246,420` B raw / **`8,992,990` B brotli**, WASM MT `9,281,907` B raw / **`9,003,529` B brotli**.
   - **Accuracy & Move Quality:** Clean Stage 0 `Split.Test` (`231,671` pos / `1,505` roots) **`3.5655` MAE / `4.8154` RMSE**, `d=0/1 / 2 / 3` regret **`2.346 / 1.673 / 1.344`** (`51.10 %` Best@1, `84.52 %` Top-3 Rank); `midgame-exact.txt` (`300` roots) `d=0/1 / 2 / 3` regret **`2.413 / 2.093 / 1.427`** (**`70.33 %`** Best@3); legacy `1,040,276`-position suite `4.96` MAE / `6.72` RMSE.
-  - **Timed Playing Strength (equal `clang-release`, `starts-v6.txt`, `hash-bits=19`, `book=off`, vs frozen Phase 5 `stello_engine_p5.dll`):** **`+48` Elo** (`+30..+67`, `56.9 %`, `100.0 %` LOS) at `500 ms 8t` (`600` g), **`+33` Elo** (`+19..+48`, `54.8 %`, `100.0 %` LOS) at `500 ms 1t` (`1,174` g), and **`+19` Elo** (`+1..+38`, `52.7 %`, `97.9 %` LOS) at `2,000 ms 1t` (`600` g), with conservative shipped [engine.cpp](../Stello.Cpp/src/search/engine.cpp) MPC / MPC-end untouched and validated cleanly on disjoint `Split.Mpc`.
+  - **Phase 8 Released Strength (`36` timed `1,174`-game `starts-v6.txt` matches, `6` FFO solves, `21` L1/L5/L10 matches):** Beats **Egaroucid `7.8.4`** on both `1t` (`+274 / +117 / +49` Elo) and `8t` (`+110 / +46 / +66` Elo, `100 %` LOS); leads **Edax `4.7`** (`+17 / +13 / +5` Elo) and **Edax AVX `4.5.7`** (`+17 / +9 / 0` Elo) at `1t` while sitting at parity at `8t` (`+1 / 0 / -2` vs Edax `4.7`, `+7 / -5 / +1` vs Edax AVX `4.5.7`); solves FFO `#40–49` (`9.227 s` `1t` / `1.640 s` `8t` / `1.439 s` `16t`) and `#50–59` (`214.219 s` `1t` / `33.086 s` `8t` / `27.125 s` `16t`) faster than all three baselines; and leads across all non-selective Level `1 / 5 / 10` matches.
+  - **Stello 7.0 Competitive North Star:** Turn `1t` narrow leads and `8t` parity against `Edax 4.7` and `Edax AVX 4.5.7` into **decisive multi-thread and single-thread victories** across speed, threads, search, endgame, evaluation, and opening book.
 - **Measured scaling plateau & reusable Tier 2 assets:**
   - Scaling clean `d14`/exact data across `0.2M → 2.3M → 5.4M` positions per disc (`Track A2` → `Tier 1` → `Tier 2`) reduced `Common 50+` MAE by only `0.016` discs (`3.5590 → 3.5429`) from Tier 1 to Tier 2 and flattened `2,000 ms 1t` head-to-head play (`-3` Elo, `+0.1` discs), demonstrating additive linear-table model-bias saturation rather than sample scarcity.
   - Both 7.0 evaluation tracks start with the clean Stage 0 splits and **`237,445,512`** D4-deduped Train/Validation samples (`113,576,191` relabeled `s01..s03` + `92,266,121` self-play/book/pass roots `s01..s09` + `31,603,200` sibling children) already persisted in `Training data/stello-v6-flagship` (`5.319 GB`, **`0` D4-canonical overlaps** with Stage 0 `Split.Test`) alongside the **Ryzen 7 7800X3D + NVIDIA GeForce RTX 4080** workstation.
-  - Frozen Tier 2 reference `Stello.Cpp/ref/stello_engine_t2.dll` (and the future `v6.0` release binary `stello_engine_v6.dll`) serves as the exact control baseline.
+  - Frozen Tier 2 reference `Stello.Cpp/ref/stello_engine_t2.dll` (superseded cleanly in Phase 0 by the released `v6.0` binary `Stello.Cpp/ref/stello_engine_v6.dll`) serves as the Phase 6 eval freeze baseline.
 - **Where Stello 6.0 leaves the opening book:** Phase 7 adopted the `60 s` flagship `v6` book in [opening-book.txt](../Stello.Net/Book/opening-book.txt) / [opening-book.bin](../Stello.Net/Book/opening-book.bin) (`6,000` positions, `12,787` moves, `6,666` leaves all `60s:v6`, `110,060` B raw / `31,865` B brotli / `146,748` Base64 chars, `0` unsupported proofs, `0` unlinked known links, `2,034` preferred-leaf exits; `54.8 %` vs `v5` on `671` changed-move shared starts and statistically tied `49.3 %` / `51.0 %` on independent ply-5 / ply-6 panels).
 
 ## Decisions (initial Stello 7.0 scope)
-- **Current scope — Speed, Threads, Search, Endgame, Evaluation (2 items deferred from Stello 6.0 Phase 6), and Opening Book (play-time features deferred from Stello 6.0 Phase 7 Item 2 + `10,000`-position `v7` expansion):**
+- **Current scope — Setup (`Phase 0`), Speed (`1`), Threads (`2`), Search (`3`), Endgame (`4`), Evaluation (`5`: 2 items deferred from Stello 6.0 Phase 6), Opening Book (`6`: play-time features + `10,000`-position `v7` expansion), and Release (`Phase 7`):**
+  0. **Phase 0 — Branch, freeze `v6.0` (`engine=stello-v6`), and record `v6.0-ref/` baselines.**
   1. **Speed — Reduce time per node** without changing the evaluator, move order or search tree.
   2. **Threads — Reduce work prepared but never claimed, stop redundant siblings sooner, and test which workers should take ready work.**
   3. **Search — Test where ProbCut can be trusted, which moves to try first, and when searching for an exact margin is worth game time.**
   4. **Endgame — Reuse certified bounds and test which selective probes and preparation passes repay their cost before the exact proof.**
   5. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit).
   6. **Evaluation — NNUE / neural evaluation experiment** (RTX 4080 GPU training with zero-dependency C++20 SIMD / WASM runtime inference).
-  7. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints).
-  8. **Opening book — Expand the master opening book to `10,000` positions (`v7`)** (recalculating and extending from `6,000` to `10,000` positions with the final Stello 7.0 evaluator/engine, targeting broader midgame/exit coverage and browser footprint verification).
+  7. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints) and **expanding the master opening book to `10,000` positions (`v7`)** with the final Stello 7.0 evaluator/engine.
+  8. **Phase 7 — Final matches, FFO & Level `1/5/10` suites, `7.0.0` version bump, docs, `v7.0` release & live verification.**
 - **Zero-dependency runtime & Zen 4 discipline:** Keep inference in `Stello.Cpp` **100 % free of external runtime dependencies** (using optional Python/PyTorch/CUDA tooling on the RTX 4080 alongside `Stello.Trainer` only offline during training) and preserve **`zmm = 0`** in `x86-64-v4` Zen 4 dispatch.
 - **Desktop/Web split policy:** Allow a separate desktop vs web evaluator (`stello-eval-desktop.bin` / `stello-eval-web.bin`) **only** if both native desktop and browser WASM measurements independently justify maintaining two models and two disjoint MPC/MPC-end fits.
 
@@ -34,6 +36,21 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   - Play-altering changes must pass paired `starts-v6.txt` matches (`587` starts / `1,174` games at `500 ms` with lower 95 % CI > `50 %`, `--workers 8` @ `1t`, `--workers 2` or `1` @ `8t`), confirmed at `2,000 ms` (`600` games, `--max-starts 300`), plus `8t` checks and periodic `egaroucid-cpp` / `edax` reference checks.
   - All 5 C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`), `.NET` suites (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`), and WASM ST/MT Node tests must pass with **0 compiler/MSBuild warnings** and **`zmm = 0`**.
 - **Git & artifact hygiene:** Commit identity `cjp-dev` with `Co-Authored-By` trailer; run `git fsck` after every commit; never commit `Training data/`, GPU checkpoints, Egaroucid/Edax binaries or resources, `Stello.Cpp/ref/`, `build/`, `wwwroot/engine*`, `scratch/`, or `*.games.jsonl`.
+
+---
+
+## Phase 0: setup and v6.0 baselines
+
+**Branch & reference freeze before changing any engine code:**
+
+1. **Create branch & verify clean `main` baseline:** Branch `feature/stello-7.0` from `main` (tagged `v6.0`, commit `df9ab21` + snapshot commit), verify all 5 C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`), `zmm = 0`, `.NET -warnaserror -p:StelloWasmThreads=required`, and WASM ST/MT Node tests pass with `0` warnings.
+2. **Freeze `stello_engine_v6.dll` & wire `engine=stello-v6`:** Copy the released `6.0.0` `clang-release` shared library (`stello_version() == 60000`, `AbiVersion == 3`) to `Stello.Cpp/ref/stello_engine_v6.dll`, record its exact `SHA-256` in `Plans/making-stello-7-0-findings.md`, and add `stello-v6` support alongside `stello-v5`/`stello-v4` in `Stello.Benchmark` ([MatchCommands.cs](../Stello.Net/tools/Stello.Benchmark/MatchCommands.cs), [BenchSearcher.cs](../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs), [StelloLibraryMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/StelloLibraryMatchPlayer.cs)) plus unit tests in [StelloLibraryMatchTests.cs](../Stello.Net/Egaroucid.Engine.Tests/StelloLibraryMatchTests.cs).
+3. **Create `Plans/making-stello-7-0-findings.md` & record `Plans/benchmark-results/v6.0-ref/` baselines (on idle CPU, `clang-release`, `hash-bits=19`):**
+   - Midgame & deep midgame: `midgame-depth10/12/14/16` (`1t`), `midgame-depth16-8t` & `16t`, `deep24` (`Data/midgame-deep.txt` `d16/18/20/22` `1t` & `8t` + `36`-root holdout), and `midgame-handover-depth12`.
+   - Endgame `solve-bench`: `ffo-40-49` & `ffo-50-59` (`1t`, `8t`, `15t`, `16t`) and `endgame-random-14-24`.
+   - Microbenchmarks & WebAssembly: `stello-cpp microbench --cpu v4` / `v3` / `portable`, plus warmed Node.js WASM ST/MT (`mid-d10/d12`, `ffo-40-44`) timings and artifact sizes.
+
+**Gate P0 (Setup):** `engine=stello-v6` loads cleanly with verified `SHA-256`, `60000` version check, and smoke match; `v6.0-ref/` baselines, `Plans/making-stello-7-0-findings.md`, and an updated dated project state snapshot are committed cleanly on `feature/stello-7.0`.
 
 ---
 
@@ -346,8 +363,26 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
 
 ---
 
+## Phase 7: the Stello 7.0 release
+
+- **Final matches on all `587` starts (`1,174` games per match, `starts-v6.txt`, `book=off`, `clang-release`, `hash-bits=19` vs `21` external, each run approved via numbered menu):**
+  - **Stello lineage (`100 ms`, `500 ms`, and `2,000 ms`; `8t` where supported):** `Stello 7.0` vs **Stello 6.0 (`engine=stello-v6`)**, **Stello 5.0 (`stello-v5`)**, **Stello 4.0 (`stello-v4`)**, **Stello 2.0 (`stello-v2`)**, and **Stello 1.0 (`stello-v1`)**.
+  - **External reference engines (`100 ms`, `500 ms`, and `2,000 ms`; `1t` and `8t`):** `Stello 7.0` vs **Egaroucid `7.8.4` (`engine=egaroucid-cpp`)**, **Edax `4.7` (`engine=edax`)**, and **Edax AVX `4.5.7` (`engine=edax-avx`)** — verifying that `Stello 7.0` finishes ahead of Edax on both `1t` and `8t`.
+  - **Endgame `solve-bench` & non-selective eval suite:** FFO `#40–49` & `#50–59` (`1t`, `8t`, `16t`), plus Level `1, 5, 10` (`std-level`, Game Elo + Pair-Disc W/D/L) vs `stello-v6`, `edax`, `edax-avx`, and `egaroucid-cpp`.
+- **Version `7.0.0` bump & full cross-platform build:**
+  - Bump `Stello.Cpp/CMakeLists.txt` and `Stello.Cpp/src/core/version.hpp` to `7.0.0` (`70000`), `AboutInfo.cs` to `"Stello Version 7.0"`, and update C++ / WASM / .NET version tests.
+  - Verify all `5` C++ presets, `zmm = 0`, `.NET -c Release -warnaserror -p:StelloWasmThreads=required`, all `3` `.NET` test projects, WASM ST/MT Node tests, and `Stello.BookTool verify` (`0` warnings/errors).
+- **Documentation (`docs/` & `README.md`):**
+  - Renumber Glossary & References (`32-references.md -> 33-references.md`, `31-glossary.md -> 32-glossary.md`), write Chapter `31` documenting Phases 0–7 and all final matches, update `docs/README.md` (preserving the `<!-- GameShell lists chapters in the order of their first link; keep these tables before other chapter links. -->` constraint), root `README.md`, and affected Part 1 chapters (`0` broken or stale links).
+- **The release & snapshot:**
+  - Fast-forward `main` with user approval, tag `v7.0`, push `main` + `v7.0`, monitor Azure Static Web Apps `"Deploy web version"`, run live browser verification on <https://othello.clauspedersen.net>, and update/rename `"Content and state of the Stello project as of YYYY.MM.DD.md"`.
+
+---
+
 ## Verification summary
 | Item | Check |
+|---|---|
+| Phase 0 (Setup & `v6.0` freeze) | Gate P0: `feature/stello-7.0` clean, `stello-v6` (`SHA-256` & `60000`) tested, `v6.0-ref/` JSON baselines + `microbench` + WASM baselines logged, `0` warnings / `zmm = 0` |
 |---|---|
 | Phase 1 (Speed) | Gate S7: unchanged 1t signatures and per-root results/counters; repeatably lower whole-search wall time on the target workload without a regression elsewhere |
 | Phase 2 (Threads) | Gate T7: repeatable whole-search or equal-clock gain at `8t`/`16t`; record node inflation separately; correct exact margins and optimal moves, unchanged `1t`, responsive stops and green WASM MT |
@@ -356,6 +391,7 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
 | Phase 5.1 (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; improved fixed-depth exact regret (`selective=off`) & `Split.Test` accuracy vs the Tier 2 control; clean `Split.Mpc` tail check; `500 ms` `1,174` g (CI > `50 %`) + `2 s` `600` g + `8t` matches won; 0 warnings / `zmm = 0` |
 | Phase 5.2 (NNUE / neural eval) | Same-data comparison vs Item 1 / Tier 2 on the same search; exact `selective=off` move regret & real in-search accumulator speed measured; dedicated `Split.Mpc` refit; `500 ms` `1,174` g + `2 s` `600` g + `8t` matches + WASM transfer/init/RAM/speed gates met; 0 warnings / `zmm = 0` |
 | Phase 6 (Book `10k` `v7`, play-time, & TT hints) | `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated; margin `0` unchanged, seeded variety tests pass, offline bridge & `book_feed_hash` validated; 0 warnings / `zmm = 0` |
+| Phase 7 (Release `v7.0`) | Final timed `100/500/2,000 ms` (`1t`/`8t`) matches on `starts-v6.txt`, FFO `#40–59` (`1t`/`8t`/`16t`), L1/L5/L10 eval matches, `7.0.0` bump across all 5 C++ presets + `.NET` + WASM + `BookTool verify`, docs updated (`0` broken/stale links), `main` ff + `v7.0` tag + live Azure SWA check + updated snapshot doc |
 
 **Tools:**
 - `Stello.Trainer` (`relabel-a1`, `selfplay-a1`, `verify-split-v6`, `train`, `eval-regret`, `audit-2b`, `report`, `mpc`, `mpc-end`) + optional **RTX 4080** PyTorch/CUDA training scripts;
