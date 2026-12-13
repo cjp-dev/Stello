@@ -53,7 +53,7 @@ inline constexpr std::array<GfniLrMask, 64> GFNI_LR_MASK = make_gfni_lr_mask();
 /// 256-bit AVX-512VL+CD partial-reduction flip computation (`flips_avx512cd`, zero zmm).
 inline __m128i STELLO_VECTORCALL flips_avx512cd_v128(__m128i op, uint32_t square) noexcept {
     const __m256i pp = _mm256_broadcastq_epi64(op);
-    const __m256i oo = _mm256_broadcastq_epi64(_mm_unpackhi_epi64(op, op));
+    const __m256i oo = _mm256_permute4x64_epi64(_mm256_castsi128_si256(op), 0x55);
     const __m256i minusone = _mm256_set1_epi64x(-1);
 
     const __m256i rm = _mm256_load_si256(reinterpret_cast<const __m256i*>(avx2_detail::LR_MASK[square].lower));

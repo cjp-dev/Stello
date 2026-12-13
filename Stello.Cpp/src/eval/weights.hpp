@@ -65,7 +65,11 @@ public:
     static std::span<const uint8_t> built_in_file() noexcept;
 
     static std::optional<EvalWeights> load(const std::filesystem::path& path, EvalError* error = nullptr);
-    static std::optional<EvalWeights> read(std::span<const uint8_t> compressed, EvalError* error = nullptr);
+    static std::optional<EvalWeights> read(
+        std::span<const uint8_t> compressed,
+        EvalError* error = nullptr,
+        bool permute_packed = true
+    );
     static std::array<uint8_t, 65> even_stages(int32_t stages);
 
     const PatternSet& set() const noexcept { return *set_; }

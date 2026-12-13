@@ -36,6 +36,8 @@ public:
 
     const std::string& name() const noexcept { return name_; }
     std::span<const uint32_t> squares() const noexcept { return squares_; }
+    std::span<const uint32_t> perm_squares() const noexcept { return perm_squares_; }
+    std::span<const uint32_t> perm_raw_to_packed() const noexcept { return perm_raw_to_packed_; }
     size_t size() const noexcept { return size_; }
     std::span<const Part> parts() const noexcept { return parts_; }
     std::span<const size_t> placements() const noexcept { return placements_; }
@@ -49,6 +51,8 @@ public:
 private:
     std::string name_;
     std::vector<uint32_t> squares_;
+    std::vector<uint32_t> perm_squares_;
+    std::vector<uint32_t> perm_raw_to_packed_;
     size_t size_{0};
     std::vector<Part> parts_;
     std::vector<size_t> placements_;
@@ -88,7 +92,11 @@ struct PextFeature {
 
 class Direct {
 public:
-    static Direct build(std::span<const PatternShape> shapes, std::span<const Feature> features);
+    static Direct build(
+        std::span<const PatternShape> shapes,
+        std::span<const Feature> features,
+        bool use_permuted = false
+    );
 
     STELLO_NOINLINE int32_t sum_portable(uint64_t own, uint64_t opponent, std::span<const int16_t> weights) const noexcept;
     STELLO_NOINLINE int32_t sum_portable(uint64_t own, uint64_t opponent, const int16_t* weights) const noexcept;
@@ -149,9 +157,10 @@ struct SiblingBaseline {
 #endif
 class PatternSet {
 public:
-    PatternSet(std::string name, std::vector<PatternShape> shapes);
+    PatternSet(std::string name, std::vector<PatternShape> shapes, bool permute_packed = true);
 
     const std::string& name() const noexcept { return name_; }
+    bool is_permuted() const noexcept { return permute_packed_; }
     std::span<const PatternShape> shapes() const noexcept { return shapes_; }
     std::span<const size_t> offsets() const noexcept { return offsets_; }
     size_t raw_size() const noexcept { return raw_size_; }
@@ -178,7 +187,7 @@ public:
     static const PatternSet& plus15();
     static const PatternSet& egaroucid16();
     static const PatternSet& stello16();
-    static const PatternSet* by_name(std::string_view name) noexcept;
+    static const PatternSet* by_name(std::string_view name, bool permute_packed = true) noexcept;
 
     void indices(uint64_t own, uint64_t opponent, std::span<uint32_t> out) const noexcept;
     PatternState state_of(uint64_t digit1, uint64_t digit2) const noexcept;
@@ -326,6 +335,7 @@ private:
     }
 
     std::string name_;
+    bool permute_packed_{false};
     std::vector<PatternShape> shapes_;
     std::vector<size_t> offsets_;
     size_t raw_size_{0};

@@ -91,17 +91,6 @@ AbortResult<int32_t> Searcher::end_local(
     STELLO_TIER_DISPATCH(end_local, *this, own, opponent, alpha, passed, legal, empties);
 }
 
-AbortResult<int32_t> Searcher::end_simple(
-    uint64_t own,
-    uint64_t opponent,
-    int32_t alpha,
-    bool passed,
-    uint64_t legal,
-    int32_t empties
-) {
-    STELLO_TIER_DISPATCH(end_simple, *this, own, opponent, alpha, passed, legal, empties);
-}
-
 AbortResult<int32_t> Searcher::end_fast(
     uint64_t own,
     uint64_t opponent,

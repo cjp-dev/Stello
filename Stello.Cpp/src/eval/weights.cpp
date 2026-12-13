@@ -176,6 +176,7 @@ std::optional<EvalWeights> EvalWeights::create(
     const auto raw_offsets = set->offsets();
     const auto& shape_order = set->pack_shape_order();
 
+    const bool permuted = set->is_permuted();
     for (size_t st = 0; st < weights.stages_; ++st) {
         const int16_t* const src_stage = stage_tables[st].data();
         if (weights.stage_even_slot_[st] != kNoSlot) {
@@ -184,9 +185,18 @@ std::optional<EvalWeights> EvalWeights::create(
                 const size_t sz = shapes[s].size();
                 const int16_t* const src_shape = src_stage + raw_offsets[s];
                 int32_t* const dst_shape = dst + set->pack_shape_offset(s);
-                for (size_t r = 0; r < sz; ++r) {
-                    const uint32_t lo = static_cast<uint16_t>(src_shape[r]);
-                    dst_shape[r] = static_cast<int32_t>((static_cast<uint32_t>(dst_shape[r]) & 0xFFFF0000U) | lo);
+                if (permuted) {
+                    const auto perm = shapes[s].perm_raw_to_packed();
+                    for (size_t r = 0; r < sz; ++r) {
+                        const uint32_t lo = static_cast<uint16_t>(src_shape[r]);
+                        const size_t dr = perm[r];
+                        dst_shape[dr] = static_cast<int32_t>((static_cast<uint32_t>(dst_shape[dr]) & 0xFFFF0000U) | lo);
+                    }
+                } else {
+                    for (size_t r = 0; r < sz; ++r) {
+                        const uint32_t lo = static_cast<uint16_t>(src_shape[r]);
+                        dst_shape[r] = static_cast<int32_t>((static_cast<uint32_t>(dst_shape[r]) & 0xFFFF0000U) | lo);
+                    }
                 }
             }
         }
@@ -197,10 +207,19 @@ std::optional<EvalWeights> EvalWeights::create(
                 const int16_t* const src_shape = src_stage + raw_offsets[s];
                 int32_t* const dst_shape = dst + set->pack_shape_offset(s);
                 const auto sw = shapes[s].swap12();
-                for (size_t r = 0; r < sz; ++r) {
-                    const uint32_t hi = static_cast<uint32_t>(static_cast<uint16_t>(src_shape[r])) << 16;
-                    const size_t dr = sw[r];
-                    dst_shape[dr] = static_cast<int32_t>((static_cast<uint32_t>(dst_shape[dr]) & 0x0000FFFFU) | hi);
+                if (permuted) {
+                    const auto perm = shapes[s].perm_raw_to_packed();
+                    for (size_t r = 0; r < sz; ++r) {
+                        const uint32_t hi = static_cast<uint32_t>(static_cast<uint16_t>(src_shape[r])) << 16;
+                        const size_t dr = perm[sw[r]];
+                        dst_shape[dr] = static_cast<int32_t>((static_cast<uint32_t>(dst_shape[dr]) & 0x0000FFFFU) | hi);
+                    }
+                } else {
+                    for (size_t r = 0; r < sz; ++r) {
+                        const uint32_t hi = static_cast<uint32_t>(static_cast<uint16_t>(src_shape[r])) << 16;
+                        const size_t dr = sw[r];
+                        dst_shape[dr] = static_cast<int32_t>((static_cast<uint32_t>(dst_shape[dr]) & 0x0000FFFFU) | hi);
+                    }
                 }
             }
         }
@@ -247,14 +266,22 @@ std::vector<int16_t> EvalWeights::stage_weights_copy(size_t stage) const {
     const auto shapes = set_->shapes();
     const auto raw_offsets = set_->offsets();
     constexpr uint32_t kNoSlot = (std::numeric_limits<uint32_t>::max)();
+    const bool permuted = set_->is_permuted();
     if (stage_even_slot_[stage] != kNoSlot) {
         const int32_t* const src = weights_.data() + static_cast<size_t>(stage_even_slot_[stage]) * raw_size;
         for (const size_t s : set_->pack_shape_order()) {
             const size_t sz = shapes[s].size();
             const int32_t* const src_shape = src + set_->pack_shape_offset(s);
             int16_t* const dst_shape = out.data() + raw_offsets[s];
-            for (size_t r = 0; r < sz; ++r) {
-                dst_shape[r] = static_cast<int16_t>(static_cast<uint16_t>(src_shape[r]));
+            if (permuted) {
+                const auto perm = shapes[s].perm_raw_to_packed();
+                for (size_t r = 0; r < sz; ++r) {
+                    dst_shape[r] = static_cast<int16_t>(static_cast<uint16_t>(src_shape[perm[r]]));
+                }
+            } else {
+                for (size_t r = 0; r < sz; ++r) {
+                    dst_shape[r] = static_cast<int16_t>(static_cast<uint16_t>(src_shape[r]));
+                }
             }
         }
     } else if (stage_odd_slot_[stage] != kNoSlot) {
@@ -264,8 +291,15 @@ std::vector<int16_t> EvalWeights::stage_weights_copy(size_t stage) const {
             const int32_t* const src_shape = src + set_->pack_shape_offset(s);
             int16_t* const dst_shape = out.data() + raw_offsets[s];
             const auto sw = shapes[s].swap12();
-            for (size_t r = 0; r < sz; ++r) {
-                dst_shape[r] = static_cast<int16_t>(src_shape[sw[r]] >> 16);
+            if (permuted) {
+                const auto perm = shapes[s].perm_raw_to_packed();
+                for (size_t r = 0; r < sz; ++r) {
+                    dst_shape[r] = static_cast<int16_t>(src_shape[perm[sw[r]]] >> 16);
+                }
+            } else {
+                for (size_t r = 0; r < sz; ++r) {
+                    dst_shape[r] = static_cast<int16_t>(src_shape[sw[r]] >> 16);
+                }
             }
         }
     }
@@ -275,7 +309,7 @@ std::vector<int16_t> EvalWeights::stage_weights_copy(size_t stage) const {
 const EvalWeights& EvalWeights::built_in() {
     static const EvalWeights kBuiltIn = [] {
         EvalError err;
-        auto w = read(built_in_file(), &err);
+        auto w = read(built_in_file(), &err, true);
         assert(w.has_value() && "the built-in evaluation must be valid");
         return std::move(*w);
     }();
@@ -307,7 +341,11 @@ std::optional<EvalWeights> EvalWeights::load(const std::filesystem::path& path, 
     return read(bytes, error);
 }
 
-std::optional<EvalWeights> EvalWeights::read(std::span<const uint8_t> compressed, EvalError* error) {
+std::optional<EvalWeights> EvalWeights::read(
+    std::span<const uint8_t> compressed,
+    EvalError* error,
+    bool permute_packed
+) {
     if (error) *error = EvalError{};
     auto gz = gzip::decompress(compressed);
     if (!gz.ok()) {
@@ -334,7 +372,7 @@ std::optional<EvalWeights> EvalWeights::read(std::span<const uint8_t> compressed
     if (!reader.u8(name_len, error)) return std::nullopt;
     const auto name_bytes = reader.take_up_to(name_len);
     std::string name(reinterpret_cast<const char*>(name_bytes.data()), name_bytes.size());
-    const PatternSet* set = PatternSet::by_name(name);
+    const PatternSet* set = PatternSet::by_name(name, permute_packed);
     if (!set) {
         set_error(error, EvalErrorKind::UnknownPatternSet, std::move(name));
         return std::nullopt;

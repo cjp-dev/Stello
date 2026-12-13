@@ -39,7 +39,7 @@ inline constexpr std::array<LrMask, 64> LR_MASK = make_lr_mask();
 
 inline __m128i STELLO_VECTORCALL flips_avx2_v128_acepck(__m128i op, uint32_t square) noexcept {
     const __m256i pp = _mm256_broadcastq_epi64(op);
-    const __m256i oo = _mm256_broadcastq_epi64(_mm_unpackhi_epi64(op, op));
+    const __m256i oo = _mm256_permute4x64_epi64(_mm256_castsi128_si256(op), 0x55);
 
     const __m256i shift1 = _mm256_set_epi64x(9, 7, 8, 1);
     const __m256i shift2 = _mm256_set_epi64x(18, 14, 16, 2);
@@ -66,7 +66,7 @@ inline __m128i STELLO_VECTORCALL flips_avx2_v128_acepck(__m128i op, uint32_t squ
 
 inline __m128i STELLO_VECTORCALL flips_avx2_v128_smartclr(__m128i op, uint32_t square) noexcept {
     const __m256i pp = _mm256_broadcastq_epi64(op);
-    const __m256i oo = _mm256_broadcastq_epi64(_mm_unpackhi_epi64(op, op));
+    const __m256i oo = _mm256_permute4x64_epi64(_mm256_castsi128_si256(op), 0x55);
 
     const __m256i shift1 = _mm256_set_epi64x(9, 7, 8, 1);
     const __m256i shift2 = _mm256_set_epi64x(18, 14, 16, 2);

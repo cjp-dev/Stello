@@ -439,15 +439,6 @@ struct Kernel {
         uint64_t legal,
         int32_t empties
     );
-    static AbortResult<int32_t> end_simple(
-        Searcher& s,
-        uint64_t own,
-        uint64_t opponent,
-        int32_t alpha,
-        bool passed,
-        uint64_t legal,
-        int32_t empties
-    );
     static AbortResult<int32_t> end_fast(
         Searcher& s,
         uint64_t own,

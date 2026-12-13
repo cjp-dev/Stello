@@ -521,7 +521,6 @@ private:
     );
 
     AbortResult<int32_t> end_local(uint64_t own, uint64_t opponent, int32_t alpha, bool passed, uint64_t legal, int32_t empties);
-    AbortResult<int32_t> end_simple(uint64_t own, uint64_t opponent, int32_t alpha, bool passed, uint64_t legal, int32_t empties);
     AbortResult<int32_t> end_fast(uint64_t own, uint64_t opponent, int32_t alpha, bool passed, int32_t empties);
     AbortResult<int32_t> solve_last2(uint64_t own, uint64_t opponent, int32_t alpha, int32_t beta, uint64_t empty, bool passed);
     int32_t solve_last(uint64_t own, uint64_t opponent, uint64_t empty) noexcept;

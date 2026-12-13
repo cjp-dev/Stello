@@ -23,6 +23,12 @@ constexpr uint64_t kDiagonalMultiplier = 0x0101'0101'0101'0101ULL;
 constexpr uint32_t row_of(uint32_t s) noexcept { return s >> 3; }
 constexpr uint32_t column_of(uint32_t s) noexcept { return s & 7U; }
 
+constexpr int32_t center_dist2(uint32_t s) noexcept {
+    const int32_t dr = 2 * static_cast<int32_t>(row_of(s)) - 7;
+    const int32_t dc = 2 * static_cast<int32_t>(column_of(s)) - 7;
+    return dr * dr + dc * dc;
+}
+
 constexpr uint32_t pow3(uint32_t exp) noexcept {
     uint32_t p = 1;
     for (uint32_t i = 0; i < exp; ++i) p *= 3U;
@@ -338,6 +344,28 @@ PatternShape::PatternShape(std::string name, std::span<const uint32_t> squares)
     }
     parts_ = make_parts(squares_);
     placements_ = find_placements(squares_);
+
+    perm_squares_ = squares_;
+    std::stable_sort(perm_squares_.begin(), perm_squares_.end(), [](uint32_t a, uint32_t b) {
+        return center_dist2(a) < center_dist2(b);
+    });
+    std::vector<uint32_t> perm_pow(squares_.size(), 0);
+    for (size_t i = 0; i < squares_.size(); ++i) {
+        const auto it = std::find(perm_squares_.begin(), perm_squares_.end(), squares_[i]);
+        assert(it != perm_squares_.end());
+        perm_pow[i] = pow3(static_cast<uint32_t>(it - perm_squares_.begin()));
+    }
+    perm_raw_to_packed_.resize(size_);
+    for (size_t index = 0; index < size_; ++index) {
+        size_t rest = index;
+        uint32_t packed = 0;
+        for (size_t i = 0; i < squares_.size(); ++i) {
+            const uint32_t d = static_cast<uint32_t>(rest % 3U);
+            rest /= 3U;
+            packed += d * perm_pow[i];
+        }
+        perm_raw_to_packed_[index] = packed;
+    }
 }
 
 uint32_t PatternShape::index(uint64_t own, uint64_t opponent) const noexcept {
@@ -365,7 +393,11 @@ uint32_t PatternShape::slow_index(uint64_t own, uint64_t opponent) const noexcep
 
 namespace detail {
 
-Direct Direct::build(std::span<const PatternShape> shapes, std::span<const Feature> features) {
+Direct Direct::build(
+    std::span<const PatternShape> shapes,
+    std::span<const Feature> features,
+    bool use_permuted
+) {
     Direct direct;
     std::map<std::vector<uint16_t>, uint32_t> digit_tables;
     std::map<std::vector<uint16_t>, uint32_t> pext_tables;
@@ -385,7 +417,7 @@ Direct Direct::build(std::span<const PatternShape> shapes, std::span<const Featu
 
     for (const auto& feature : features) {
         const auto& shape = shapes[feature.shape];
-        const auto shape_squares = shape.squares();
+        const auto shape_squares = use_permuted ? shape.perm_squares() : shape.squares();
 
         std::vector<uint32_t> original;
         original.reserve(shape_squares.size());
@@ -562,8 +594,8 @@ int32_t Direct::sum_portable_pair(
 
 } // namespace detail
 
-PatternSet::PatternSet(std::string name, std::vector<PatternShape> shapes)
-    : name_(std::move(name)), shapes_(std::move(shapes)) {
+PatternSet::PatternSet(std::string name, std::vector<PatternShape> shapes, bool permute_packed)
+    : name_(std::move(name)), permute_packed_(permute_packed), shapes_(std::move(shapes)) {
     assert(!shapes_.empty());
     offsets_.assign(shapes_.size(), 0);
     for (size_t i = 1; i < shapes_.size(); ++i) {
@@ -639,7 +671,7 @@ PatternSet::PatternSet(std::string name, std::vector<PatternShape> shapes)
         eval_buckets_.push_back(EvalBucket{slot_begin, static_cast<uint8_t>(slot_cursor - slot_begin), base_offset});
     }
     assert(slot_cursor == features_.size());
-    packed_direct_ = detail::Direct::build(shapes_, packed_features);
+    packed_direct_ = detail::Direct::build(shapes_, packed_features, permute_packed_);
 
     for (size_t slot = 0; slot < packed_features.size(); ++slot) {
         const auto& feat = packed_features[slot];
@@ -649,7 +681,7 @@ PatternSet::PatternSet(std::string name, std::vector<PatternShape> shapes)
         all_1_state_.features[slot] = static_cast<uint16_t>(sub + (sz - 1U) / 2U);
         all_2_state_.features[slot] = static_cast<uint16_t>(sub + (sz - 1U));
 
-        const auto shape_squares = shapes_[feat.shape].squares();
+        const auto shape_squares = permute_packed_ ? shapes_[feat.shape].perm_squares() : shapes_[feat.shape].squares();
         uint32_t power = 1U;
         for (size_t pos = 0; pos < shape_squares.size(); ++pos) {
             const uint32_t target = shape_squares[pos];
@@ -750,11 +782,39 @@ const PatternSet& PatternSet::stello16() {
     return kSet;
 }
 
-const PatternSet* PatternSet::by_name(std::string_view name) noexcept {
-    if (name == "classic11") return &classic11();
-    if (name == "plus15") return &plus15();
-    if (name == "egaroucid16") return &egaroucid16();
-    if (name == "stello16") return &stello16();
+const PatternSet* PatternSet::by_name(std::string_view name, bool permute_packed) noexcept {
+    if (permute_packed) {
+        if (name == "classic11") return &classic11();
+        if (name == "plus15") return &plus15();
+        if (name == "egaroucid16") return &egaroucid16();
+        if (name == "stello16") return &stello16();
+        return nullptr;
+    }
+    if (name == "classic11") {
+        static const PatternSet kSet("classic11", classic11_shapes(), false);
+        return &kSet;
+    }
+    if (name == "plus15") {
+        static const PatternSet kSet = [] {
+            const auto& base = plus15();
+            return PatternSet("plus15", std::vector<PatternShape>(base.shapes().begin(), base.shapes().end()), false);
+        }();
+        return &kSet;
+    }
+    if (name == "egaroucid16") {
+        static const PatternSet kSet = [] {
+            const auto& base = egaroucid16();
+            return PatternSet("egaroucid16", std::vector<PatternShape>(base.shapes().begin(), base.shapes().end()), false);
+        }();
+        return &kSet;
+    }
+    if (name == "stello16") {
+        static const PatternSet kSet = [] {
+            const auto& base = stello16();
+            return PatternSet("stello16", std::vector<PatternShape>(base.shapes().begin(), base.shapes().end()), false);
+        }();
+        return &kSet;
+    }
     return nullptr;
 }
 

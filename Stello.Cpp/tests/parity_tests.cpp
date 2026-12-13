@@ -788,4 +788,141 @@ STELLO_TEST(parity_incremental_eval) {
     }
 }
 
+STELLO_TEST(permuted_pattern_weights_parity_and_roundtrip) {
+    using namespace eval;
+    const EvalWeights& perm = EvalWeights::built_in();
+    EvalError err;
+    auto base_opt = EvalWeights::read(EvalWeights::built_in_file(), &err, false);
+    STELLO_CHECK(base_opt.has_value());
+    const EvalWeights& base = *base_opt;
+    STELLO_CHECK(!base.set().is_permuted());
+    STELLO_CHECK(perm.set().is_permuted());
+    STELLO_CHECK_EQ(base.stages(), perm.stages());
+
+    for (size_t st = 0; st < base.stages(); ++st) {
+        STELLO_CHECK(base.stage_weights_copy(st) == perm.stage_weights_copy(st));
+    }
+
+    // Odd-only stage round-trip check.
+    {
+        const PatternSet* set_base = PatternSet::by_name("classic11", false);
+        const PatternSet* set_perm = PatternSet::by_name("classic11", true);
+        STELLO_CHECK(set_base != nullptr && set_perm != nullptr);
+        std::array<uint8_t, 65> stage_of{};
+        for (size_t d = 0; d <= 64; ++d) {
+            stage_of[d] = (d & 1U) == 0U ? 0U : 1U;
+        }
+        std::vector<std::vector<int16_t>> tables(2, std::vector<int16_t>(set_base->raw_size(), 0));
+        uint32_t rng = 0x12345678U;
+        for (size_t st = 0; st < 2; ++st) {
+            for (auto& v : tables[st]) {
+                rng = rng * 1664525U + 1013904223U;
+                v = static_cast<int16_t>(static_cast<int32_t>(rng >> 20) - 2048);
+            }
+        }
+        auto wb = EvalWeights::create(set_base, stage_of, 64, tables);
+        auto wp = EvalWeights::create(set_perm, stage_of, 64, tables);
+        STELLO_CHECK(wb.has_value() && wp.has_value());
+        STELLO_CHECK(wb->stage_weights_copy(0) == tables[0]);
+        STELLO_CHECK(wp->stage_weights_copy(0) == tables[0]);
+        STELLO_CHECK(wb->stage_weights_copy(1) == tables[1]);
+        STELLO_CHECK(wp->stage_weights_copy(1) == tables[1]);
+    }
+
+    // Play 12 pseudo-random games and verify every position and child move.
+    const bool check_v3 = cpu::has_avx2_bmi2();
+    uint64_t seed = 0x9E3779B97F4A7C15ULL;
+    auto next_u64 = [&]() noexcept {
+        seed ^= seed >> 12;
+        seed ^= seed << 25;
+        seed ^= seed >> 27;
+        return seed * 2685821657736338717ULL;
+    };
+    const PatternSet& pset = perm.set();
+    for (int game = 0; game < 12; ++game) {
+        Board board = Board::initial();
+        Player side = Player::Black;
+        int consecutive_passes = 0;
+        while (consecutive_passes < 2) {
+            const uint64_t own = board.discs(side);
+            const uint64_t opp = board.discs(opponent(side));
+            const uint32_t discs = static_cast<uint32_t>(std::popcount(own | opp));
+            const int32_t expected = base.evaluate(own, opp);
+            STELLO_CHECK_EQ(perm.evaluate(own, opp), expected);
+
+            const PatternState pst = pset.state_of_node(own, opp, discs);
+            const bool is_odd = (discs & 1U) != 0U;
+            const int32_t* const pw = perm.packed_weights_for_discs(discs);
+            const int32_t mob = perm.has_mobility()
+                ? perm.mobility_bonus_for_discs(
+                    discs,
+                    static_cast<uint32_t>(std::popcount(bits::legal_moves(own, opp))),
+                    static_cast<uint32_t>(std::popcount(bits::legal_moves(opp, own))))
+                : 0;
+            STELLO_CHECK_EQ(pset.sum_weights_from_state(pst, pw, is_odd) + mob, expected);
+#if STELLO_HAS_X86_64_V3
+            if (check_v3) {
+                STELLO_CHECK_EQ(
+                    search::detail::sum_eval_state_v3_for_test(pset, pst, pw, is_odd, perm.packed_vpaddw_safe()) + mob,
+                    expected);
+            }
+#endif
+
+            const uint64_t legal = bits::legal_moves(own, opp);
+            if (legal == 0) {
+                side = opponent(side);
+                ++consecutive_passes;
+                continue;
+            }
+            consecutive_passes = 0;
+            const uint32_t child_discs = discs + 1U;
+            const bool child_odd = (child_discs & 1U) != 0U;
+            const int32_t* const child_pw = perm.packed_weights_for_discs(child_discs);
+            SiblingBaseline sb;
+            pset.init_sibling_baseline(pst, child_pw, child_odd, sb);
+
+            uint64_t rem = legal;
+            uint32_t chosen_sq = 0;
+            uint64_t chosen_flips = 0;
+            uint32_t seen = 0;
+            while (rem != 0) {
+                const uint32_t sq = static_cast<uint32_t>(std::countr_zero(rem));
+                rem &= rem - 1U;
+                const uint64_t flips = bits::flips(own, opp, sq);
+                const Board child = board.play_flips(side, sq, flips);
+                const uint64_t c_own = child.discs(opponent(side));
+                const uint64_t c_opp = child.discs(side);
+                const int32_t expected_child = base.evaluate(c_own, c_opp);
+                const int32_t c_mob = perm.has_mobility()
+                    ? perm.mobility_bonus_for_discs(
+                        child_discs,
+                        static_cast<uint32_t>(std::popcount(bits::legal_moves(c_own, c_opp))),
+                        static_cast<uint32_t>(std::popcount(bits::legal_moves(c_opp, c_own))))
+                    : 0;
+                STELLO_CHECK_EQ(
+                    pset.sum_weights_after_move(pst, !is_odd, sq, flips, child_pw, child_odd) + c_mob,
+                    expected_child);
+                STELLO_CHECK_EQ(
+                    pset.sum_weights_sibling_delta(sb, pst, !is_odd, sq, flips, child_pw, child_odd) + c_mob,
+                    expected_child);
+#if STELLO_HAS_X86_64_V3
+                if (check_v3) {
+                    STELLO_CHECK_EQ(
+                        search::detail::sum_eval_after_move_v3_for_test(
+                            pset, pst, !is_odd, sq, flips, child_pw, child_odd, perm.packed_vpaddw_safe()) + c_mob,
+                        expected_child);
+                }
+#endif
+                ++seen;
+                if (seen == 1U || (next_u64() % seen) == 0U) {
+                    chosen_sq = sq;
+                    chosen_flips = flips;
+                }
+            }
+            board = board.play_flips(side, chosen_sq, chosen_flips);
+            side = opponent(side);
+        }
+    }
+}
+
 } // namespace stello::tests

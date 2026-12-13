@@ -97,10 +97,15 @@ inline void swap_next_best(std::span<MoveT> moves, size_t start) noexcept {
 
 template <typename MoveT>
 inline size_t undone_first(std::span<MoveT> moves, uint64_t done) noexcept {
+    if (done == 0) {
+        return moves.size();
+    }
     size_t remaining = 0;
     for (size_t i = 0; i < moves.size(); ++i) {
         if ((done & (uint64_t{1} << moves[i].square)) == 0) {
-            std::swap(moves[remaining], moves[i]);
+            if (remaining != i) {
+                std::swap(moves[remaining], moves[i]);
+            }
             ++remaining;
         }
     }
@@ -506,13 +511,16 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
         }
     }
 
+    const bool direct_local = (empties - 1 <= local_cutoff);
     if (hash_move >= 0 && hash_move < 64 && ((legal & ~done) & (uint64_t{1} << hash_move)) != 0) {
         for (const auto& mv : moves) {
             if (static_cast<int32_t>(mv.square) == hash_move) {
                 const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
                 STELLO_TRY_ASSIGN_I32(
                     const int32_t sc,
-                    end_deep(s, child_own, child_opponent, -alpha - 1, empties - 1, false, endgame::bits::LEGAL_UNDEFINED));
+                    direct_local
+                        ? end_local(s, child_own, child_opponent, -alpha - 1, false, endgame::bits::LEGAL_UNDEFINED, empties - 1)
+                        : end_deep(s, child_own, child_opponent, -alpha - 1, empties - 1, false, endgame::bits::LEGAL_UNDEFINED));
                 hash_move_searched = true;
                 const int32_t score = -sc;
                 if (score > best) {
@@ -584,7 +592,11 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
             undone &= ~(uint64_t{1} << mv.square);
 
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
-            STELLO_TRY_ASSIGN_I32(const int32_t sc, end_deep(s, child_own, child_opponent, -alpha - 1, empties - 1, false, mv.replies));
+            STELLO_TRY_ASSIGN_I32(
+                const int32_t sc,
+                direct_local
+                    ? end_local(s, child_own, child_opponent, -alpha - 1, false, mv.replies, empties - 1)
+                    : end_deep(s, child_own, child_opponent, -alpha - 1, empties - 1, false, mv.replies));
             const int32_t score = -sc;
             if (score > best) {
                 best = score;
@@ -792,8 +804,8 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
 ) {
     using namespace detail::endgame_search;
 
-    if (empties <= END_SIMPLE_EMPTIES) {
-        return end_simple(s, own, opponent, alpha, passed, legal, empties);
+    if (empties <= END_FAST_EMPTIES) {
+        return end_fast(s, own, opponent, alpha, passed, empties, legal);
     }
 
     STELLO_TRY_VOID_I32(s.count_node());
@@ -823,6 +835,8 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
         STELLO_RETURN_OK_R(int32_t, 64);
     }
 
+    const int32_t next_empties = empties - 1;
+    const bool child_is_fast = (next_empties <= END_FAST_EMPTIES);
     int32_t best = -END_INFINITY;
     uint64_t done = 0;
 
@@ -831,7 +845,7 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
         const int32_t parity_w = (empties < 12) ? 8 : 4;
         for (auto& mv : moves) {
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
-            const size_t slot = s.endgame->local.slot(child_own, child_opponent, empties - 1);
+            const size_t slot = s.endgame->local.slot(child_own, child_opponent, next_empties);
             mv.slot = static_cast<uint16_t>(slot);
             const auto stored = s.endgame->local.get(slot);
             if (stored.matches(child_own, child_opponent)) {
@@ -853,7 +867,9 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
             if (replies <= 1) {
                 STELLO_TRY_ASSIGN_I32(
                     const int32_t sc,
-                    end_local(s, child_own, child_opponent, -alpha - 1, false, mv.replies, empties - 1));
+                    child_is_fast
+                        ? end_fast(s, child_own, child_opponent, -alpha - 1, false, next_empties, mv.replies)
+                        : end_local(s, child_own, child_opponent, -alpha - 1, false, mv.replies, next_empties));
                 const int32_t score = -sc;
                 if (score > best) {
                     best = score;
@@ -873,9 +889,9 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
 
             mv.value = edax_fast_value(mv.square, child_opponent, replies, pot, par, parity_w);
         }
-    } else {
+    } else if (s.end_mpc_stage == 0) {
         const auto [child_own, child_opponent] = child_pos(own, opponent, moves[0]);
-        moves[0].slot = static_cast<uint16_t>(s.endgame->local.slot(child_own, child_opponent, empties - 1));
+        moves[0].slot = static_cast<uint16_t>(s.endgame->local.slot(child_own, child_opponent, next_empties));
     }
 
     const size_t undone = undone_first(moves, done);
@@ -887,132 +903,9 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
         const size_t slot = static_cast<size_t>(mv.slot);
         STELLO_TRY_ASSIGN_I32(
             const int32_t sc,
-            end_local(s, child_own, child_opponent, -alpha - 1, false, mv.replies, empties - 1));
-        const int32_t score = -sc;
-        if (score > best) {
-            best = score;
-            if (alpha < best) {
-                if (s.end_mpc_stage == 0) {
-                    s.endgame->local.set(slot, child_own, child_opponent, best, 64);
-                }
-                break;
-            }
-        }
-        if (s.end_mpc_stage == 0) {
-            s.endgame->local.set(slot, child_own, child_opponent, -64, score);
-        }
-    }
-
-    STELLO_RETURN_OK_R(int32_t, best);
-}
-
-template <cpu::CpuTier Tier>
-AbortResult<int32_t> Kernel<Tier>::end_simple(
-    Searcher& s,
-    uint64_t own,
-    uint64_t opponent,
-    int32_t alpha,
-    bool passed,
-    uint64_t legal,
-    int32_t empties
-) {
-    using namespace detail::endgame_search;
-
-    if (empties <= END_FAST_EMPTIES) {
-        return end_fast(s, own, opponent, alpha, passed, empties, legal);
-    }
-
-    STELLO_TRY_VOID_I32(s.count_node());
-    if (!passed) {
-        if (const auto cut = stability_cut<Tier>(own, opponent, alpha, empties)) {
-            STELLO_RETURN_OK_R(int32_t, *cut);
-        }
-    }
-
-    if (legal == endgame::bits::LEGAL_UNDEFINED) {
-        legal = legal_moves(own, opponent);
-    }
-
-    if (legal == 0) {
-        if (passed) {
-            s.evaluations += 1;
-            STELLO_RETURN_OK_R(int32_t, final_score(own, opponent));
-        }
-        STELLO_TRY_ASSIGN_I32(const int32_t sc, end_simple(s, opponent, own, -alpha - 1, true, endgame::bits::LEGAL_UNDEFINED, empties));
-        STELLO_RETURN_OK_R(int32_t, -sc);
-    }
-
-    const size_t count = static_cast<size_t>(std::popcount(legal));
-    std::array<LocalMove, LOCAL_MOVES> list;
-    std::span<LocalMove> moves(list.data(), count);
-    if (fill_end_moves<Tier, LocalMove>(own, opponent, legal, moves)) {
-        STELLO_RETURN_OK_R(int32_t, 64);
-    }
-
-    int32_t best = -END_INFINITY;
-    uint64_t done = 0;
-
-    if (count > 1) {
-        const int32_t par = endgame::bits::parity(~(own | opponent));
-        for (auto& mv : moves) {
-            const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
-            const size_t slot = s.endgame->local.slot(child_own, child_opponent, empties - 1);
-            mv.slot = static_cast<uint16_t>(slot);
-            const auto stored = s.endgame->local.get(slot);
-            if (stored.matches(child_own, child_opponent)) {
-                if (alpha < stored.lower) {
-                    STELLO_RETURN_OK_R(int32_t, stored.lower);
-                }
-                if (stored.upper <= alpha) {
-                    if (stored.upper > best) {
-                        best = stored.upper;
-                    }
-                    done |= uint64_t{1} << mv.square;
-                    continue;
-                }
-            }
-
-            int32_t pot = 0;
-            legal_and_potential(child_own, child_opponent, mv.replies, pot);
-            const int32_t replies = endgame::bits::moves_corners_twice(mv.replies);
-            if (replies <= 1) {
-                STELLO_TRY_ASSIGN_I32(
-                    const int32_t sc,
-                    end_simple(s, child_own, child_opponent, -alpha - 1, false, mv.replies, empties - 1));
-                const int32_t score = -sc;
-                if (score > best) {
-                    best = score;
-                    if (alpha < best) {
-                        if (s.end_mpc_stage == 0) {
-                            s.endgame->local.set(slot, child_own, child_opponent, best, 64);
-                        }
-                        STELLO_RETURN_OK_R(int32_t, best);
-                    }
-                }
-                if (s.end_mpc_stage == 0) {
-                    s.endgame->local.set(slot, child_own, child_opponent, -64, score);
-                }
-                done |= uint64_t{1} << mv.square;
-                continue;
-            }
-
-            mv.value = edax_fast_value(mv.square, child_opponent, replies, pot, par, 8);
-        }
-    } else {
-        const auto [child_own, child_opponent] = child_pos(own, opponent, moves[0]);
-        moves[0].slot = static_cast<uint16_t>(s.endgame->local.slot(child_own, child_opponent, empties - 1));
-    }
-
-    const size_t undone = undone_first(moves, done);
-    std::span<LocalMove> remaining = moves.subspan(0, undone);
-    for (size_t i = 0; i < remaining.size(); ++i) {
-        swap_next_best(remaining, i);
-        const LocalMove mv = remaining[i];
-        const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
-        const size_t slot = static_cast<size_t>(mv.slot);
-        STELLO_TRY_ASSIGN_I32(
-            const int32_t sc,
-            end_simple(s, child_own, child_opponent, -alpha - 1, false, mv.replies, empties - 1));
+            child_is_fast
+                ? end_fast(s, child_own, child_opponent, -alpha - 1, false, next_empties, mv.replies)
+                : end_local(s, child_own, child_opponent, -alpha - 1, false, mv.replies, next_empties));
         const int32_t score = -sc;
         if (score > best) {
             best = score;
