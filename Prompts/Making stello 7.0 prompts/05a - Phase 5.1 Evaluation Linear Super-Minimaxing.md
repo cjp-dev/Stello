@@ -24,10 +24,10 @@ You are executing **Phase 5 Item 1 (`5.1`: Super-Minimaxing of the Current Linea
 
 ## 2. Phase 5.1 Checklist (`making-stello-7-0-plan.md` Item 1A–1D)
 
-Always stage `clang-release\stello_engine.dll` before data generation, MPC calibration, or match runs, check CPU/GPU idle state first, and ask the user with a **numbered menu + time/disk estimates** before any large corpus generation, full training, or timed match!
+Always stage `clang-release\stello_engine.dll` before data generation, MPC calibration, or match runs, check CPU/GPU idle state first, and before starting any test, match, training, or data-generation run estimated up to **24 hours**, state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** (ask the user first with a numbered menu + time/disk estimates only if estimated `> 24 h`)!
 
 1. **Audit existing data assets first:** Check `Training data/` disk usage, `stello-bin-v6`, `stello-v6-flagship` (`237.45M` Tier 2 shards), and what `d14`/`d16`/self-play bottlenecks exist before generating Tier 3 data.
-2. **1A — Tier 3+ corpus expansion & deeper teacher generation (upon user go):**
+2. **1A — Tier 3+ corpus expansion & deeper teacher generation:**
    - Generate deeper `d16` (and/or `<= 20e` exact) relabels & depth-6+ self-play powered by the stronger **Phase 4 Stello 7.0 engine** (`clang-release`), expanding toward Tier 3+ while running `Stello.Trainer verify-split-v6` to guarantee **`0` D4-canonical overlaps** against BOTH Stage 0 `Split.Test` AND `Split.Mpc`.
    - Spot-check label calibration on a stratified sample against `edax-avx` / `egaroucid-cpp`.
 3. **1B — Training objective, blend, shrinkage & coordinate-rounding optimization:**
@@ -37,7 +37,7 @@ Always stage `clang-release\stello_engine.dll` before data generation, MPC calib
 5. **1D — Mandatory fixed-depth regret, disjoint `Split.Mpc` refits, & equal-clock timed matches:**
    - Screen top linear candidate(s) vs Tier 2 `t2-a2-blended10m-k30.bin` at **fixed depth `selective=off`** (`midgame-exact.txt` + Stage 0 `Split.Test` exact move regret + `audit-2b` + legacy `1,040,276` diagnostic only).
    - Run **disjoint `Split.Mpc`** `mpc` and `mpc-end` fits + tail-exceedance validation (`> 1.65 / 1.96 / 2.33 / 2.58σ`) BEFORE timed play (keeping `engine.cpp` MPC tables cleanly behind `SearchOptions` until accepted).
-   - Propose & run (with user go) timed `starts-v6.txt` matches vs **Phase 4 Tier 2 control**: `500 ms 1t` (`1,174` g, CI > `50 %`), `2,000 ms 1t` (`600` g), and `500 ms 8t` (`600–1,174` g) — plus if adopted, a quick checkpoint vs `edax-avx` (`500 ms 8t` / `1t`) or `std-level` L1/L5/L10 diagnostic!
+   - State the purpose, estimated duration, and estimated end time in chat and run timed `starts-v6.txt` matches vs **Phase 4 Tier 2 control**: `500 ms 1t` (`1,174` g, CI > `50 %`), `2,000 ms 1t` (`600` g), and `500 ms 8t` (`600–1,174` g) — plus if adopted, a quick checkpoint vs `edax-avx` (`500 ms 8t` / `1t`) or `std-level` L1/L5/L10 diagnostic!
 
 ---
 

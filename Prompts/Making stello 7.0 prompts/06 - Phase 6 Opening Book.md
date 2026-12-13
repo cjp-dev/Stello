@@ -40,7 +40,7 @@ You are executing **Phase 6: Opening Book** of `Plans/making-stello-7-0-plan.md`
 1. Preserve frozen `v6` book artifacts cleanly in temporary comparison copies (`git show v6.0:Stello.Net/Book/opening-book.txt` / `.bin` — remember not to leave stray tracked binaries) and bump `OpeningBook.EngineVersion` from `6` to `7`.
 2. Ensure **`clang-release\stello_engine.dll`** (`hash-bits=19`) is staged next to `Stello.BookTool` & `Stello.Benchmark` before running any searches!
 3. Check `.devcache.txt` strategy cleanly (**Note:** `BookDeviationCache` invalidates on `EngineVersion` change `6 -> 7`, so `recalc`/`calclib`/`expand` will compute fresh `v7` searches cleanly!).
-4. Run the full provenance-verified build pipeline (proposing long `60 s`/leaf multi-hour steps in a **numbered menu with exact time estimates** for user go first!):
+4. Run the full provenance-verified build pipeline (for any stage estimated up to **24 hours**, state purpose, estimated duration, and estimated end time in chat before starting; for stages estimated **`> 24 h`**, present a numbered menu with exact time estimates and wait for user go first!):
    - `trim` (`--hero-loss 100 --opp-loss unlimited --max-ply 30`)
    - `recalc` (`60 s`, checkpointable)
    - `calclib` (`--time-s 60 --threshold 100 --max-ply 30`)
@@ -51,14 +51,14 @@ You are executing **Phase 6: Opening Book** of `Plans/making-stello-7-0-plan.md`
 5. **Payload, `localStorage`, & Gate B7 Matches:**
    - Record raw, gzip, brotli, and **Base64 `localStorage` char count** (`v6` was `110,060` B / `31,865` B br / `146,748` Base64 chars) and confirm `localStorage` headroom stays well inside browser quotas (~5 MB origin limit).
    - Verify exact `SHA-256` parity across `Stello.Net/Book/opening-book.bin`, WPF build & `dotnet publish` `Data/OPENING`, and Web `wwwroot/data/OPENING.bin` build & `dotnet publish` outputs. Keep frozen `StartsV6` (`starts-v6.txt`) intact.
-   - Propose & run (with user go) **`500 ms 1t` `v7` vs `v6` book-on matches** on independent symmetry-deduplicated shallow panels (`panel-ply5` + family-disjoint `panel-ply6-eval`) AND the `compare` changed-move diagnostic, reporting book moves/g, preferred-leaf exits, and time saved.
+   - State the purpose, estimated duration, and estimated end time in chat and run **`500 ms 1t` `v7` vs `v6` book-on matches** on independent symmetry-deduplicated shallow panels (`panel-ply5` + family-disjoint `panel-ply6-eval`) AND the `compare` changed-move diagnostic, reporting book moves/g, preferred-leaf exits, and time saved.
 
 ---
 
 ## 3. Bounded Discovery & Working Rule #1
 
 - **Bounded evidence-gated discovery:** Improvements to `BookExpander` priority, `exit-repair`, or offline `fill` coverage backed by `stats` / `compare` / independent panel diagnostics are welcome; do not modify C++ search/eval weights here.
-- **Long-run approval:** `60 s/leaf` `recalc` / `calclib` / `expand` to `10,000` positions takes many hours — ALWAYS present stage time estimates and get explicit user go before launching, and use checkpointing (`--resume` / `.devcache.txt`) safely.
+- **Long runs & matches (Working Rule #1):** You may autonomously start any test, match, or `BookTool` stage estimated up to **24 hours**, provided you state in chat **the purpose of the task, the estimated duration, and the estimated end time** before starting. If a `60 s/leaf` `recalc` / `calclib` / `expand` stage to `10,000` positions is estimated **`> 24 h`**, present stage time estimates and get explicit user go first, and use checkpointing (`--resume` / `.devcache.txt`) safely.
 
 ---
 

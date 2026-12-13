@@ -39,9 +39,9 @@ You are executing **Phase 3: Search** of `Plans/making-stello-7-0-plan.md` on th
 
 ## 3. Bounded Discovery, Guardrails & `Gate M7`
 
-- **Bounded evidence-gated discovery:** New in-phase search ideas are allowed if backed by search telemetry, outside `Screened out` (`making-stello-7-0-plan.md`), isolated behind `SearchOptions`, and user-approved before timed matches. Log Phase 4 endgame or Phase 5 eval insights to `Deferred / Future Ideas` instead of expanding scope.
+- **Bounded evidence-gated discovery:** New in-phase search ideas are allowed if backed by search telemetry, outside `Screened out` (`making-stello-7-0-plan.md`), and isolated behind `SearchOptions`; state purpose, estimated duration, and estimated end time in chat before starting any test/match up to `24 h` (`> 24 h` requires user approval). Log Phase 4 endgame or Phase 5 eval insights to `Deferred / Future Ideas` instead of expanding scope.
 - **Gate M7 discipline:**
-  - Isolate **one switch at a time**: screen first with MPC-off controls / `deep24 d16–d22` + `36`-root holdout + `mid-quality` (`200 / 1,000 ms`, `book=off`), **then** propose a numbered match menu (wall-time estimates + idle CPU check + staged `clang-release\stello_engine.dll`) for user go:
+  - Isolate **one switch at a time**: screen first with MPC-off controls / `deep24 d16–d22` + `36`-root holdout + `mid-quality` (`200 / 1,000 ms`, `book=off`), **then** check CPU idle state, stage `clang-release\stello_engine.dll`, state **the purpose of the match, the estimated duration, and the estimated end time** in chat, and run (autonomous up to `24 h`; ask user first only if `> 24 h`):
     - **`500 ms` `1,174` g** (`starts-v6.txt`, lower 95 % CI > `50 %` required for strength claim), confirmed at **`2,000 ms` `600` g** (plus **`15 s` / `30 s per game`** for Items 3/6/`TpgMoveState`).
   - Update `stello-v3-signatures.txt` and C++/WASM node fixtures **with explicit explanation ONLY AFTER a node-changing improvement passes its full Gate M7 match** (check `FixedDepth`/`Solve` exactness and FFO `#40–49` invariance continuously).
 

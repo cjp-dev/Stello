@@ -41,14 +41,15 @@ Start a **fresh conversation (fresh agent)** for every prompt below so each phas
   1. **Evidence first:** Backed by profiling, `llvm-objdump -d` disassembly, live node/hit counters, or offline corpus replay (not guesswork).
   2. **Ledger check:** Not already falsified in that phase's **`Screened out`** section or Stello `5.0`/`6.0` findings.
   3. **Switch discipline:** Implemented cleanly behind a temporary `SearchOptions` (`opt=`) switch before A/B testing, and completely removed/reverted if rejected.
-  4. **Scope & approval:** Out-of-phase ideas (e.g., an evaluation idea spotted during Speed/Search) are logged under **`Deferred / Future Ideas`** in `Plans/making-stello-7-0-findings.md` instead of crossing phase boundaries, and any long benchmark/match/training run requires explicit user approval first.
+  4. **Scope & long-run rule:** Out-of-phase ideas (e.g., an evaluation idea spotted during Speed/Search) are logged under **`Deferred / Future Ideas`** in `Plans/making-stello-7-0-findings.md` instead of crossing phase boundaries, and any test/match/training run up to `24 h` must announce purpose, estimated duration, and estimated end time in chat before starting (`> 24 h` requires explicit user approval first).
 
 ### C. Working Rule #1 (Long Runs & Equal-Idle Machine Discipline)
-- Quick builds, unit tests, `ctest`, WASM Node tests, `< 1 s` offline verification scripts, and short `< 2 min` microbenchmarks/diagnostics may run autonomously.
-- Any long match (`1,174` / `600` games), `solve-bench FFO #50–59`, large corpus generation (`relabel-a1` / `selfplay-a1`), multi-hour GPU training, or multi-hour `BookTool` (`recalc` / `calclib` / `expand`) run MUST be presented first as a **numbered list with estimated durations**, verified on an **idle CPU/GPU**, launched only after the **user's explicit go**, and tracked cleanly with `.games.jsonl` `--resume` support.
+- The agent may autonomously start **any test, benchmark, match, training, or book-build run estimated to last up to 24 hours**, provided it first states in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting the task.
+- Only runs estimated to exceed **24 hours** require presenting a numbered list with time estimates and waiting for the user's explicit go first.
+- For every benchmark/match/training run (short or long), verify an **idle CPU/GPU** first, run nothing heavy concurrently, stage equal-compiler `clang-release\stello_engine.dll`, and preserve `.games.jsonl` `--resume` logs.
 
 ### D. Periodic Edax AVX Checkpoints
-- To track cumulative multi-thread and single-thread progress toward beating Edax decisively, Prompts `02` (after Threads), `04` (after Endgame), and `05a`/`05b` (after Evaluation settles) schedule **`500 ms 8t` (`--workers 1`) and `500 ms 1t` (`--workers 8`)** checkpoint matches (`1,174` games on `starts-v6.txt`, `book=off`, `hash-bits=19` vs `21`) against **Edax AVX `4.5.7`** (`engine=edax-avx`) upon user approval.
+- To track cumulative multi-thread and single-thread progress toward beating Edax decisively, Prompts `02` (after Threads), `04` (after Endgame), and `05a`/`05b` (after Evaluation settles) schedule **`500 ms 8t` (`--workers 1`) and `500 ms 1t` (`--workers 8`)** checkpoint matches (`1,174` games on `starts-v6.txt`, `book=off`, `hash-bits=19` vs `21`) against **Edax AVX `4.5.7`** (`engine=edax-avx`). Because each checkpoint is well under `24 h`, the agent may start them directly after stating the purpose, estimated duration, and estimated end time in chat.
 
 ---
 

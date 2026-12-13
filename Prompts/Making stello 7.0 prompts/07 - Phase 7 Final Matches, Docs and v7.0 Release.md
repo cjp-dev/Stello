@@ -24,9 +24,9 @@ You are executing **Phase 7: The Stello 7.0 Release** of `Plans/making-stello-7-
 
 ## 2. Phase 7 Checklist
 
-### Part A — Final Phase 7 Benchmarks & Release Matrix (Always Ask User Before Launching Long Runs!)
+### Part A — Final Phase 7 Benchmarks & Release Matrix (Working Rule #1: Autonomous up to `24 h`)
 Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged into `Stello.Benchmark`'s output, CPU is idle, and external engine versions are accurately verified (`Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, `hash-bits=21`):
-1. Propose timed match batches in **numbered menus with exact wall-time estimates** and run only on explicit user go (`starts-v6.txt`, `587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1` where supported):
+1. Run the timed match batches (`starts-v6.txt`, `587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1` where supported). You may autonomously start any match or batch estimated up to **24 hours**, provided you state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first only if a batch is estimated `> 24 h`):
    - Opponents (`1t`): `v1`, `v2`, `v4`, `v5`, `v6`, `egaroucid-cpp`, `edax`, `edax-avx`.
    - Opponents (`8t`): `v4`, `v5`, `v6`, `egaroucid-cpp`, `edax`, `edax-avx`.
    - Score all timed matches using **standard Elo**.

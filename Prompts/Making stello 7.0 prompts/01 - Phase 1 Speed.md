@@ -42,10 +42,10 @@ Finally, combine accepted items cleanly and benchmark **accepted combined Phase 
 
 ## 3. Bounded, Evidence-Gated Discovery & Guardrails
 
-- **In-phase new ideas allowed if:** (1) grounded in profiler/`llvm-objdump -d`/live-counter data from `v6.0` (e.g., `eval1_nws`/`look==2` `97.11 %` midgame share or `1..13e` `87.4 %` endgame share), (2) not in `Phase 1 Screened out` (`making-stello-7-0-plan.md` Items 1–4 + 6.0 Phase 2 ledger), (3) isolated behind `SearchOptions`, and (4) approved by the user before any long benchmark run. Log out-of-phase ideas to `Deferred / Future Ideas` in `Plans/making-stello-7-0-findings.md` rather than implementing them here.
+- **In-phase new ideas allowed if:** (1) grounded in profiler/`llvm-objdump -d`/live-counter data from `v6.0` (e.g., `eval1_nws`/`look==2` `97.11 %` midgame share or `1..13e` `87.4 %` endgame share), (2) not in `Phase 1 Screened out` (`making-stello-7-0-plan.md` Items 1–4 + 6.0 Phase 2 ledger), (3) isolated behind `SearchOptions`, and (4) reported in chat with purpose, estimated duration, and estimated end time before starting any benchmark/test up to `24 h` (ask user first only if `> 24 h`). Log out-of-phase ideas to `Deferred / Future Ideas` in `Plans/making-stello-7-0-findings.md` rather than implementing them here.
 - **Gate S7 non-negotiable invariant:**
   - **Zero node-count/move/score/eval changes** on `1t` across `stello-v3-signatures.txt` (105 signatures — NEVER regenerate them in Phase 1!), `mid-bench`, `solve-bench`, `Portable`, `V3`, `V4`, and WASM `ST`/`MT-1t`. Check full root coverage AND evaluation counts separately.
-- **Working Rule #1 (Long Runs):** Short builds, unit tests, `ctest`, `microbench`, `< 2 min` `mid-bench`/`ffo-40-49` A/B timings, and WASM checks run autonomously; present a **numbered list with wall-time estimates** and get explicit user go before long runs like `ffo-50-59 1t` (`~3.5 min` per pass × passes) or multi-suite sweeps. Remove instrumentation cleanly before final timing!
+- **Working Rule #1 (Long Runs):** You may start any test, benchmark, or match estimated up to **24 hours** autonomously (including `ffo-50-59 1t` and multi-suite A/B sweeps), provided you state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first only if `> 24 h`). Remove instrumentation cleanly before final timing!
 
 ---
 

@@ -48,7 +48,7 @@ You are executing **Phase 0: Setup and `v6.0` Baselines** of **Stello 7.0**. Bef
    - Section `## Phase 0: Setup & v6.0 Reference Baselines`.
 2. Ensure `clang-release\stello_engine.dll` is staged into `Stello.Benchmark`'s bin folder before running `.NET` benchmarks, and check CPU is idle.
 3. **Autonomous short runs (`< 2 min` each):** You may run `stello-cpp microbench` (`v4`, `v3`, `portable`), `mid-bench` (`d10`, `d12`, `d14`, `d16`, `d16-8t`, `d16-16t`, `handover-d12`), `ffo-40-49` (`1t/8t/16t`), WASM Node benchmarks (`ST` & `MT4` `mid-d10/d12`, `ffo-40-44` + exact raw/gzip/brotli sizes), and a quick `engine=stello-v6` sanity smoke match.
-4. **Longer reference runs (`deep24` `d20/d22` `1t`/`8t`, `ffo-50-59` `1t`/`8t`/`15t`/`16t`, `endgame-random-14-24`):** Before running any command estimated at `> 2 min` (e.g., `ffo-50-59 1t` ~`3.5 min`, `endgame-random-14-24` ~`6 min`), present a **numbered list with exact commands and wall-time estimates** and wait for the user's explicit go! Save all JSONs in `Plans/benchmark-results/v6.0-ref/` and log full tables in `Plans/making-stello-7-0-findings.md`.
+4. **Longer reference runs (`deep24` `d20/d22` `1t`/`8t`, `ffo-50-59` `1t`/`8t`/`15t`/`16t`, `endgame-random-14-24`):** You may start any test/benchmark/match estimated up to **24 hours** autonomously, provided you state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first only if estimated `> 24 h`). Save all JSONs in `Plans/benchmark-results/v6.0-ref/` and log full tables in `Plans/making-stello-7-0-findings.md`.
 
 ---
 

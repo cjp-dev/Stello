@@ -223,7 +223,7 @@ dotnet run --project Stello.Net/tools/Stello.Trainer -c Release -- report --mode
 
 ## 9. Working Rules & Engineering Gates
 
-1. **Matches & long runs:** Start only on the user's explicit go, from a numbered list with time estimates; announce actual start time, estimated duration, estimated end time, and remaining match time before starting, and summarize each result upon completion. Check CPU idle state first, run nothing heavy concurrently, and preserve `.games.jsonl` (`--resume`) when continuing.
+1. **Matches & long runs:** The agent may autonomously start any test, benchmark, training, book-build, or match run estimated to last **up to 24 hours**, provided it first states in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first with a numbered list and time estimates only for runs estimated **> 24 hours**). Summarize each result upon completion, check CPU/GPU idle state first, run nothing heavy concurrently, and preserve `.games.jsonl` (`--resume`) when continuing.
 2. **A/B switches (`SearchOptions` / `opt=`):** Every experimental search change sits behind a temporary `SearchOptions` switch and is removed immediately upon acceptance or reverted on rejection.
    - Strength claims require **lower bound > 50%** in a **`1,174`-game match on `starts-v6.txt`** (`587` prefix-free starts, default when `--starts` is omitted) at 500 ms (`--workers 8` for 1t, `--workers 1` for 8t), confirmed at 2 s (600 games, `--max-starts 300`).
    - Any node-changing optimization requires updating `stello-v3-signatures.txt` and C++/WASM parity fixtures across `Portable`, `V3`, and `V4`.

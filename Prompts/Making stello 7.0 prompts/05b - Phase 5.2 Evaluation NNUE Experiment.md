@@ -37,7 +37,7 @@ Follow this exact progression — **do not skip straight to big dense networks w
 4. **2D — Small/Big Dual Evaluator (conditional, last only):**
    - Pursue **ONLY** if a larger NNUE first proves meaningfully lower fixed-depth exact move regret than the fast evaluator. Measure phase/window disagreement, test cheap-model ordering first, keep heuristic bounds strictly out of `SEL_EXACT` solver entries, and maintain unified TT score compatibility.
 5. **2E — Mandatory controls, `Split.Mpc` refits, & Packaging Decision:**
-   - For every promising candidate: *(i)* measure fixed-depth `selective=off` exact regret (`midgame-exact.txt` + `Split.Test`); *(ii)* refit dedicated `Split.Mpc` & `mpc-end` error models + verify tail exceedances; *(iii)* run user-approved `starts-v6.txt` matches (`500 ms` `1,174` g CI > `50 %`, `2,000 ms` `600` g, `8t`).
+   - For every promising candidate: *(i)* measure fixed-depth `selective=off` exact regret (`midgame-exact.txt` + `Split.Test`); *(ii)* refit dedicated `Split.Mpc` & `mpc-end` error models + verify tail exceedances; *(iii)* state purpose, estimated duration, and estimated end time in chat and run `starts-v6.txt` matches (`500 ms` `1,174` g CI > `50 %`, `2,000 ms` `600` g, `8t`; autonomous up to `24 h`, ask user first only if `> 24 h`).
    - Decide explicitly using measurements whether Stello 7.0 ships: *(a)* a single unified evaluator (`stello-eval.bin`), OR *(b)* separate desktop (`stello-eval-desktop.bin`) + web (`stello-eval-web.bin`) models with independent `ProbCutErrors` / `EndProbCutErrors` fits (update `embed_eval.cmake` / C# reader / tests cleanly if split).
 
 ---
@@ -45,10 +45,10 @@ Follow this exact progression — **do not skip straight to big dense networks w
 ## 3. Bounded Discovery, Guardrails & Checkpoint #3
 
 - **Bounded evidence-gated discovery:** Neural architectures, quantization tricks, or training regularizers backed by `Split.Test`/`Val` regret and in-search cycle telemetry are welcome; keep runtime `Stello.Cpp` **100 % free of external runtime libraries** (`ONNX`, `libtorch`, etc. are strictly forbidden in `Stello.Cpp`; GPU Python/PyTorch stays offline in git-ignored or clean training scripts). Never commit GPU `.pt`/`.ckpt` weights or `Training data/`.
-- **Long-run approval (Working Rule #1):** Always ask the user with time estimates before multi-hour RTX 4080 training sweeps, `starts-v6.txt` matches, or WASM full AOT checks. Check RTX 4080 + CPU idle state before every run.
+- **Long runs & matches (Working Rule #1):** You may autonomously start any test, match, RTX 4080 training sweep, or WASM benchmark estimated up to **24 hours**, provided you state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first only if estimated `> 24 h`). Check RTX 4080 + CPU idle state before every run.
 
 ### Edax AVX Progress Checkpoint #3 (Final Post-Evaluation Strength Check)
-With the chosen **Stello 7.0 final evaluation** (`05a` linear or `05b` NNUE) integrated and `Split.Mpc` refitted, propose to the user running:
+With the chosen **Stello 7.0 final evaluation** (`05a` linear or `05b` NNUE) integrated and `Split.Mpc` refitted, state the purpose, estimated duration, and estimated end time in chat and run:
 1. `Stello 7.0 Phase 5` vs `edax-avx` (`Edax AVX 4.5.7`) at **`500 ms 8t`** (`1,174` g, `--workers 1`, `~3h 20m`).
 2. `Stello 7.0 Phase 5` vs `edax-avx` at **`500 ms 1t`** (`1,174` g, `--workers 8`, `~28m`), plus `stello-v6` (`500 ms 8t` & `1t`) and `std-level` L1/L5/L10 non-selective eval matches (`stello-v7` candidate vs `stello-v6`, `edax-avx`, `egaroucid-cpp`).
 

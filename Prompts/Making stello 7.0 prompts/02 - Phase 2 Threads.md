@@ -39,15 +39,15 @@ Instrument first with lightweight per-worker counters (remove all instrumentatio
 
 ## 3. Bounded Discovery, Guardrails & `Gate T7`
 
-- **Bounded evidence-gated discovery:** You may prototype new in-phase concurrency improvements backed by profiling/contention telemetry (not in `Phase 2 Screened out`), gated behind `SearchOptions`, and approved by the user before long benchmarks. Log search/endgame discoveries to `Deferred / Future Ideas` instead of crossing phases.
+- **Bounded evidence-gated discovery:** You may prototype new in-phase concurrency improvements backed by profiling/contention telemetry (not in `Phase 2 Screened out`), gated behind `SearchOptions`; announce purpose, estimated duration, and estimated end time in chat before starting any benchmark/match up to `24 h` (`> 24 h` requires user approval). Log search/endgame discoveries to `Deferred / Future Ideas` instead of crossing phases.
 - **Gate T7 invariants:**
   - `1t` must preserve **Phase 1 exact signatures and node counts** (exception: only if an accepted rule affects `1t`, which none of Items 1–8 should; `1t` parity is strictly required!).
   - Exact solves (`8t`/`15t`/`16t`/WASM MT4) must return the exact score and an optimal move across restricted roots, nested cuts, Cancel/MoveNow during wide re-search, throwing callbacks, and pool resizing (`threads_tests.cpp` + ASan/UBSan `clang-sanitized`).
   - Keep **only** changes giving repeatable whole-pass wall-time or equal-clock strength wins (not mere NPS or lower node inflation alone!).
-- **Long-run approval (Working Rule #1):** Before running `FFO #50–59` sweeps, `8t` `500 ms` (`1,174` g) / `2,000 ms` (`600` g) matches (`--workers 1` or `2`), or **Edax AVX Checkpoint #1**, present a **numbered menu with time estimates** and wait for the user's go.
+- **Long runs & matches (Working Rule #1):** You may autonomously start any test, benchmark, or match estimated up to **24 hours** (`FFO #50–59` sweeps, `8t` `500 ms` `1,174` g / `2,000 ms` `600` g matches, and **Edax AVX Checkpoint #1**), provided you state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first only if `> 24 h`).
 
 ### Edax AVX Progress Checkpoint #1 (End of Phase 2)
-Once the clean combined Phase 2 engine is assembled, propose to the user running:
+Once the clean combined Phase 2 engine is assembled, state the purpose, estimated duration, and estimated end time in chat and run:
 1. `Stello 7.0 Phase 2` vs `edax-avx` (`Edax AVX 4.5.7`) at **`500 ms 8t`** (`starts-v6.txt`, `1,174` g, `--workers 1`, `~3h 20m`, `v6.0` baseline was `49.3 %` / `-5` Elo).
 2. `Stello 7.0 Phase 2` vs `edax-avx` at **`500 ms 1t`** (`1,174` g, `--workers 8`, `~28m`, `v6.0` baseline was `51.4 %` / `+9` Elo) — and optionally vs `stello-v6` (`500 ms 8t`).
 
