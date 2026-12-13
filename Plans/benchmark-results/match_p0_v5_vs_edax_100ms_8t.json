@@ -1,7 +1,7 @@
 {
   "A": {
     "Name": "edax_8t",
-    "Settings": "Edax (native C), 100 ms/move, 8 threads, hash bits 21, no book",
+    "Settings": "Edax 4.7 (native C), 100 ms/move, 8 threads, hash bits 21, no book",
     "SearchedMoves": 27631,
     "NodesPerSecond": 214730000.2449802,
     "MidgameDepth": 25.02196636873201,

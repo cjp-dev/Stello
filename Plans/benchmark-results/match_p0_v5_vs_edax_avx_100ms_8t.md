@@ -2,7 +2,7 @@
 
 | | A | B |
 |---|---|---|
-| Settings | Edax AVX (native C), 100 ms/move, 8 threads, hash bits 21, no book | Stello, 100 ms/move, 8 threads, hash bits 19, no book |
+| Settings | Edax AVX 4.5.7 (native C), 100 ms/move, 8 threads, hash bits 21, no book | Stello, 100 ms/move, 8 threads, hash bits 19, no book |
 | Points | 741.5 | **432.5** (36.8 %) |
 | Wins / draws / losses | +615 =253 −306 | +306 =253 −615 |
 | Midgame depth (average) | 25.20 | 20.27 |

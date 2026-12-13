@@ -1,4 +1,4 @@
-# 31 – References
+# 32 – References
 
 [Back to the index](README.md)
 
@@ -207,6 +207,17 @@ Articles, papers and source code on the internet that explain the techniques use
 | [Technical explanation – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/explanation/) | `egaroucid16` patterns, legal-mobility evaluation, and selective endgame `mpc-end` stages. |
 | [Lincke (2001): Strategies for the Automatic Construction of Opening Books](https://link.springer.com/chapter/10.1007/3-540-45579-5_5) | Drop-Out Expansion ($\omega \cdot \text{ply} + \text{cumulative\_loss}$ priority), implemented in `BookExpander` (`Stello.BookTool expand`). |
 
+## 30 Stello 6.0: bugs, speed, threads, search, evaluation and book
+
+| Link | What you find there |
+|---|---|
+| [Edax `v4.7` – GitHub](https://github.com/abulmo/edax-reversi/releases/tag/v4.7) | Upstream C Edax reference (`engine=edax`), including bitboard `legal_and_potential` and endgame test suites (`fforum-40-59.obf`). |
+| [Edax AVX (`edax-reversi-AVX`) – GitHub](https://github.com/okuhara/edax-reversi-AVX/releases/tag/v4.5.6.1) | Toshihiko Okuhara's AVX2 / AVX-512VL / BMI2 fork (`engine=edax-avx`, built from `v4.5.7`), inspiration for 256-bit EVEX (`zmm = 0`), `LR_MASK`, `g_edge_table`, `VPADDW`, `SIMULLASTFLIP`, and ternary `PatternState`. |
+| [Egaroucid `v7.8.4` – GitHub](https://github.com/Nyanyan/Egaroucid/releases/tag/v7.8.4) | Takuto Yamana's native C++ engine (`engine=egaroucid-cpp`) used for timed Phase 8, FFO `#40–59`, and fixed-level matches. |
+| [FlipMind 1.0.0 Notice – Othello Club](https://othelloclub.com/en/notice_en/46) | Published Level `1, 5, 10` Pair-Disc-sum methodology used for Stello 6.0's non-selective evaluation benchmarks against `Edax 4.7`, `Edax AVX 4.5.7`, and `Egaroucid 7.8.4`. |
+| [Hyatt Lockless Hashing – Chess Programming Wiki](https://www.chessprogramming.org/Shared_Hash_Table) | `key_xor ^ data` lockless 4-way 16-byte unified transposition table entries (`table.hpp`). |
+| [Intel AVX-512VL 256-bit EVEX – Intel Intrinsics Guide](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html) | 256-bit EVEX (`_mm256_*` on AVX-512VL/CD/DQ/BW + GFNI) compiled with `-mprefer-vector-width=256` (`/vlen=256`) so `zmm = 0` avoids CPU downclocking. |
+
 ## Writing these documents
 
 | Link | What you find there |
@@ -217,4 +228,4 @@ Articles, papers and source code on the internet that explain the techniques use
 
 ---
 
-Previous: [30 Glossary](30-glossary.md) · Next: [Index](README.md)
+Previous: [31 Glossary](31-glossary.md) · Next: [Index](README.md)

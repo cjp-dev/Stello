@@ -1,7 +1,7 @@
 {
   "A": {
     "Name": "edax",
-    "Settings": "Edax (native C), 500 ms/move, hash bits 21, no book",
+    "Settings": "Edax 4.7 (native C), 500 ms/move, hash bits 21, no book",
     "SearchedMoves": 27613,
     "NodesPerSecond": 41812286.49523042,
     "MidgameDepth": 25.86999550157445,

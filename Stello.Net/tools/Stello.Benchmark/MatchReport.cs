@@ -75,7 +75,14 @@ internal sealed record MatchReport(
     double FlagAdjustedElo = 0,
     double FlagAdjustedEloLow = 0,
     double FlagAdjustedEloHigh = 0,
-    double FlagAdjustedLos = 0.5)
+    double FlagAdjustedLos = 0.5,
+    int PairDiscWinsB = 0,
+    int PairDiscDrawsB = 0,
+    int PairDiscLossesB = 0,
+    double PairDiscScore = 0.5,
+    double PairDiscScoreLow = 0.5,
+    double PairDiscScoreHigh = 0.5,
+    double PairDiscElo = 0)
 {
     private readonly record struct ScoreOutcome(
         double PointsB, double Score, double ScoreLow, double ScoreHigh,
@@ -103,6 +110,8 @@ internal sealed record MatchReport(
         List<MatchGame> games = pairs.SelectMany(p => new[] { p.AFirst, p.BFirst }).ToList();
         ScoreOutcome ordinary = SummarizePairs(pairs.Select(p => p.PointsB).ToArray());
         ScoreOutcome flagAdjusted = SummarizePairs(pairs.Select(p => p.FlagAdjustedPointsB).ToArray());
+        int[] pairDiscSums = pairs.Select(p => p.AFirst.DiscsB + p.BFirst.DiscsB).ToArray();
+        ScoreOutcome pairDisc = SummarizePairs(pairDiscSums.Select(sum => sum > 0 ? 2.0 : sum == 0 ? 1.0 : 0.0).ToArray());
         double[] discs = pairs.Select(p => (p.AFirst.DiscsB + p.BFirst.DiscsB) / 2.0).ToArray();
         bool hasGameClock = a.Limits.Mode == TimeControlMode.TimePerGame || b.Limits.Mode == TimeControlMode.TimePerGame;
 
@@ -144,7 +153,14 @@ internal sealed record MatchReport(
             flagAdjusted.Elo,
             flagAdjusted.EloLow,
             flagAdjusted.EloHigh,
-            flagAdjusted.LikelihoodOfSuperiority);
+            flagAdjusted.LikelihoodOfSuperiority,
+            pairDiscSums.Count(sum => sum > 0),
+            pairDiscSums.Count(sum => sum == 0),
+            pairDiscSums.Count(sum => sum < 0),
+            pairDisc.Score,
+            pairDisc.ScoreLow,
+            pairDisc.ScoreHigh,
+            pairDisc.Elo);
     }
 
     public string Markdown(bool completed)
@@ -171,6 +187,9 @@ internal sealed record MatchReport(
         text.AppendLine(CultureInfo.InvariantCulture,
             $"B scored **{Score:P1}** (95 % interval {ScoreLow:P1} to {ScoreHigh:P1}), Elo **{Signed(Elo)}** ({Signed(EloLow)} to {Signed(EloHigh)}), " +
             $"likelihood of superiority {LikelihoodOfSuperiority:P1}; discs per game {DiscsB:+0.0;-0.0;0.0} ± {DiscsMargin:0.0}. Wall time {Duration}.");
+        text.AppendLine(CultureInfo.InvariantCulture,
+            $"Pair-disc sum ({Pairs.Count} pairs): B +{PairDiscWinsB} ={PairDiscDrawsB} −{PairDiscLossesB} " +
+            $"(**{PairDiscScore:P1}**, 95 % interval {PairDiscScoreLow:P1} to {PairDiscScoreHigh:P1}), Elo **{Signed(PairDiscElo)}**.");
         if (HasGameClock || OverrunsA > 0 || OverrunsB > 0)
         {
             text.AppendLine(CultureInfo.InvariantCulture,

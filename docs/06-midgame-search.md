@@ -168,9 +168,9 @@ At a node with depth $d$ = `look` + 1 ≥ 3 (`try_probcut` and `probcut_searches
 4. The shallow search is an ordinary node search (same ply, same previous move, the same hash table); `ProbCutGuard` increments `probcut_level` so midgame ProbCut remains enabled up to `probcut_level < PROBCUT_MAX_LEVEL` (allowing one recursive level) while selective endgame `try_end_probcut` requires `probcut_level == 0`.
 5. Near won and lost scores it is not used: the cut above β is only tried when $\beta + e < 32\,000$, the cut below α only when $\alpha - e > -32\,000$ (`PROBCUT_SCORE_LIMIT`).
 
-**The error model** comes from Stello's own searches. `Stello.Trainer`'s `mpc` command searched test positions without selectivity at every depth up to min(13, empties − 8) and fitted a weighted least-squares formula over the spread of deep minus shallow results. In Stello 5.0, `detail::make_probcut_errors` ([engine.cpp](../Stello.Cpp/src/search/engine.cpp#L35)) picks the error model matching the loaded evaluation:
+**The error model** comes from Stello's own searches. `Stello.Trainer`'s `mpc` command searched test positions without selectivity at every depth up to min(13, empties − 8) and fitted a weighted least-squares formula over the spread of deep minus shallow results. In Stello 5.0–6.0, `detail::make_probcut_errors` ([engine.cpp](../Stello.Cpp/src/search/engine.cpp#L35)) picks the error model matching the loaded evaluation:
 
-- For Stello 5.0's built-in `egaroucid16 + mobility` evaluation (trained on `3,900` valid rows, `14..52` discs), in discs with $x = n / 64$:
+- For Stello's `egaroucid16` / `stello16` + mobility evaluations (trained on `3,900` valid rows, `14..52` discs, confirmed unchanged on clean `Split.Mpc` `39,248` pairs), in discs with $x = n / 64$:
   $$\sigma(n, s, d) = 0.9972 + 5.1252\,x - 2.8746\,x^2 - 0.5219\,s + 0.2280\,d$$
 - For plain `egaroucid16` (without mobility): $\sigma = 0.9172 + 5.0552\,x - 2.4951\,x^2 - 0.5569\,s + 0.2567\,d$.
 - For `plus15` (the 11,700-position fit from Stello 2.0–4.0): $\sigma = 1.8871 + 2.9543\,x + 0.0660\,x^2 - 0.6749\,s + 0.2778\,d$.
@@ -221,7 +221,7 @@ The threads come from a fixed pool, [search/pool.rs](../Stello.Rust/stello-core/
 - **Catching up.** The main thread writes the `look` of each iteration into an atomic. A helper starts its next iteration at the main look plus its lead, or one deeper than its last iteration if that is more, so it jumps ahead again when the main thread catches up. It stops at the last midgame depth, below which the solver takes over.
 - **Their results are not used.** A helper searches with the main thread's selectivity, and what it finds goes into the shared tables, where the main search finds it as hash moves and cutoffs. Helpers have no time limit and send no progress.
 - **Stopping.** When the main thread's iterations end, a drop guard (`StopHelpers`) sets the helpers' flag, which they read as Move Now. Because it is a guard, this happens also when the main search returns early or panics; otherwise the scope would wait for the helpers for ever.
-- **How many.** In Stello 5.0, `lazy_smp_helpers` scales the Lazy SMP helpers as $(\text{workers} + 2) / 4$ (with YBWC on): 1 of 1–5 workers, 2 of 6–9 (so 2 at 8 threads), 4 of 14–15 (so 4 at 15–16 threads). With 8 threads, capping helpers at 2 left 5 workers free for YBWC splits and gained `+23` Elo at `500 ms` over `4` helpers (`chapter 29`), while scaling to `4` helpers at 15–16 threads prevented helper saturation. With YBWC off (`SearchOptions::ybwc`), every worker is a helper.
+- **How many.** With YBWC on, `lazy_smp_helpers` scales the Lazy SMP helpers as $(\text{workers} + 2) / 4$: 1 of 1–5 workers, 2 of 6–9 (so 2 at 8 threads), 4 of 14–15 (so 4 at 15–16 threads), capped by `SPLIT_MAX_SLAVES = 4` per split point. With 8 threads, capping helpers at 2 leaves 5 workers free for dynamic YBWC splits ([chapter 29](29-stello-5-0-speed-threads-search-and-book.md), [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)). With YBWC off (`SearchOptions::ybwc`), every worker is a helper.
 - **Few empty squares.** When the position is too near the end for any midgame iteration, the search goes straight to the solver, and no helper is started.
 
 Egaroucid starts its helpers again at each iteration of the main search, at the main depth + ctz(i + 1), and only up to depth 10, because deeper its main search splits with YBWC. Here that gave nothing. The schemes measured before choosing, time to depth 14 on mid-bench (1 thread: 3.03 s):
@@ -247,7 +247,7 @@ The nodes per second grow almost with the threads, but the time to depth does no
 
 ### YBWC
 
-**Where nodes split.** In `Kernel::search_root` (`engine_impl.hpp`) and `Kernel::search_inc`, after the first child has been searched, when `look` ≥ 6 (`YBWC_MID_MIN_DEPTH`), the node hands its remaining children to `Kernel::split` ([ybwc_impl.hpp](../Stello.Cpp/src/search/ybwc_impl.hpp)). Both root moves (new in Stello 5.0) and interior nodes split under either full windows or null windows, and attaching the active split point (`s.split_point`) lets a helper fail-high abort a brother already being searched locally ("brother cut"). Only the main search and searches split off from it split (`may_split`); the Lazy SMP helpers never do. The solver splits in the same way ([chapter 08](08-endgame-solver.md#threads-in-the-solver)).
+**Where nodes split.** In `Kernel::search_root` (`engine_impl.hpp`) and `Kernel::search_inc`, after the first child has been searched, when `look` ≥ 5 (`YBWC_MID_MIN_DEPTH = 5`), the node hands its remaining children to `Kernel::split` using dynamic stack-allocated `SplitNode`/`WaveSplitNode` frames with Helpful Master work-stealing ([ybwc_impl.hpp](../Stello.Cpp/src/search/ybwc_impl.hpp)). Both root moves and interior nodes split under either full windows or null windows, and attaching the active split point (`s.split_point`) lets a helper fail-high abort a brother already being searched locally ("brother cut"). Only the main search and searches split off from it split (`may_split`); the Lazy SMP helpers never do. The solver splits in the same way ([chapter 08](08-endgame-solver.md#threads-in-the-solver)).
 
 **One split.** `split` works in rounds:
 
@@ -362,7 +362,7 @@ Two things are typical:
 - **A pool that never waits.** A split asks for an idle thread and searches the move itself when there is none. Nothing is queued for a busy thread, so no thread waits for work that another thread could have done.
 - **Game-over scores** give the empty squares to the winner, the standard rule; C++ did not count them.
 - **Selectivity from statistics.** The C++ selective search used a fixed margin. Multi-ProbCut's margin depends on the disc count and on both depths, and comes from measured errors, so it can be refitted when the evaluation or the search changes (`mpc`, and `SearchOptions.ProbCutPercent` to retune $t$).
-- **Selective endgame only in timed modes.** Multi-ProbCut stops when the search enters exact `WLD`/`Exact` passes. In Stello 5.0, timed modes (`TimePerMove` and `TimePerGame`) run 3 full-window selective-endgame passes (`end_mpc_stage = 1, 2, 4` at `empties >= 16`) in `solve_iteration` (`try_end_probcut`) before starting exact `WLD`, and `TimePerGame` checks `estimate_wld_ms` so unsolvable midgame transitions do not burn half the game clock ([chapter 08](08-endgame-solver.md)). `Solve` and `FixedDepth` stay 100 % exact.
+- **Selective endgame only in timed modes.** Multi-ProbCut stops when the search enters exact `WLD`/`Exact` passes. Since Stello 5.0, timed modes (`TimePerMove` and `TimePerGame`) run 3 full-window selective-endgame passes (`end_mpc_stage = 1, 2, 4` at `empties >= 16`) in `solve_iteration` (`try_end_probcut`) before starting exact `WLD`, and `TimePerGame` checks `estimate_wld_ms_after_stage4` so unsolvable midgame transitions do not burn half the game clock ([chapter 08](08-endgame-solver.md)). `Solve` and `FixedDepth` stay 100 % exact (while `Solve` uses `>= 20`-empty selective pre-search to seed exact aspiration bounds in Stello 6.0).
 
 See [Stello porting documentation.md](../Plans/Stello%20porting%20documentation.md), section 3.6.
 
@@ -407,7 +407,7 @@ See [Stello porting documentation.md](../Plans/Stello%20porting%20documentation.
 - [ProbCut – Chess Programming Wiki](https://www.chessprogramming.org/ProbCut) and [Buro (1995), ProbCut (pdf)](https://skatgame.net/mburo/ps/probcut.pdf): ProbCut and Multi-ProbCut, the statistical form of the selective search.
 - [Writing an Othello program – Gunnar Andersson](http://radagast.se/othello/howto.html): "Searching", with alpha-beta, move ordering and selective search in Othello.
 - [Lazy SMP – Chess Programming Wiki](https://www.chessprogramming.org/Lazy_SMP) and [Young Brothers Wait Concept – Chess Programming Wiki](https://www.chessprogramming.org/Young_Brothers_Wait_Concept): the two ways of searching on several threads.
-- [Chapter 26](26-phases-5-9-threads.md) and [chapter 29](29-stello-5-0-speed-threads-search-and-book.md): how the threads and 5.0 search/evaluation improvements were added and measured, and the [references](31-references.md#26-phases-59-threads) for it.
+- [Chapter 26](26-phases-5-9-threads.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md), and [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md): how threads and search improvements were added and measured, and the [references](32-references.md#26-phases-59-threads) for it.
 
 ---
 

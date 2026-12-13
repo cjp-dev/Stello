@@ -190,4 +190,52 @@ public class MatchAdapterTests
 
         Assert.Contains("time-strict is only for engine=egaroucid", exception.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void StdLevelMatchPlayer_MatchesExactThresholdsAndMidgameSelectivity()
+    {
+        MatchSide l10 = MatchCommands.ParseSide("std-level=10,hash-bits=16");
+        Assert.Contains("std-level 10 (exact <=20, 100%)", MatchCommands.Describe(l10), StringComparison.Ordinal);
+        Assert.False(l10.Options!.Selective);
+
+        MatchSide l1 = MatchCommands.ParseSide("std-level=1,hash-bits=16");
+        Assert.Contains("std-level 1 (exact <=2, 100%)", MatchCommands.Describe(l1), StringComparison.Ordinal);
+        using var l1Player = (StdLevelMatchPlayer)l1.CreatePlayer!();
+        l1Player.NewGame();
+
+        // At 6 empties (inside L1 C# gap 3..8e), L1 plays heuristic 1-ply eval, NOT exact solve.
+        var gapBoard = EngineBoard.Parse(
+            ".OOOOOX." +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOO.X" +
+            ".OOOOO..");
+        Stello.Engine.SearchResult gapRes = l1Player.ChooseMove(gapBoard, Player.Black, SearchLimits.FixedDepth(1), CancellationToken.None);
+        Assert.Equal(ScoreKind.Heuristic, gapRes.Kind);
+        Assert.Equal(1, gapRes.Depth);
+        Assert.True(gapBoard.IsLegal(Player.Black, gapRes.Move.Square!.Value));
+
+        // At 2 empties (<= ExactSolveThreshold(1)), L1 solves exact.
+        var exactBoard = EngineBoard.Parse(
+            ".OOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "OOOOOOOX" +
+            "XOOOOOO.");
+        Stello.Engine.SearchResult exactRes = l1Player.ChooseMove(exactBoard, Player.Black, SearchLimits.FixedDepth(1), CancellationToken.None);
+        Assert.Equal(ScoreKind.Exact, exactRes.Kind);
+
+        Assert.Throws<ArgumentException>(() => MatchCommands.ParseSide("engine=stello-v5,std-level=1"));
+        Assert.Equal(2, StdLevelMatchPlayer.ExactSolveThreshold(1));
+        Assert.Equal(10, StdLevelMatchPlayer.ExactSolveThreshold(5));
+        Assert.Equal(20, StdLevelMatchPlayer.ExactSolveThreshold(10));
+        Assert.Equal(21, StdLevelMatchPlayer.ExactSolveThreshold(15));
+        Assert.Equal(24, StdLevelMatchPlayer.ExactSolveThreshold(20));
+    }
 }

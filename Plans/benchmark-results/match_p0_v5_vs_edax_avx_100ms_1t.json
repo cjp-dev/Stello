@@ -1,7 +1,7 @@
 {
   "A": {
     "Name": "edax-avx",
-    "Settings": "Edax AVX (native C), 100 ms/move, hash bits 21, no book",
+    "Settings": "Edax AVX 4.5.7 (native C), 100 ms/move, hash bits 21, no book",
     "SearchedMoves": 27639,
     "NodesPerSecond": 39136006.66939051,
     "MidgameDepth": 21.649245541838134,

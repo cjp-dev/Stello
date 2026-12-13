@@ -241,9 +241,9 @@ internal sealed class StelloLibrary : IDisposable
         }
     }
 
-    public EngineHandle CreateEngine(int hashBits)
+    public EngineHandle CreateEngine(int hashBits, bool selective = true)
     {
-        nint pointer = _createEngine(hashBits, 1, -1, -1, 0, 0, out int status);
+        nint pointer = _createEngine(hashBits, selective ? 1 : 0, -1, -1, 0, 0, out int status);
         if (pointer == 0)
         {
             throw new InvalidOperationException($"The Stello library could not create an engine (status {status}).");
@@ -430,7 +430,7 @@ internal sealed class StelloLibrary : IDisposable
 }
 
 /// <summary>A no-book match player using a separately loaded Stello library.</summary>
-internal sealed class StelloLibraryMatchPlayer(string path, string sha256, int hashBits) : IMatchPlayer, IDisposable
+internal sealed class StelloLibraryMatchPlayer(string path, string sha256, int hashBits, bool selective = true) : IMatchPlayer, IDisposable
 {
     private readonly StelloLibrary _library = StelloLibrary.Open(path, sha256);
     private StelloLibrary.EngineHandle? _engine;
@@ -504,7 +504,7 @@ internal sealed class StelloLibraryMatchPlayer(string path, string sha256, int h
             return (_engine, _signals);
         }
 
-        StelloLibrary.EngineHandle engine = _library.CreateEngine(hashBits);
+        StelloLibrary.EngineHandle engine = _library.CreateEngine(hashBits, selective);
         try
         {
             _signals = _library.CreateSignals();

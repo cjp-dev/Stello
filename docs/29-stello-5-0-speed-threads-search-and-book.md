@@ -163,8 +163,9 @@ Each row plays all `590` balanced start positions from `starts.txt` with swapped
 - [making-stello-5-0-plan.md](../Plans/making-stello-5-0-plan.md): the Phases 0–7 plan and acceptance gates.
 - [making-stello-5-0-findings.md](../Plans/making-stello-5-0-findings.md): full experimental logs, rejected items, DOE expansion metrics, all 18 match links and FFO `#40–59` tables.
 - [Chapter 28](28-stello-4-0-the-engine-in-cpp.md): the C++20 baseline that Stello 5.0 builds on.
-- [References](31-references.md#29-stello-50-speed-threads-search-and-book): Lincke drop-out expansion, Multi-ProbCut, YBWC, and SIMD references.
+- [References](32-references.md#29-stello-50-speed-threads-search-and-book): Lincke drop-out expansion, Multi-ProbCut, YBWC, and SIMD references.
+- [Chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md): Stello 6.0 (next milestone).
 
 ---
 
-Previous: [28 Stello 4.0: the engine in C++](28-stello-4-0-the-engine-in-cpp.md) · Next: [30 Glossary](30-glossary.md)
+Previous: [28 Stello 4.0: the engine in C++](28-stello-4-0-the-engine-in-cpp.md) · Next: [30 Stello 6.0: bugs, speed, threads, search, evaluation and book](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)

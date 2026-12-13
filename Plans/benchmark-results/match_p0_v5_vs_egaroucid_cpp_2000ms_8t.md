@@ -2,7 +2,7 @@
 
 | | A | B |
 |---|---|---|
-| Settings | Egaroucid (native C++), 2000 ms/move, 8 threads, table bits 21, no book | Stello, 2000 ms/move, 8 threads, hash bits 19, no book |
+| Settings | Egaroucid 7.8.4 (native C++), 2000 ms/move, 8 threads, table bits 21, no book | Stello, 2000 ms/move, 8 threads, hash bits 19, no book |
 | Points | 609.5 | **564.5** (48.1 %) |
 | Wins / draws / losses | +434 =351 −389 | +389 =351 −434 |
 | Midgame depth (average) | 29.19 | 26.63 |

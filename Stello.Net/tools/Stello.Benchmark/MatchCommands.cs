@@ -183,6 +183,7 @@ internal static class MatchCommands
         string? librarySha256 = null;
         int? softTimePercent = null;
         int? probCutPercent = null;
+        int? stdLevel = null;
         int threads = 1;
         bool selective = true;
         bool ybwc = true;
@@ -233,6 +234,11 @@ internal static class MatchCommands
                 case "depth":
                 case "level":
                     SetLimit(TimeControlMode.FixedDepth, Number(key, value, 1, 60));
+                    break;
+                case "std-level":
+                    int parsedStdLevel = Number(key, value, 1, 20);
+                    SetLimit(TimeControlMode.FixedDepth, parsedStdLevel);
+                    stdLevel = parsedStdLevel;
                     break;
                 case "hash-bits":
                     hashBits = Number(key, value, 10, 27);
@@ -317,7 +323,9 @@ internal static class MatchCommands
                 EngineKind.StelloV5 => "stello-v5",
                 _ => "stello-lib",
             };
+            bool allowEvalForGap = engine == EngineKind.StelloV5 && stdLevel is <= 6;
             string? unsupported = new[] { "book-file", "book-acc", "seed", "time-strict", "eval", "soft-pct", "mpc", "selective", "ybwc", "opt" }
+                .Where(k => !(allowEvalForGap && k == "eval"))
                 .FirstOrDefault(keys.Contains);
             if (unsupported is not null || useBook)
             {
@@ -338,7 +346,9 @@ internal static class MatchCommands
                 EngineKind.EdaxAvx => "edax-avx",
                 _ => "egaroucid-cpp",
             };
+            bool allowEvalForGap = engine == EngineKind.StelloV5 && stdLevel is <= 6;
             string? unsupported = new[] { "book-file", "book-acc", "seed", "time-strict", "eval", "soft-pct", "mpc", "selective", "ybwc", "opt" }
+                .Where(k => !(allowEvalForGap && k == "eval"))
                 .FirstOrDefault(keys.Contains);
             if (unsupported is not null || useBook)
             {
@@ -371,14 +381,16 @@ internal static class MatchCommands
         {
             ("depth", !egaroucidAny, "engine=stello, stello-v2, stello-v1, edax and edax-avx"),
             ("level", egaroucidAny, "engine=egaroucid and egaroucid-cpp"),
+            ("std-level", engine is EngineKind.Stello or EngineKind.StelloV5 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.Egaroucid or EngineKind.EgaroucidCpp,
+                "engine=stello, stello-v5, edax, edax-avx, egaroucid and egaroucid-cpp"),
             ("book-acc", egaroucid, "engine=egaroucid"),
             ("seed", egaroucid, "engine=egaroucid"),
-            ("eval", engine == EngineKind.Stello, "engine=stello"),
+            ("eval", engine == EngineKind.Stello || (engine == EngineKind.StelloV5 && stdLevel is <= 6), "engine=stello"),
             ("book-file", !egaroucidAny, "engine=stello, stello-v2, stello-v1, edax and edax-avx"),
             ("time-strict", egaroucid, "engine=egaroucid"),
             ("soft-pct", engine == EngineKind.Stello, "engine=stello"),
             ("mpc", engine == EngineKind.Stello, "engine=stello"),
-            ("selective", engine == EngineKind.Stello, "engine=stello"),
+            ("selective", engine == EngineKind.Stello && stdLevel is null, "engine=stello"),
         })
         {
             if (keys.Contains(key) && !allowed)
@@ -387,18 +399,26 @@ internal static class MatchCommands
             }
         }
 
+        if (stdLevel is int stdLvl && engine == EngineKind.StelloV5 && stdLvl <= 6 && evalFile is null)
+        {
+            throw new ArgumentException($"engine=stello-v5 with std-level={stdLvl} needs eval=<v5-eval.bin> for the C# midgame gap.");
+        }
+
         SearchLimits limits = mode switch
         {
             TimeControlMode.TimePerMove => SearchLimits.TimePerMove(TimeSpan.FromMilliseconds(amount), useBook),
             TimeControlMode.TimePerGame => SearchLimits.TimePerGame(TimeSpan.FromSeconds(amount), useBook),
             _ => SearchLimits.FixedDepth(amount, useBook),
         } with { Threads = threads };
-        string limitText = mode switch
-        {
-            TimeControlMode.TimePerMove => $"{amount} ms/move",
-            TimeControlMode.TimePerGame => $"{amount} s/game",
-            _ => egaroucidAny ? $"level {amount}" : $"depth {amount}",
-        } + (threads > 1 ? $", {threads} threads" : "");
+        string limitText = stdLevel is int levelNumber
+            ? $"std-level {levelNumber} (exact <={StdLevelMatchPlayer.ExactSolveThreshold(levelNumber)}{(levelNumber <= 10 ? ", 100%" : ", selective")})"
+            : mode switch
+            {
+                TimeControlMode.TimePerMove => $"{amount} ms/move",
+                TimeControlMode.TimePerGame => $"{amount} s/game",
+                _ => egaroucidAny ? $"level {amount}" : $"depth {amount}",
+            };
+        limitText += threads > 1 ? $", {threads} threads" : "";
 
         if (engine is EngineKind.Edax or EngineKind.EdaxAvx)
         {
@@ -411,7 +431,7 @@ internal static class MatchCommands
 
             _ = EdaxMatchPlayer.ResolveExecutable(variant);
             _ = EdaxMatchPlayer.ResolveEvalFile();
-            string label = variant == EdaxVariant.Avx ? "Edax AVX (native C)" : "Edax (native C)";
+            string label = variant == EdaxVariant.Avx ? "Edax AVX 4.5.7 (native C)" : "Edax 4.7 (native C)";
             return new MatchSide(name ?? text, limits, bits,
                 CreatePlayer: () => new EdaxMatchPlayer(bits, threads, variant),
                 Description: $"{label}, {limitText}, hash bits {bits}, no book");
@@ -425,7 +445,7 @@ internal static class MatchCommands
                 $"Egaroucid's resources were not found. Put Egaroucid in <repo>/Egaroucid-main or set {EgaroucidResources.EnvironmentVariable}.");
             return new MatchSide(name ?? text, limits, bits,
                 CreatePlayer: () => new EgaroucidCppMatchPlayer(bits, threads),
-                Description: $"Egaroucid (native C++), {limitText}, table bits {bits}, no book");
+                Description: $"Egaroucid 7.8.4 (native C++), {limitText}, table bits {bits}, no book");
         }
 
         if (!egaroucid)
@@ -447,9 +467,13 @@ internal static class MatchCommands
                 EngineKind.StelloV2 => new MatchSide(name ?? text, limits, bits, CreatePlayer: () => new Stello.Engine.V2.V2MatchPlayer(bits, book), Description: $"Stello 2.0 (C#), {description}"),
                 EngineKind.StelloV3 => ResolvedNativeSide(name ?? text, limits, bits, description, "Rust", StelloLibrary.ResolveV3()),
                 EngineKind.StelloV4 => ResolvedNativeSide(name ?? text, limits, bits, description, "C++", StelloLibrary.ResolveV4()),
-                EngineKind.StelloV5 => ResolvedNativeSide(name ?? text, limits, bits, description, "C++", StelloLibrary.ResolveV5()),
+                EngineKind.StelloV5 => stdLevel is int v5StdLevel
+                    ? StdLevelV5Side(name ?? text, limits, bits, description, StelloLibrary.ResolveV5(), v5StdLevel, evalFile)
+                    : ResolvedNativeSide(name ?? text, limits, bits, description, "C++", StelloLibrary.ResolveV5()),
                 EngineKind.StelloLibrary => StelloLibrarySide(name ?? text, limits, bits, description, libraryFile!, librarySha256!),
-                _ => StelloSide(name ?? text, limits, bits, book, description, evalFile, softTimePercent, probCutPercent, selective, ybwc),
+                _ => stdLevel is int stelloStdLevel
+                    ? StdLevelStelloSide(name ?? text, limits, bits, book, description, evalFile, softTimePercent, probCutPercent, ybwc, stelloStdLevel)
+                    : StelloSide(name ?? text, limits, bits, book, description, evalFile, softTimePercent, probCutPercent, selective, ybwc),
             };
         }
 
@@ -525,6 +549,38 @@ internal static class MatchCommands
         new(name, limits, bits,
             CreatePlayer: () => new StelloLibraryMatchPlayer(resolved.FullPath, resolved.Hash, bits),
             Description: $"Stello {resolved.VersionText} ({language}), {description}, SHA-256 {resolved.Hash}");
+
+    private static MatchSide StdLevelV5Side(string name, SearchLimits limits, int bits, string description,
+        (string FullPath, string Hash, string VersionText) resolved, int level, string? evalFile)
+    {
+        EvalWeights? gapEval = level <= 6 && evalFile is not null ? PatternOptions(evalFile).Pattern : null;
+        bool selective = level > 10;
+        return new(name, limits, bits,
+            CreatePlayer: () => new StdLevelMatchPlayer(
+                new StelloLibraryMatchPlayer(resolved.FullPath, resolved.Hash, bits, selective), level, gapEval),
+            Description: $"Stello {resolved.VersionText} (C++), {description}, SHA-256 {resolved.Hash}");
+    }
+
+    private static MatchSide StdLevelStelloSide(string name, SearchLimits limits, int bits, OpeningBook? book, string description,
+        string? evalFile, int? softTimePercent, int? probCutPercent, bool ybwc, int level)
+    {
+        bool selective = level > 10;
+        SearchOptions options = PatternOptions(evalFile ?? "default") with
+        {
+            SoftTimePercent = softTimePercent,
+            ProbCutPercent = probCutPercent,
+            Selective = selective,
+            Ybwc = ybwc,
+        };
+        EvalWeights? gapEval = level <= 6 ? options.Pattern : null;
+        SearchOptions nativeOptions = evalFile is null or "default"
+            ? SearchOptions.Default with { SoftTimePercent = softTimePercent, ProbCutPercent = probCutPercent, Selective = selective, Ybwc = ybwc }
+            : options;
+        return new(name, limits, bits, book,
+            CreatePlayer: () => new StdLevelMatchPlayer(new StelloMatchPlayer(bits, book, nativeOptions), level, gapEval),
+            Description: $"Stello, {description}",
+            Options: nativeOptions);
+    }
 
     private static MatchSide StelloLibrarySide(string name, SearchLimits limits, int bits, string description, string path, string sha256)
     {

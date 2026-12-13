@@ -4,9 +4,9 @@
 
 ## In short
 
-At the leaves of the midgame search the engine cannot look further ahead, so it estimates how good the position is for the side to move. Stello's evaluation is a **pattern evaluation** combined with **legal mobility**. A pattern is a fixed group of squares, such as the second row or the 3 × 3 squares in a corner. For every way its squares can be filled with empty squares, own discs and opponent's discs, the pattern has one trained **weight**: a number of discs. Stello 5.0 uses Egaroucid's **16 patterns** (`egaroucid16`), each in all 4 of its places on the board (64 pattern **features**), plus **96 legal-mobility weights** (48 own + 48 opponent legal-move counts). The evaluation of a position sums the 64 pattern weights plus the two mobility weights in each of **60 single-disc stages** (from 12 discs up), returning the expected final disc difference in 1/16 disc (turned into 1/100 disc in search).
+At the leaves of the midgame search the engine cannot look further ahead, so it estimates how good the position is for the side to move. Stello's evaluation is a **pattern evaluation** combined with **joint 2D legal mobility**. A pattern is a fixed group of squares, such as the second row or the 3 × 3 squares in a corner. For every way its squares can be filled with empty squares, own discs and opponent's discs, the pattern has one trained **weight**: a number of discs. Stello 6.0 uses **`stello16` (16 patterns**, replacing `egaroucid16`'s narrow triangle with `center10`), each in all 4 of its places on the board (64 pattern **features**), plus a **`48 × 48` coarse 2D legal-mobility table** (`STELLOEV` v4) across **60 single-disc stages** (from 12 discs up), returning the expected final disc difference in 1/16 disc (turned into 1/100 disc in search).
 
-The weights were trained on positions from Egaroucid's training games and are embedded in the C++20 engine as [Stello.Net/Book/stello-eval.bin](../Stello.Net/Book/stello-eval.bin) (`STELLOEV` v3, **8,892,085 bytes** gzip, **38,434,770 bytes** unpacked). During midgame search, C++ maintains `PatternState` incrementally across moves (with 256-bit AVX2 on x86-64-v3 and 128-bit SIMD in WebAssembly), reserving `EvalWeights::evaluate` (C++ [src/eval/](../Stello.Cpp/src/eval) and C# [Stello.Net/Stello.Engine/Evaluation](../Stello.Net/Stello.Engine/Evaluation)) as the reference and for the tools and tests. Stello 1's hand-made evaluation is described in the [Stello 1 documentation](stello-1/04-evaluation.md), and the earlier 15-pattern × 10-stage (`plus15`) model used in Stello 2.0–4.0 is documented in [chapter 20](20-phases-0-2-the-evaluation.md).
+The weights were trained on a deep-minimax Tier 2 flagship corpus (`237.45M` D4-deduped samples plus background games, `0` overlaps with `Split.Test`) and are embedded in the C++20 engine as [Stello.Net/Book/stello-eval.bin](../Stello.Net/Book/stello-eval.bin) (`STELLOEV` v4, **8,921,653 bytes** gzip). During midgame search (and `14–19`-empty endgame ordering), C++ maintains a unified ternary `PatternState` incrementally across moves (`VPADDW` + `VPGATHERDD` on AVX2/EVEX x64 and 128-bit SIMD in WebAssembly), reserving `EvalWeights::evaluate` (C++ [src/eval/](../Stello.Cpp/src/eval) and C# [Stello.Net/Stello.Engine/Evaluation](../Stello.Net/Stello.Engine/Evaluation)) as the reference and for the tools and tests. Stello 1's hand-made evaluation is described in the [Stello 1 documentation](stello-1/04-evaluation.md), and the earlier 15-pattern × 10-stage (`plus15`) model used in Stello 2.0–4.0 is documented in [chapter 20](20-phases-0-2-the-evaluation.md).
 
 ## Data structures
 
@@ -45,7 +45,7 @@ A row has $(6561 + 81) / 2 = 3321$ representatives: the 81 fillings that read th
 
 ### The patterns
 
-Stello 5.0's built-in pattern set is `PatternSet::egaroucid16` in [eval/patterns.cpp](../Stello.Cpp/src/eval/patterns.cpp) (C#: `PatternSet.Egaroucid16` in [Patterns.cs](../Stello.Net/Stello.Engine/Evaluation/Patterns.cs)): Egaroucid 7.9's 16 patterns, each in 4 symmetric placements (**64 features**, `320,193` folded pattern weights plus `96` mobility weights = `320,289` weights per stage):
+Stello 6.0's default pattern set is `PatternSet::stello16` in [eval/patterns.cpp](../Stello.Cpp/src/eval/patterns.cpp) (C#: `PatternSet.Stello16` in [Patterns.cs](../Stello.Net/Stello.Engine/Evaluation/Patterns.cs)), alongside `egaroucid16` from Stello 5.0: 16 patterns in 4 symmetric placements (**64 features**), where `stello16` replaces `narrow-triangle` (`a1 b1 c1 d1 e1 a2 b2 a3 a4 a5`) with `center10` (`c2 d2 e2 f2 c3 d3 e3 f3 d4 e4`):
 
 | Pattern | Length | Squares (canonical place) | Places | Weights per stage |
 |---|---:|---|---:|---:|
@@ -73,7 +73,7 @@ The earlier `plus15` set (Stello 2.0–4.0, 62 features / 233,676 folded weights
 
 ### Stages
 
-A pattern is worth different amounts at different times in the game. A disc on an edge can be a weakness early and a strength late. So every pattern has its own weights in each **stage**: a range of the number of discs on the board. Stello 5.0 uses **60 single-disc stages** (`--min-discs 12`, `--smooth 0`), so stage $n - 5$ corresponds to exact disc count $n$ without mixing odd and even Othello parities; stages below 12 discs are filled from the 12-disc stage (covered by the opening book, chapter 10). The earlier 10-stage `plus15` layout (`even_stages(10)`) is illustrated below:
+A pattern is worth different amounts at different times in the game. A disc on an edge can be a weakness early and a strength late. So every pattern has its own weights in each **stage**: a range of the number of discs on the board. Stello 5.0–6.0 use **60 single-disc stages** (`--min-discs 12`, `--smooth 0`), so stage $n - 5$ corresponds to exact disc count $n$ without mixing odd and even Othello parities; stages below 12 discs use the 12-disc stage (same-parity fallback in `Stello.Trainer` with rare-gated shrinkage `post_k30_strict`, [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)). The earlier 10-stage `plus15` layout (`even_stages(10)`) is illustrated below:
 
 ![A bar from 4 to 64 discs cut into 10 stages (the Stello 2.0–4.0 plus15 × 10 layout): 4–10, 11–16, 17–22, 23–28, 29–34, 35–40, 41–46, 47–52, 53–58 and 59–64 discs. Stage 4 trains on 27–36 discs. Stage 0 is grey: it is a copy of stage 1.](images/stello2-stages.svg)
 
@@ -87,11 +87,11 @@ $$s(n) = \min\left(\max\left(\left\lfloor \frac{(n - 4) \cdot \text{stages}}{61}
 
 | Member | Contents |
 |---|---|
-| `set()` | The `PatternSet` (`egaroucid16` in Stello 5.0) |
-| `stages()` | The number of stages (`60` in Stello 5.0) |
+| `set()` | The `PatternSet` (`stello16` in Stello 6.0; `egaroucid16` in Stello 5.0) |
+| `stages()` | The number of stages (`60` in Stello 5.0–6.0) |
 | `stage_of(discs)` | The stage of each disc count 0–64 |
-| `units_per_disc()` | The unit of the weights: `16` in Stello 5.0 (weights are in 1/16 disc) |
-| `has_mobility()` | Whether the 96 legal-mobility weights per stage (`48` own + `48` opponent) are present (`true` in Stello 5.0) |
+| `units_per_disc()` | The unit of the weights: `16` in Stello 5.0–6.0 (weights are in 1/16 disc) |
+| `has_mobility()` | Whether legal-mobility weights (`v3`: 96 independent; `v4`: 96 + 256 coarse 2D residuals expanded to `48 × 48`) are present (`true` in Stello 5.0–6.0) |
 | `stage_weights(stage)` | One `int16_t` per raw index of every pattern (`PatternSet::offsets`) |
 | `stage_mobility_weights(stage)` | `96` `int16_t` weights indexed by clamped legal-move counts |
 | `built_in()` | The built-in evaluation, unpacked once per process (`eval/gzip.cpp`) |
@@ -152,20 +152,20 @@ While `EvalWeights::evaluate` still reads indices from scratch (`Direct::sum_pex
 
 ### Where the weights come from
 
-The weights were trained by [Stello.Trainer](../Stello.Net/tools/Stello.Trainer) on Egaroucid's training games (`10,000,000` positions per single-disc stage from 12 discs up, `--smooth 0 --mobility on --units 16 --min-appear 10` in 1h 20m; [chapter 29](29-stello-5-0-speed-threads-search-and-book.md#phase-5-evaluation)). On the `1,040,276`-position held-out test split, Stello 5.0's `egaroucid16 + mobility × 60` evaluation achieves **4.97 MAE / 6.74 RMSE** (beating `plus15 × 10`'s `5.47 / 7.31` and Egaroucid's `5.05 / 6.90`). The training data is not in the repository; the trained weights are credited in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+The weights were trained by [Stello.Trainer](../Stello.Net/tools/Stello.Trainer) on Stello 6.0's Tier 2 deep-minimax flagship corpus (`237,445,512` D4-deduped samples plus `10M/d` background games, `--mobility 2d --pair-weight 1.0 --parity-mode post --parity-shrink 30 --coord-round on`, [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)). On untouched opening-family-disjoint `Split.Test` (`231,671` positions), Stello 6.0 achieves **`3.5655` MAE / `4.8154` RMSE** (Phase 5: `3.6484 / 4.8558`). The training data is not in the repository; the upstream Egaroucid training sources are credited in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 
 ### The file
 
-C#'s `EvalWeights.Write` / `EvalWeights.Read` and C++'s `EvalWeights::read` handle `STELLOEV` formats v2 and **v3** (adding the 96 legal-mobility weights per stage). Inside the gzip stream, all numbers are little-endian:
+C#'s `EvalWeights.Write` / `EvalWeights.Read` and C++'s `EvalWeights::read` handle `STELLOEV` formats v2, v3 (independent own/opponent mobility), and **v4** (single-lookup `48 × 48` 2D joint mobility built from 96 base weights + 256 coarse `16 × 16` i16 residuals per stage). Inside the gzip stream, all numbers are little-endian:
 
 | Part | Contents |
 |---|---|
-| Magic & version | `STELLOEV`, u16 version (`3` in Stello 5.0; `2` without mobility) |
-| Pattern set & stages | u8 length + ASCII name (`egaroucid16`), u8 stages (`60`), 65 × u8 `stage_of`, u16 `units_per_disc` (`16`) |
+| Magic & version | `STELLOEV`, u16 version (`4` in Stello 6.0; `3` independent mobility; `2` without mobility) |
+| Pattern set & stages | u8 length + ASCII name (`stello16`), u8 stages (`60`), 65 × u8 `stage_of`, u16 `units_per_disc` (`16`) |
 | Pattern weights | For each stage: one i16 per representative minus the stage before, split into all low bytes then all high bytes |
-| Mobility weights (v3) | For each stage: `96` i16 (`48` own + `48` opponent) delta-encoded in the same low/high byte layout |
+| Mobility weights (v3/v4) | For each stage: `96` i16 (`48` own + `48` opponent), plus in v4 `256` i16 coarse `(omBin, pmBin)` residuals delta-encoded in the same low/high byte layout |
 
-Unpacked, [Stello.Net/Book/stello-eval.bin](../Stello.Net/Book/stello-eval.bin) is **38,434,770 bytes** (`90`-byte header + `60 × 2 × 320,289` bytes of folded + mobility weights); compressed with gzip it is **8,892,085 bytes**, embedded into `stello_engine.dll` (`embed_eval.cmake`) and both WebAssembly packages (~`8.95 MB` brotli). `EvalWeights::built_in` inflates it once per process using the self-contained RFC 1951/1952 decompressor in [eval/gzip.cpp](../Stello.Cpp/src/eval/gzip.cpp).
+Compressed with gzip, [Stello.Net/Book/stello-eval.bin](../Stello.Net/Book/stello-eval.bin) is **`8,921,653` bytes**, embedded into `stello_engine.dll` (`embed_eval.cmake`) and both WebAssembly packages. `EvalWeights::built_in` inflates it once per process using the self-contained RFC 1951/1952 decompressor in [eval/gzip.cpp](../Stello.Cpp/src/eval/gzip.cpp).
 
 ## Worked examples (`plus15` format illustration)
 
@@ -226,22 +226,22 @@ From the start position, Black's four first moves d3, c4, f5 and e6 give positio
 
 ## Design notes
 
-- **Pattern + mobility, learned not hand-made.** Stello 5.0's evaluation learns both the 64 pattern features of `egaroucid16` and two explicit legal-mobility weights (`48` own + `48` opponent) across 60 single-disc stages so odd and even parities never mix during training, improving test accuracy to `4.97 MAE / 6.74 RMSE` ([chapter 29](29-stello-5-0-speed-threads-search-and-book.md)).
+- **Pattern + joint 2D mobility, learned not hand-made.** Stello 6.0's evaluation learns the 64 pattern features of `stello16` together with a single-lookup `48 × 48` 2D legal-mobility table (`STELLOEV` v4) across 60 single-disc stages on `237.45M` deep-minimax Tier 2 samples, cutting disjoint `Split.Test` MAE to **`3.5655`** ([chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)).
 - **Shared weights.** Because all places of a pattern use one table, each weight learns from four times as many examples, and the evaluation is symmetric by construction: a position and its mirror images always get the same score.
 - **Side to move, not colour.** The digits are own and opponent's discs, so one table serves Black and White.
-- **Incremental `PatternState` in search, `EvalWeights::evaluate` as reference.** Up through Stello 4.0, indices were recomputed from scratch at every node. In Stello 5.0, the midgame search maintains `PatternState` incrementally across moves (`patterns.hpp`, `search_v3.cpp`, WASM `-msimd128`), speeding native midgame nodes per second by +36–39 % and single-threaded WASM by +98–100 %. `EvalWeights::evaluate` (BMI2 `pext` or portable multiplication) remains as the exact reference checked by `parity_incremental_eval`.
-- **Size vs accuracy trade-off.** Moving from `plus15 × 10` (`0.99 MB`) to `egaroucid16 + mobility × 60` grows [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) to `8,892,085` bytes (`~8.95 MB` brotli in WebAssembly), gaining `+33` Elo (`+20` from patterns + `+13` from mobility) at 500 ms per move.
+- **Ternary `PatternState` in search (`VPADDW`), `EvalWeights::evaluate` as reference.** Stello 6.0 maintains a single ternary `uint16_t features[64]` state (`4 × ymm`) with baked sub-table offsets, evaluated via `VPADDW` + `VPGATHERDD` on AVX2/EVEX x64 or `<wasm_simd128.h>` in the browser. `EvalWeights::evaluate` remains as the exact reference checked by `parity_incremental_eval`.
+- **Size vs accuracy trade-off.** Moving from `plus15 × 10` (`0.99 MB`) through `egaroucid16 + mobility × 60` (`8.89 MB`) to `stello16 + 2D mobility × 60` (`8,921,653` B) gains another `+19–48` Elo over Stello 5.0 with `100 %` LOS at 500 ms (`1t`/`8t`).
 
 ## Where in the code
 
 | File | Main members |
 |---|---|
-| [eval/patterns.hpp](../Stello.Cpp/src/eval/patterns.hpp), [patterns.cpp](../Stello.Cpp/src/eval/patterns.cpp), [patterns_bmi2.cpp](../Stello.Cpp/src/eval/patterns_bmi2.cpp) | `PatternShape`, `PatternSet` (`classic11`, `plus15`, `egaroucid16`), `Direct` (`sum_portable`, `sum_pext`), `PatternState`, incremental `square_deltas_` & WASM `-msimd128` SIMD |
-| [search/search_v3.cpp](../Stello.Cpp/src/search/search_v3.cpp), [kernel_impl.hpp](../Stello.Cpp/src/search/kernel_impl.hpp) | 256-bit AVX2 `advance_eval_state`, `build_eval_base`, `eval_after_move_score` |
-| [eval/weights.hpp](../Stello.Cpp/src/eval/weights.hpp), [weights.cpp](../Stello.Cpp/src/eval/weights.cpp), [gzip.cpp](../Stello.Cpp/src/eval/gzip.cpp) | `EvalWeights` (`evaluate`, `mobility_bonus`, `stage_of`, `units_per_disc`, `has_mobility`, `built_in`, `read`), `STELLOEV` v2/v3 reader |
-| C#: [Patterns.cs](../Stello.Net/Stello.Engine/Evaluation/Patterns.cs), [Symmetry.cs](../Stello.Net/Stello.Engine/Evaluation/Symmetry.cs), [EvalWeights.cs](../Stello.Net/Stello.Engine/Evaluation/EvalWeights.cs) | `PatternSet.Egaroucid16`, `EvalWeights` (`HasMobility`, `Read`/`Write` v3) for `Stello.Trainer` and `Stello.Benchmark` |
-| [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) | The built-in Stello 5.0 weights (`8,892,085` B gzip) |
-| [Stello.Trainer](../Stello.Net/tools/Stello.Trainer) | The trainer that made the file (`--mobility on`, `--min-discs 12`, `--smooth 0`) |
+| [eval/patterns.hpp](../Stello.Cpp/src/eval/patterns.hpp), [patterns.cpp](../Stello.Cpp/src/eval/patterns.cpp), [patterns_bmi2.cpp](../Stello.Cpp/src/eval/patterns_bmi2.cpp) | `PatternShape`, `PatternSet` (`classic11`, `plus15`, `egaroucid16`, `stello16`), `Direct` (`sum_portable`, `sum_pext`), `PatternState`, incremental `square_deltas_` & WASM `-msimd128` SIMD |
+| [search/search_v3.cpp](../Stello.Cpp/src/search/search_v3.cpp), [kernel_impl.hpp](../Stello.Cpp/src/search/kernel_impl.hpp) | 256-bit AVX2/EVEX `advance_eval_state`, `build_eval_base`, `eval_after_move_score` (`VPADDW` + `VPGATHERDD`) |
+| [eval/weights.hpp](../Stello.Cpp/src/eval/weights.hpp), [weights.cpp](../Stello.Cpp/src/eval/weights.cpp), [gzip.cpp](../Stello.Cpp/src/eval/gzip.cpp) | `EvalWeights` (`evaluate`, `mobility_bonus`, `stage_of`, `units_per_disc`, `has_mobility`, `built_in`, `read`), `STELLOEV` v2/v3/v4 reader |
+| C#: [Patterns.cs](../Stello.Net/Stello.Engine/Evaluation/Patterns.cs), [Symmetry.cs](../Stello.Net/Stello.Engine/Evaluation/Symmetry.cs), [EvalWeights.cs](../Stello.Net/Stello.Engine/Evaluation/EvalWeights.cs) | `PatternSet.Stello16` & `Egaroucid16`, `EvalWeights` (`HasMobility`, `Read`/`Write` v4) for `Stello.Trainer` and `Stello.Benchmark` |
+| [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) | The built-in Stello 6.0 weights (`8,921,653` B gzip, `STELLOEV` v4 `stello16`) |
+| [Stello.Trainer](../Stello.Net/tools/Stello.Trainer) | The trainer that made the file (`--mobility 2d`, `--pair-weight 1.0`, `--parity-shrink 30`, `--coord-round on`) |
 | Preserved: [Stello.Engine.V2/Evaluation](../Stello.Net/Stello.Engine.V2/Evaluation), [Stello.Rust/stello-core/src/eval](../Stello.Rust/stello-core/src/eval) | Frozen `plus15 × 10` evaluation for `engine=stello-v2` and `engine=stello-v3` |
 
 ## Tests
@@ -270,8 +270,8 @@ Once, when the evaluation was ported, both evaluated the whole test split of the
 - [Logistello – Michael Buro](https://skatgame.net/mburo/log.html): the program that made trained pattern evaluations standard in Othello, and its papers.
 - [Technical explanation – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/explanation/): Egaroucid's pattern evaluation, where the four 10-square patterns come from.
 - [Training data – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/train-data/): the data the weights were trained on.
-- [Phases 0–2: the evaluation](20-phases-0-2-the-evaluation.md), [Phase 5: the search](23-phase-5-the-search.md), [Phases 0–4: the engine in Rust](25-phases-0-4-the-engine-in-rust.md), and [Stello 5.0](29-stello-5-0-speed-threads-search-and-book.md).
-- [Glossary](30-glossary.md) and [References](31-references.md).
+- [Phases 0–2: the evaluation](20-phases-0-2-the-evaluation.md), [Phase 5: the search](23-phase-5-the-search.md), [Phases 0–4: the engine in Rust](25-phases-0-4-the-engine-in-rust.md), [Stello 5.0](29-stello-5-0-speed-threads-search-and-book.md), and [Stello 6.0](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md).
+- [Glossary](31-glossary.md) and [References](32-references.md).
 
 ---
 

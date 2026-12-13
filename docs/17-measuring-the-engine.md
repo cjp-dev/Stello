@@ -10,7 +10,7 @@ Before the engine is changed, there must be a way to tell whether a change helps
 - **`solve-bench`** solves FFO endgame positions with known scores. This measures the **endgame solver**: correct scores, nodes and time to solve.
 - **`mid-bench`** searches 100 midgame positions to a fixed depth. This measures **midgame speed** and records the nodes, move and score of every search, so a later run can check that a change kept the search **unchanged**.
 
-Match sides can use the current C++ 5.0 engine, the preserved Stello 4.0 C++ and Stello 3.1 Rust engines, a separately loaded Stello native library, the frozen Stello 1 and 2.0 engines, or the Egaroucid port ([Comparing engines](#comparing-engines)). Every step from Stello 1 to Stello 5.0 was measured with the tool, and result files of that work are in [Plans/benchmark-results](../Plans/benchmark-results) ([The result files](#the-result-files)). The numbers at the end of this chapter are [the baseline before 2.0](#the-baseline-before-20): the engine as it was ported from C++, now frozen as Stello 1. What Stello 2.0 measures is told phase by phase in chapters [20](20-phases-0-2-the-evaluation.md) to [24](24-results-and-what-comes-next.md); Stello 5.0's 18 final matches and FFO solves are in [chapter 29](29-stello-5-0-speed-threads-search-and-book.md).
+Match sides can use the current C++ 6.0 engine (`engine=stello`), preserved C++ 5.0 (`stello-v5`), C++ 4.0 (`stello-v4`), and Rust 3.1 (`stello-v3`) engines, a separately loaded Stello native library (`stello-lib`), the frozen Stello 1 and 2.0 engines, the Egaroucid C# port (`egaroucid`) / native C++ Egaroucid (`egaroucid-cpp`), or native C `Edax` (`edax` / `edax-avx`; [Comparing engines](#comparing-engines)). Every step from Stello 1 to Stello 6.0 was measured with the tool, and result files of that work are in [Plans/benchmark-results](../Plans/benchmark-results) ([The result files](#the-result-files)). The numbers at the end of this chapter are [the baseline before 2.0](#the-baseline-before-20): the engine as it was ported from C++, now frozen as Stello 1. What Stello 2.0 measures is told phase by phase in chapters [20](20-phases-0-2-the-evaluation.md) to [24](24-results-and-what-comes-next.md); Stello 5.0's 18 final matches and FFO solves are in [chapter 29](29-stello-5-0-speed-threads-search-and-book.md), and Stello 6.0's 36 timed matches, FFO solves, and Level 1/5/10 matches are in [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md).
 
 ## Running the tool
 
@@ -39,7 +39,7 @@ A side is a short list of `key=value` settings, separated by commas. It needs ex
 
 | Key | Meaning | Engines |
 |---|---|---|
-| `engine=stello-v1` | the engine: `stello` (the current C++ 5.0 engine), `stello-v4` (preserved C++ 4.0), `stello-v3` (preserved Rust 3.1), `stello-v2` (Stello 2.0), `stello-v1` (Stello 1), `stello-lib` (a separate native library) or `egaroucid` ([below](#comparing-engines)) | all |
+| `engine=stello-v1` | the engine: `stello` (the current C++ 6.0 engine), `stello-v5` (preserved C++ 5.0), `stello-v4` (preserved C++ 4.0), `stello-v3` (preserved Rust 3.1), `stello-v2` (Stello 2.0), `stello-v1` (Stello 1), `stello-lib` (a separate native library), `egaroucid` / `egaroucid-cpp`, or `edax` / `edax-avx` ([below](#comparing-engines)) | all |
 | `time-ms=100` | 100 ms per move (`TimePerMove`) | all |
 | `game-s=60` | 60 s for the whole game (`TimePerGame`); the side's clock runs down during the game, as in the app | all |
 | `depth=8` | 8 plies per move (`FixedDepth`) | all Stello engines |
@@ -128,7 +128,8 @@ The tool can measure several engines. A match side chooses one with `engine=`, `
 
 | Value | Engine |
 |---|---|
-| `stello` (the default) | the current C++ 5.0 engine through `Stello.Engine`, which the apps use ([chapter 01](01-overview.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md)) |
+| `stello` (the default) | the current C++ 6.0 engine through `Stello.Engine`, which the apps use ([chapter 01](01-overview.md), [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)) |
+| `stello-v5` | the preserved C++ 5.0 engine (`stello_engine_v5`), via `StelloLibraryMatchPlayer` |
 | `stello-v4` | the preserved C++ 4.0 engine (`stello_engine_v4`), via `StelloLibraryMatchPlayer` |
 | `stello-v3` | the preserved Rust 3.1 engine (`stello_engine_v3`), via `StelloLibraryMatchPlayer` |
 | `stello-v2` | the frozen C# Stello 2.0 engine |

@@ -176,42 +176,47 @@ The report that `recalc` writes compares with the book at the start of the last 
 
 ### The master book now
 
-Stello 5.0's master book (`OpeningBook.EngineVersion` 5, 6,000 canonical positions / 13,154 moves) was built in four steps with the C++20 `5.0` engine ([chapter 29](29-stello-5-0-speed-threads-search-and-book.md)):
+Stello 6.0's master book (`OpeningBook.EngineVersion` 6, 6,000 canonical positions / 12,787 moves) rebuilt Stello 5.0's book ([chapter 29](29-stello-5-0-speed-threads-search-and-book.md)) with strict interval proof provenance and expanded `Stello.BookTool` stages ([chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)):
 
-1. **`recalc` (60 s/leaf):** Re-searched all 10,531 non-legacy leaves (`1,091` untimed `Exact` values kept), raising mean leaf midgame depth from `25.18` to `29.61` plies (`+4.43` plies).
-2. **`trim` (`--hero-loss 100 --opp-loss unlimited --max-ply 30`):** Kept only the union of positions reachable from `d3` when Stello plays Black and when Stello plays White, cutting unreachable legacy tails from `11,200 -> 1,993` positions (`22,878 -> 4,473` moves) and converting `373` severed edges cleanly into backed-up leaves.
-3. **`calclib` (`--time-s 60 --threshold 100 --max-ply 30`):** Probed unbooked legal moves with `onlyMoves`, adding `642` missing good alternatives (`+640` leaves and `+2` transposition edges), changing `450` (`22.6 %`) best moves.
-4. **`expand` (`--time-s 60 --omega 50 --max-ply 28 --max-positions 6000`):** Used Dijkstra Lincke drop-out expansion ($\omega \cdot \text{ply} + \text{cumulative\_loss}$) to grow early lines (`ply 1–10` `664 -> 1,467`, `ply 11–16` `687 -> 3,414`) to **6,000 positions** (`7,047` leaves, all `60s:v5`), shrinking [opening-book.bin](../Stello.Net/Book/opening-book.bin) to **114,169 bytes** (`33,809` bytes brotli) with `0` `verify` warnings.
+1. **`trim` (`--hero-loss 100 --opp-loss unlimited --max-ply 30`):** Enforced exact `[lo, hi]` interval propagation across all legal replies on severed edges (`0` unsupported proofs), pruning `6,000 -> 2,105` positions (`4,640` moves, `433` severed edges).
+2. **`recalc` (`60 s/leaf`):** Re-searched `2,498` leaves (`1` direct `Exact` retained), changing `4,522` values and `384` first book moves.
+3. **`calclib` (`--time-s 60 --threshold 100 --max-ply 30`):** Checked `2,084` incomplete positions with `.devcache.txt`, adding `+329` missing alternatives (`4,640 -> 4,969` moves, `109` first moves changed).
+4. **`exit-repair` & DOE `expand` (`--time-s 60 --omega 50 --max-ply 28 --max-positions 6000`):** Repaired all `71` observed off-book `dev` exits from `panel-ply6-dev-250` (`+11` moves) and grew the book to `6,000` positions, followed by `fill --verify-beats --time-s 60` (`15` known-child transpositions linked, `0` unlinked links), producing [opening-book.bin](../Stello.Net/Book/opening-book.bin) (`110,060` bytes / `31,865` bytes brotli) with `0` `verify` warnings.
 
-In 500 ms Gate P6 matches (`Stello 5.0` engine, `--workers 8 --hash-bits 19`), the `v5` book beat the `v4` book by **`55.0 %`** (`95 % CI 53.4–56.5 %`, `+0.7` discs/game) over 1,272 games from shared changed-move positions and **`51.8 %`** (`+0.3` discs/game) over all `284` ply-8 openings (`568` games).
+In 500 ms Gate P7 matches (`Stello 6.0` engine, `--workers 8 --hash-bits 19`), the `v6` book tied `v5` on independent shallow panels (`49.3 %` on `panel-ply5`, `51.0 %` on `panel-ply6-eval-300`) and won decisively by **`54.8 %`** (`95 % CI 53.3–56.3 %`, `+0.4` discs/game, `+0.20` book moves/g) across all `671` changed-move shared positions (`1,342` games).
 
 ## Worked example: `stats`
 
-`stats Stello.Net/Book/opening-book.bin` (shortened):
+`stats Stello.Net/Book/opening-book.txt` (shortened):
 
 ```text
-Positions:    6,000
-Moves:        13,154
-Leaf moves:   7,047
-Passes:       0
-Longest line: 31 plies
-Replies to d3: c5 (81, BackedUp), c3 (-62, BackedUp), e3 (-500, BackedUp)
+Positions:            6,000
+Moves:                12,787
+Leaf moves:           6,666
+Passes:               0
+Longest line:         31 plies
+Incomplete positions: 5,978
+Preferred-leaf exits: 2,034
+Unlinked known links: 0
+Direct proofs:        Exact 2, WinLossDraw 13
+Unsupported proofs:   0
+Replies to d3:        c5 (200, BackedUp), c3 (-6, BackedUp), e3 (-512, BackedUp)
 
 Origin of the values:
-  Heuristic       6,843
-  WinLossDraw       144
-  Exact              60
-  BackedUp        6,107
+  Heuristic       6,651
+  WinLossDraw        13
+  Exact               2
+  BackedUp        6,121
 
 Search limit of the searched values:
-  60s             7,047
+  60s             6,666
 
 Ply  Positions  Leaf moves   (d3 is ply 1; a position counts at its shortest line)
   1          1           0
   2          3           0
   3          7           1
 ...
- 12        682         567
+ 13        706         639
 ...
  30         37          64
  31          0         103

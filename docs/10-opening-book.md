@@ -30,7 +30,7 @@ One book move (internal class):
 | `Exact` | A search that solved the position exactly, or a finished game |
 | `BackedUp` | Minus the value of the position after the move, which is itself in the book |
 
-`BookEffort(Kind, Amount, DepthReached, EngineVersion)` records the search limit (`Time` in milliseconds, `Depth` in plies, `Solve`, or `None` if unknown), the depth the search reached (plies, or empty squares when the endgame was solved), and the engine version. `OpeningBook.EngineVersion` is raised by hand when a change to the evaluation or the search changes the values it finds, so old values can be told apart and searched again (`recalc`, chapter 12). In Stello 5.0 it is **5**: the search of chapters 05–08 (PVS, Multi-ProbCut, selective endgame, evaluation ordering) with the `egaroucid16 + mobility` evaluation of chapter 04. In Stello 5.0, the master book was recalculated (`60 s` per leaf), pruned of unreachable branches (`trim`), filled with strong missing alternatives (`calclib`), and widened with Lincke drop-out expansion (`expand`) to **6,000 canonical positions** (`13,154` moves, all `7,047` leaves uniformly searched at `60 s`, `EngineVersion` 5: `6,843` `Heuristic`, `144` `WinLossDraw`, `60` `Exact`).
+`BookEffort(Kind, Amount, DepthReached, EngineVersion)` records the search limit (`Time` in milliseconds, `Depth` in plies, `Solve`, or `None` if unknown), the depth the search reached (plies, or empty squares when the endgame was solved), and the engine version. `OpeningBook.EngineVersion` is raised by hand when a change to the evaluation or the search changes the values it finds, so old values can be told apart and searched again (`recalc`, chapter 12). In Stello 6.0 it is **6**: the search and solver of chapters 05–08 with the `stello16 + 2D mobility` evaluation of chapter 04. In Stello 6.0, the master book was repaired via strict `[lo, hi]` proof interval propagation (`0` unsupported proofs), trimmed, recalculated (`60 s` per leaf), filled with `calclib`, repaired against observed off-book exits (`exit-repair`), expanded with Lincke DOE (`expand`), and linked cleanly (`fill`) to **6,000 canonical positions** (`12,787` moves, all `6,666` leaves uniformly searched at `60 s`, `EngineVersion` 6: `6,651` `Heuristic`, `13` `WinLossDraw`, `2` `Exact`, `0` unsupported proofs).
 
 ### `OpeningBook`
 
@@ -78,7 +78,7 @@ The apps use [Stello.Net/Book/opening-book.bin](../Stello.Net/Book/opening-book.
 | Move | byte square (0–63, 64 = pass), `int16` value, byte origin; for a searched origin also byte effort kind, 7-bit encoded amount, byte depth reached, byte engine version; then a 7-bit encoded reference to the position after the move |
 | Reference | 0 = not in the book, 1 = the position follows here, $n + 2$ = position number $n$ (numbered in the order they are written), reached by another move order |
 
-The positions are written depth first from the position after d3, in book order. A position's bitboards are not stored: they are found by playing the moves, and the squares are written in the frame of the board as it is reached. So a book move takes about 8.7 bytes (`114,169` bytes total for Stello 5.0's 6,000-position book, down from `193,210` in Stello 4.0 and `187,118` for the legacy C++ file). Reading checks the moves, the references and the counts.
+The positions are written depth first from the position after d3, in book order. A position's bitboards are not stored: they are found by playing the moves, and the squares are written in the frame of the board as it is reached. So a book move takes about 8.6 bytes (`110,060` bytes total for Stello 6.0's 6,000-position book, down from `114,169` in Stello 5.0, `193,210` in Stello 4.0 and `187,118` for the legacy C++ file). Reading checks the moves, the references and the counts.
 
 ### The C++ file (import only)
 
@@ -101,7 +101,7 @@ The import walks the tree depth first, in file order, and adds each legal move t
 | Not `CALCULATED` (a move from an added game, ±32 665) | `Unknown` |
 | The first node of a chain with value 0, not `EXACT` | `Unknown`: C++ `savebook` wrote 0 instead of 32 600 here, so the 0 cannot be trusted |
 
-Most `INEXACT` nodes hold evaluation-sized values (for example −56), so they are not proven results. When `recalc` cannot solve such a position it replaces the value; it keeps a `WinLossDraw` value only beyond ±32 600, a proven win or loss (chapter 12). In Stello 5.0's master book every legacy `INEXACT` and shallow leaf has been pruned or recalculated: all 144 `WinLossDraw` values are proven results at `60s:v5`.
+Most `INEXACT` nodes hold evaluation-sized values (for example −56), so they are not proven results. When `recalc` cannot solve such a position it replaces the value; it keeps a `WinLossDraw` value only beyond ±32 600, a proven win or loss (chapter 12). In Stello 6.0's master book every legacy `INEXACT`, shallow leaf, and inherited-depth edge has been pruned, repaired, or recalculated: all `13` `WinLossDraw` and `2` `Exact` entries carry verified `60s:v6` direct proofs (`0` unsupported proofs).
 
 - Moves that are not legal could never be played and are left out.
 - When two lines reach the same position, their moves are joined: the moves of the first line come first, in their order, and moves only the later line has are added at the end. For a move in both, the value with the better origin is kept (`Exact` > `WinLossDraw` > `BackedUp` > `Heuristic` > `Unknown`).
@@ -190,29 +190,29 @@ The checkbox **Stello Opening Book (6,000 canonical positions)** in the settings
 
 | Property | Value |
 |---|---|
-| Positions / book moves | 6,000 / 13,154 |
-| Leaf moves (the position after them is not in the book) | 7,047 |
-| White's replies to d3 | c5 (+81), c3 (−62), e3 (−500), in 1/100 disc |
+| Positions / book moves | 6,000 / 12,787 |
+| Leaf moves (the position after them is not in the book) | 6,666 |
+| White's replies to d3 | c5 (+200), c3 (−6), e3 (−512), in 1/100 disc |
 | Longest line | 31 plies |
-| Origins | 6,107 backed up, 6,843 heuristic, 144 win/loss/draw, 60 exact |
-| Search effort & engine version | Every one of the 7,047 leaves searched for 60 s per move with engine version 5 (`recalc` / `calclib` / `expand`, chapter 12) |
+| Origins | 6,121 backed up, 6,651 heuristic, 13 win/loss/draw, 2 exact (`0` unsupported proofs) |
+| Search effort & engine version | Every one of the 6,666 leaves searched for 60 s per move with engine version 6 (`trim` / `recalc` / `calclib` / `exit-repair` / `expand` / `fill`, chapter 12) |
 | Pass moves | 0 |
-| Files | text 370,387 B, binary 114,169 B (33,809 B brotli) |
+| Files | text 358,368 B, binary 110,060 B (31,865 B brotli) |
 
-Counting d3 as ply 1 and each position at its shortest line, the expanded Stello 5.0 book concentrates on practical opening and early-midgame lines: `1,467` positions at plies 1–10 (up from `664` after trimming), `3,414` at plies 11–16 (peaking at `682` at ply 12 and `646` at ply 13), and sparser deep continuations out to ply 30 (`37` positions).
+Counting d3 as ply 1 and each position at its shortest line, the expanded Stello 6.0 book concentrates on practical opening and early-midgame lines (`1,235` positions at plies 1–10 and `3,802` at plies 11–16, peaking at `706` at ply 13 and `705` at ply 14, out to `31`-ply continuations) with `0` unlinked known links and `2,034` preferred-leaf exits.
 
-In Stello 5.0, the book underwent a four-stage pipeline (`chapter 12` & `chapter 29`): (1) `recalc` recalculated all `10,531` non-legacy leaves at `60 s` with engine version 5 (+4.43 plies average depth); (2) `trim` pruned unreachable and tail lines (`11,200 -> 1,993` positions); (3) `calclib` added `642` strong missing alternatives (`+640` leaves + `2` transpositions); and (4) Lincke DOE `expand` grew the book to `6,000` positions (`13,154` moves), beating the Stello 4.0 book **55.0 %** (`53.4–56.5 %`) on shared changed-move starts at 500 ms. Earlier recalculations are described in [chapter 22](22-phase-4-the-release.md), [chapter 23](23-phase-5-the-search.md) and the [Stello 1 documentation](stello-1/10-opening-book.md).
+In Stello 6.0, the book underwent a provenance-verified rebuild pipeline (`chapter 12` & `chapter 30`): `trim` (`6,000 -> 2,105`), `60 s` `recalc` (`v6`, `4,522` values and `384` first moves changed), `calclib` (`+329` moves, `109` first moves changed), `exit-repair` (`71` observed exits -> `+11` moves), Lincke DOE `expand` (`6,000` positions), and `fill --verify-beats` (`0` unlinked links), beating the Stello 5.0 book **54.8 %** (`53.3–56.3 %`) on all `671` changed-move shared starts at 500 ms. Earlier recalculations are described in [chapter 22](22-phase-4-the-release.md), [chapter 23](23-phase-5-the-search.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md) and the [Stello 1 documentation](stello-1/10-opening-book.md).
 
 ### The same reply for all four first moves
 
-After each of Black's first moves the book gives the mirrored reply with the same value +81 (+0.81 discs for White):
+After each of Black's first moves the book gives the mirrored reply with the same value +200 (+2.00 discs for White):
 
 | Black's first move | Symmetry to d3 | Book reply | Value |
 |---|---|---|---|
-| d3 | `Identity` | c5 | +81 |
-| c4 | `MainDiagonal` | e3 | +81 |
-| f5 | `AntiDiagonal` | d6 | +81 |
-| e6 | `HalfTurn` | f4 | +81 |
+| d3 | `Identity` | c5 | +200 |
+| c4 | `MainDiagonal` | e3 | +200 |
+| f5 | `AntiDiagonal` | d6 | +200 |
+| e6 | `HalfTurn` | f4 | +200 |
 
 ### A game from the book
 

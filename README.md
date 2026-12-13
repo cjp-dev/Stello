@@ -1,6 +1,6 @@
 # Stello
 
-Stello is an Othello program. Claus Pedersen wrote it in C++ in 1992 and ported it to C# and .NET 10 in 2026; since version 3.0 it searches on several threads, and since version 4.0 its search engine runs in modern C++20 (ported 1-to-1 from the Rust 3.0/3.1 rewrite). It runs as a Windows program (WPF) and in the browser (Blazor WebAssembly, with the engine compiled to WebAssembly).
+Stello is an Othello program. Claus Pedersen wrote it in C++ in 1992 and ported it to C# and .NET 10 in 2026; since version 3.0 it searches on several threads, since version 4.0 its search core runs in modern C++20, and with **Stello 6.0** it achieves a release playing at or above the level of the strongest open-source Othello programs (`Edax 4.7`, `Edax AVX 4.5.7`, and `Egaroucid 7.8.4`). It runs as a Windows program (WPF) and in the browser (Blazor WebAssembly, with the engine compiled to WebAssembly).
 
 - **Play in the browser:** https://othello.clauspedersen.net
 - **How it works:** [docs](docs/README.md) (or online at https://othello.clauspedersen.net/docs) describes the engine, the opening book, the tools and the apps.

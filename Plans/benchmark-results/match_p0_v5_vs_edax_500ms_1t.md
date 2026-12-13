@@ -2,7 +2,7 @@
 
 | | A | B |
 |---|---|---|
-| Settings | Edax (native C), 500 ms/move, hash bits 21, no book | Stello, 500 ms/move, hash bits 19, no book |
+| Settings | Edax 4.7 (native C), 500 ms/move, hash bits 21, no book | Stello, 500 ms/move, hash bits 19, no book |
 | Points | 731 | **443** (37.7 %) |
 | Wins / draws / losses | +598 =266 −310 | +310 =266 −598 |
 | Midgame depth (average) | 25.87 | 20.39 |

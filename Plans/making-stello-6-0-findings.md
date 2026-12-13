@@ -32,9 +32,9 @@ Working notes, benchmark baselines, and gate records for [making-stello-6-0-plan
 - Wrapped worker-local `playerA` / `playerB` in `try/finally` disposal inside `EngineMatch.Work()` ([BookMatch.cs](../Stello.Net/Stello.Engine/BookMatch.cs)), wrapped `players` in `QualityCommands.MidQuality()` ([QualityCommands.cs](../Stello.Net/tools/Stello.Benchmark/QualityCommands.cs)), implemented `IDisposable` on `BenchSearcher` ([BenchSearcher.cs](../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs)), and disposed `searcher` via `using` in `BenchCommands.SolveBench` and `BenchCommands.MidBench` ([BenchCommands.cs](../Stello.Net/tools/Stello.Benchmark/BenchCommands.cs)).
 - Verified deterministic cleanup on both normal completion and mid-match cancellation in `EngineMatch_DisposesPlayersOnCompletionAndCancellation` ([BenchmarkTests.cs](../Stello.Net/Stello.Engine.Tests/BenchmarkTests.cs)).
 
-### 3. Direct Native C Edax Harness (`engine=edax`)
+### 3. Direct Native C Edax Harness (`engine=edax` — `Edax 4.7`)
 
-- Benchmarked Clang `-march=native` builds of `edax-reversi-master` (zero upstream source edits) on `-bench 20 -n 1 -eval-file ..\bin\data\eval.dat` (`1,337,611,062` nodes total):
+- Benchmarked Clang `-march=native` builds of `edax-reversi-master` (**Edax `4.7`**, `#define EDAX_VERSION "4.7"`, `wEdax-native.exe -version`: `Edax version 4.7`; zero upstream source edits) on `-bench 20 -n 1 -eval-file ..\bin\data\eval.dat` (`1,337,611,062` nodes total):
   - Default `-march=native` (AVX2 `MOVE_GENERATOR_AVX_ACEPCK` + `COUNT_LAST_FLIP_BMI2`): `15.970 s` (`83.76M` nps)
   - `-march=native -D__AVX512__` (`MOVE_GENERATOR_AVX512CD` + `COUNT_LAST_FLIP_BMI2`): **`15.549 s` (`86.03M` nps)**
   - `-march=native -D__AVX512__ -DCOUNT_LAST_FLIP=COUNT_LAST_FLIP_AVX512CD`: `15.860 s` (`84.34M` nps)
@@ -42,9 +42,9 @@ Working notes, benchmark baselines, and gate records for [making-stello-6-0-plan
 - Added [EdaxMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EdaxMatchPlayer.cs) speaking `-xboard -q -book-usage off -ponder off -h <bits> -n <threads>` (default `hash-bits=21`, ~54 MB; TT-preserving `usermove` sync within a game and `setboard` reset on `NewGame()`) and wired `engine=edax` into `MatchCommands`, `BenchSearcher`, and `Program.cs`.
 - Verified in `EdaxPlayer_SearchesMovetimeDepthSolvePassAndDisposesCleanly` (FFO `#40` `+38 a2`, `TimePerMove`, `usermove` continuity, `threads=2`, clean `quit` shutdown) and `100 ms` smoke matches (`1t`: `45.33M` nps, avg depth `20.50`, `57 / 109 ms`; `8t`: `209.02M` nps, avg depth `23.84`, `53 / 109 ms`; zero lingering processes).
 
-### 3B. Direct Native C Edax AVX Harness (`engine=edax-avx`)
+### 3B. Direct Native C Edax AVX Harness (`engine=edax-avx` — `Edax AVX 4.5.7`)
 
-- Benchmarked `edax-reversi-AVX-master` (Okuhara v4.5.7, zero source edits, `-eval-file ..\..\edax-reversi-master\bin\data\eval.dat`) on `-bench 20 -n 1` (`1,357,814,664` nodes across candidates 1–5; `1,532,305,569` on GFNI+highcut):
+- Benchmarked `edax-reversi-AVX-master` (**Edax AVX `4.5.7`**, `#define VERSION_STRING "4.5.7"`, `wEdax-avx-native.exe -version`: `Edax version 4.5.7`, post-`v4.5.6.1` `master`; zero source edits, `-eval-file ..\..\edax-reversi-master\bin\data\eval.dat`) on `-bench 20 -n 1` (`1,357,814,664` nodes across candidates 1–5; `1,532,305,569` on GFNI+highcut):
   - Clang `v4` (`-march=native -mprefer-vector-width=256`): `15.437 s` (`87.96M` nps) → PGO re-bench `15.312 s` (`88.68M` nps)
   - `clang-cl` (`-march=native -mprefer-vector-width=256 /arch:AVX512`): `15.438 s` (`87.95M` nps)
   - Clang `v4` + `-DLASTFLIP_HIGHCUT`: `15.889 s` (`85.46M` nps)
@@ -55,9 +55,9 @@ Working notes, benchmark baselines, and gate records for [making-stello-6-0-plan
 - Saved winner as git-ignored `edax-reversi-AVX-master/bin/wEdax-avx-native.exe` (`701,952` bytes), extended [EdaxMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EdaxMatchPlayer.cs) (`EdaxVariant.Avx`, `EDAX_AVX_BIN`, default `hash-bits=21`), and wired `engine=edax-avx` / `--engine edax-avx` into `MatchCommands`, `BenchSearcher`, and `Program`.
 - Verified in `EdaxAvxPlayer_SearchesMovetimeDepthSolvePassAndDisposesCleanly` and `100 ms` smoke matches (`1t`: `46.68M` nps, avg depth `20.88`, `58 / 116 ms`, `6 s`; `8t`: `238.66M` nps, avg depth `24.42`, `53 / 113 ms`, `5 s`; zero lingering processes).
 
-### 4. Direct Native C++ Egaroucid Harness (`engine=egaroucid-cpp`)
+### 4. Direct Native C++ Egaroucid Harness (`engine=egaroucid-cpp` — `Egaroucid 7.8.4`)
 
-- Created standalone driver [Stello.Net/tools/Egaroucid.Runner/](../Stello.Net/tools/Egaroucid.Runner/README.md) (`runner.cpp`, `build.cmd`, `README.md`, zero upstream edits to `Egaroucid-main/`) and built `bin/egaroucid-runner.exe` (git-ignored).
+- Created standalone driver [Stello.Net/tools/Egaroucid.Runner/](../Stello.Net/tools/Egaroucid.Runner/README.md) (`runner.cpp`, `build.cmd`, `README.md`, zero upstream edits to `Egaroucid-main/`, **Egaroucid `7.8.4`**: `EGAROUCID_ENGINE_VERSION "7.8"` + `EGAROUCID_GUI_VERSION "4"`) and built `bin/egaroucid-runner.exe` (git-ignored).
 - Benchmarked `solve-bench --engine egaroucid-cpp --from 40 --to 44 --passes 1` (`82,691,350` nodes, all exact, `hash-bits=21`):
   - `-march=native -DHAS_AVX512 -DHAS_AMD_PROCESSOR`: **`1.390 s` (`59.51M` nps)**
   - `-march=native -DHAS_AMD_PROCESSOR` (AVX2-only): `1.479 s` (`55.91M` nps)
@@ -1428,3 +1428,100 @@ All matches compare adopted `a1-winner-10m-full.bin` (`B`) against frozen `Stell
   - Verified exact byte/SHA-256 parity across `Stello.Net/Book/opening-book.bin`, desktop build & `dotnet publish` `Data/OPENING`, `Stello.Web/wwwroot/data/OPENING.bin`, and `Stello.Web` `dotnet publish` `wwwroot/data/OPENING.bin`; `Stello.BookTool verify` exited **`0`** (`0` warnings, `0` errors) against the tracked binary and both published desktop/web payloads.
   - Updated [OpeningBookTests.cs](../Stello.Net/Stello.Engine.Tests/OpeningBookTests.cs) (`d3 -> c5` value `200`, `v6` main line), [BookToolingTests.cs](../Stello.Net/Stello.Engine.Tests/BookToolingTests.cs) (`DirectExact = 2`, `DirectWinLossDraw = 13`), and [BenchmarkTests.cs](../Stello.Net/Stello.Engine.Tests/BenchmarkTests.cs) (`StartsV6File_HoldsPrefixFreeBalancedBookLines` validates structural prefix-freedom, legality, and recorded values without requiring `v5`-derived `starts-v6.txt` — kept frozen for Phase 8 — to remain inside `v6`), plus added fresh-install and saved-book upgrade tests in [SettingsAndBookTests.cs](../Stello.Net/Stello.Net.Tests/SettingsAndBookTests.cs) (`Load_PrefersSavedUserBookOverShippedBook`) and [WebHostTests.cs](../Stello.Net/Stello.Net.Tests/WebHostTests.cs) (`StartupBook_LoadsShippedBookWhenEmpty_AndPreservesSavedUserBookOnUpgrade`).
   - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror`: **`0` warnings, `0` errors**; `dotnet test Stello.Net/Stello.Net.slnx -c Release -warnaserror`: `Stello.Engine.Tests` **`539/539`**, `Stello.Net.Tests` **`129/129`**, `Egaroucid.Engine.Tests` **`128/128`** (`8` optional historic `v3.0` skipped).
+
+---
+
+## Phase 8: Final Benchmarks & Evaluation Validation
+
+### 1. Tested External Engine Versions & Binary Parity
+
+| Harness Key | Repo / Binary | Verified Version | Verification |
+|---|---|---|---|
+| `edax` | `edax-reversi-master/bin/wEdax-native.exe` | **Edax `4.7`** | `src/const.h` `#define EDAX_VERSION "4.7"`, `-version`: `Edax version 4.7` |
+| `edax-avx` | `edax-reversi-AVX-master/bin/wEdax-avx-native.exe` | **Edax AVX `4.5.7`** *(post-`v4.5.6.1` `master`)* | `src/const.h` `#define VERSION_STRING "4.5.7"`, `-version`: `Edax version 4.5.7` |
+| `egaroucid-cpp` | `Egaroucid-main` via `egaroucid-runner.exe` | **Egaroucid `7.8.4`** | `src/engine/version.hpp` `"7.8"` + `src/gui/function/const/info.hpp` `"4"` |
+
+All timed Phase 8 matches and FFO solves below ran on `Stello.Cpp` `clang-release` with adopted Tier 2 evaluation (`SHA-256: F979D6114E6888B599050D874B61C8CEAD47067BDAF8198AB754CFE86F5362EE`), `hash-bits=19` for Stello and `hash-bits=21` for external engines, `book=off`.
+
+### 2. Full `36/36` Timed Match Matrix (`starts-v6.txt`, `1,174` Games Each, Side B = `Stello 6.0`)
+
+*(Complete: all `36/36` matches = `42,264` games recorded on `starts-v6.txt`.)*
+
+| # | Opponent | Time | Threads | Score (95 % CI) | W / D / L | Elo (95 % CI) | LOS | Discs/g | Avg Depth (A / B) | First Solve (A / B) | NPS (A / B) | Wall Time |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | `Stello 1` (`v1`) | 100 ms | 1t | **99.2 %** (98.8–99.7 %) | `+1160 =10 −4` | **+845** (+768 to +984) | 100.0 % | +18.2 ± 0.5 | 11.04 / 21.36 | 19.2 / 22.1 | 5.13M / 36.74M | [6m 24s](benchmark-results/match_p8_v6_vs_v1_100ms_1t.md) |
+| 2 | `Stello 2.0` (`v2`) | 100 ms | 1t | **83.3 %** (81.4–85.1 %) | `+914 =127 −133` | **+279** (+256 to +303) | 100.0 % | +4.8 ± 0.3 | 14.35 / 21.69 | 20.6 / 21.8 | 6.80M / 37.05M | [6m 10s](benchmark-results/match_p8_v6_vs_v2_100ms_1t.md) |
+| 3 | `Stello 4.0` (`v4`) | 100 ms | 1t | **77.2 %** (75.2–79.1 %) | `+819 =174 −181` | **+212** (+193 to +232) | 100.0 % | +3.4 ± 0.3 | 16.18 / 21.65 | 21.3 / 21.7 | 15.21M / 36.65M | [6m 05s](benchmark-results/match_p8_v6_vs_v4_100ms_1t.md) |
+| 4 | `Stello 5.0` (`v5`) | 100 ms | 1t | **68.3 %** (66.1–70.5 %) | `+703 =197 −274` | **+133** (+116 to +151) | 100.0 % | +2.0 ± 0.2 | 17.35 / 21.70 | 20.4 / 21.7 | 20.13M / 36.91M | [6m 06s](benchmark-results/match_p8_v6_vs_v5_100ms_1t.md) |
+| 5 | `Egaroucid 7.8.4` (`egaroucid-cpp`) | 100 ms | 1t | **82.9 %** (81.1–84.7 %) | `+907 =132 −135` | **+274** (+253 to +297) | 100.0 % | +4.6 ± 0.3 | 11.58 / 21.52 | 20.0 / 21.8 | 11.69M / 35.20M | [6m 36s](benchmark-results/match_p8_v6_vs_egaroucid_cpp_100ms_1t.md) |
+| 6 | `Edax 4.7` (`edax`) | 100 ms | 1t | **52.4 %** (50.1–54.6 %) | `+492 =246 −436` | **+17** (+1 to +32) | 98.1 % | +0.4 ± 0.2 | 21.63 / 21.48 | 21.6 / 21.5 | 38.99M / 34.31M | [6m 16s](benchmark-results/match_p8_v6_vs_edax_100ms_1t.md) |
+| 7 | `Edax AVX 4.5.7` (`edax-avx`) | 100 ms | 1t | **52.4 %** (50.2–54.7 %) | `+499 =233 −442` | **+17** (+1 to +33) | 98.2 % | +0.4 ± 0.2 | 21.78 / 21.53 | 21.7 / 21.5 | 40.62M / 35.02M | [6m 16s](benchmark-results/match_p8_v6_vs_edax_avx_100ms_1t.md) |
+| 8 | `Stello 4.0` (`v4`) | 100 ms | 8t | **77.7 %** (75.8–79.5 %) | `+804 =216 −154` | **+217** (+199 to +236) | 100.0 % | +3.1 ± 0.2 | 18.54 / 25.29 | 22.9 / 24.3 | 104.45M / 228.61M | [45m 10s](benchmark-results/match_p8_v6_vs_v4_100ms_8t.md) |
+| 9 | `Stello 5.0` (`v5`) | 100 ms | 8t | **66.9 %** (64.8–69.0 %) | `+661 =249 −264` | **+122** (+106 to +139) | 100.0 % | +1.7 ± 0.2 | 20.17 / 25.23 | 22.7 / 24.2 | 118.66M / 226.53M | [44m 37s](benchmark-results/match_p8_v6_vs_v5_100ms_8t.md) |
+| 10 | `Egaroucid 7.8.4` (`egaroucid-cpp`) | 100 ms | 8t | **65.3 %** (63.2–67.4 %) | `+626 =281 −267` | **+110** (+94 to +126) | 100.0 % | +1.4 ± 0.2 | 20.27 / 25.23 | 23.0 / 24.2 | 83.05M / 224.04M | [47m 23s](benchmark-results/match_p8_v6_vs_egaroucid_cpp_100ms_8t.md) |
+| 11 | `Edax 4.7` (`edax`) | 100 ms | 8t | **50.2 %** (48.1–52.3 %) | `+437 =305 −432` | **+1** (−13 to +16) | 57.9 % | +0.1 ± 0.2 | 25.04 / 25.38 | 24.1 / 24.2 | 219.31M / 235.24M | [45m 19s](benchmark-results/match_p8_v6_vs_edax_100ms_8t.md) |
+| 12 | `Edax AVX 4.5.7` (`edax-avx`) | 100 ms | 8t | **51.0 %** (49.0–53.1 %) | `+447 =304 −423` | **+7** (−7 to +22) | 83.3 % | +0.3 ± 0.2 | 25.17 / 25.24 | 24.1 / 24.1 | 230.52M / 228.19M | [45m 20s](benchmark-results/match_p8_v6_vs_edax_avx_100ms_8t.md) |
+| 13 | `Stello 1` (`v1`) | 500 ms | 1t | **98.6 %** (98.1–99.2 %) | `+1150 =16 −8` | **+744** (+682 to +839) | 100.0 % | +14.4 ± 0.5 | 12.95 / 25.73 | 20.8 / 24.7 | 5.30M / 43.05M | [29m 46s](benchmark-results/match_p8_v6_vs_v1_500ms_1t.md) |
+| 14 | `Stello 2.0` (`v2`) | 500 ms | 1t | **81.1 %** (79.3–83.0 %) | `+861 =183 −130` | **+253** (+233 to +275) | 100.0 % | +3.7 ± 0.2 | 17.31 / 26.03 | 22.7 / 24.3 | 7.53M / 43.91M | [28m 11s](benchmark-results/match_p8_v6_vs_v2_500ms_1t.md) |
+| 15 | `Stello 4.0` (`v4`) | 500 ms | 1t | **76.1 %** (74.2–78.1 %) | `+785 =218 −171` | **+202** (+184 to +221) | 100.0 % | +2.9 ± 0.2 | 19.11 / 26.00 | 23.4 / 24.3 | 17.17M / 43.87M | [27m 53s](benchmark-results/match_p8_v6_vs_v4_500ms_1t.md) |
+| 16 | `Stello 5.0` (`v5`) | 500 ms | 1t | **65.5 %** (63.5–67.5 %) | `+640 =258 −276` | **+111** (+96 to +127) | 100.0 % | +1.4 ± 0.2 | 20.42 / 25.90 | 22.9 / 24.2 | 20.93M / 41.97M | [27m 50s](benchmark-results/match_p8_v6_vs_v5_500ms_1t.md) |
+| 17 | `Egaroucid 7.8.4` (`egaroucid-cpp`) | 500 ms | 1t | **66.3 %** (64.1–68.4 %) | `+642 =272 −260` | **+117** (+101 to +134) | 100.0 % | +1.7 ± 0.2 | 19.18 / 25.81 | 22.9 / 24.3 | 15.21M / 41.74M | [28m 52s](benchmark-results/match_p8_v6_vs_egaroucid_cpp_500ms_1t.md) |
+| 18 | `Edax 4.7` (`edax`) | 500 ms | 1t | **51.9 %** (49.8–54.0 %) | `+465 =288 −421` | **+13** (−1 to +28) | 96.1 % | +0.3 ± 0.2 | 25.96 / 25.88 | 23.8 / 24.1 | 43.32M / 42.78M | [28m 05s](benchmark-results/match_p8_v6_vs_edax_500ms_1t.md) |
+| 19 | `Edax AVX 4.5.7` (`edax-avx`) | 500 ms | 1t | **51.4 %** (49.3–53.4 %) | `+443 =320 −411` | **+9** (−5 to +24) | 90.4 % | +0.2 ± 0.2 | 26.08 / 25.85 | 23.9 / 24.0 | 44.41M / 41.93M | [28m 03s](benchmark-results/match_p8_v6_vs_edax_avx_500ms_1t.md) |
+| 20 | `Stello 4.0` (`v4`) | 500 ms | 8t | **73.0 %** (71.1–74.9 %) | `+730 =254 −190` | **+173** (+156 to +190) | 100.0 % | +2.2 ± 0.2 | 21.62 / 29.44 | 25.2 / 26.9 | 127.97M / 320.10M | [3h 24m](benchmark-results/match_p8_v6_vs_v4_500ms_8t.md) |
+| 21 | `Stello 5.0` (`v5`) | 500 ms | 8t | **65.0 %** (63.0–67.0 %) | `+612 =302 −260` | **+107** (+93 to +123) | 100.0 % | +1.3 ± 0.1 | 23.71 / 29.43 | 25.4 / 26.8 | 144.90M / 317.84M | [3h 19m](benchmark-results/match_p8_v6_vs_v5_500ms_8t.md) |
+| 22 | `Egaroucid 7.8.4` (`egaroucid-cpp`) | 500 ms | 8t | **56.6 %** (54.7–58.5 %) | `+505 =319 −350` | **+46** (+33 to +59) | 100.0 % | +0.6 ± 0.1 | 26.51 / 29.37 | 25.4 / 26.8 | 104.26M / 317.69M | [3h 27m](benchmark-results/match_p8_v6_vs_egaroucid_cpp_500ms_8t.md) |
+| 23 | `Edax 4.7` (`edax`) | 500 ms | 8t | **50.0 %** (48.2–51.8 %) | `+413 =348 −413` | **0** (−12 to +12) | 50.0 % | +0.1 ± 0.1 | 29.52 / 29.50 | 26.2 / 26.8 | 294.64M / 327.95M | [3h 22m](benchmark-results/match_p8_v6_vs_edax_500ms_8t.md) |
+| 24 | `Edax AVX 4.5.7` (`edax-avx`) | 500 ms | 8t | **49.3 %** (47.5–51.1 %) | `+404 =349 −421` | **−5** (−18 to +8) | 21.6 % | 0.0 ± 0.1 | 29.59 / 29.40 | 26.2 / 26.7 | 304.90M / 317.61M | [3h 22m](benchmark-results/match_p8_v6_vs_edax_avx_500ms_8t.md) |
+| 25 | `Stello 1` (`v1`) | 2,000 ms | 1t | **98.7 %** (98.2–99.2 %) | `+1147 =23 −4` | **+749** (+692 to +835) | 100.0 % | +12.8 ± 0.4 | 14.22 / 29.22 | 22.1 / 26.7 | 5.21M / 48.98M | [1h 52m](benchmark-results/match_p8_v6_vs_v1_2000ms_1t.md) |
+| 26 | `Stello 2.0` (`v2`) | 2,000 ms | 1t | **76.9 %** (75.1–78.7 %) | `+782 =241 −151` | **+209** (+192 to +227) | 100.0 % | +2.7 ± 0.2 | 19.77 / 29.29 | 24.4 / 26.2 | 8.10M / 49.63M | [1h 45m](benchmark-results/match_p8_v6_vs_v2_2000ms_1t.md) |
+| 27 | `Stello 4.0` (`v4`) | 2,000 ms | 1t | **73.3 %** (71.4–75.2 %) | `+736 =249 −189` | **+175** (+159 to +192) | 100.0 % | +2.2 ± 0.2 | 21.49 / 29.23 | 25.1 / 26.3 | 18.22M / 49.26M | [1h 43m](benchmark-results/match_p8_v6_vs_v4_2000ms_1t.md) |
+| 28 | `Stello 5.0` (`v5`) | 2,000 ms | 1t | **64.3 %** (62.3–66.2 %) | `+599 =311 −264` | **+102** (+87 to +117) | 100.0 % | +1.2 ± 0.1 | 23.17 / 29.20 | 25.0 / 26.2 | 22.41M / 48.33M | [1h 42m](benchmark-results/match_p8_v6_vs_v5_2000ms_1t.md) |
+| 29 | `Egaroucid 7.8.4` (`egaroucid-cpp`) | 2,000 ms | 1t | **57.1 %** (55.2–59.0 %) | `+505 =330 −339` | **+49** (+36 to +63) | 100.0 % | +0.7 ± 0.1 | 25.89 / 29.12 | 24.9 / 26.2 | 17.76M / 48.01M | [1h 45m](benchmark-results/match_p8_v6_vs_egaroucid_cpp_2000ms_1t.md) |
+| 30 | `Edax 4.7` (`edax`) | 2,000 ms | 1t | **50.8 %** (48.9–52.6 %) | `+420 =352 −402` | **+5** (−8 to +18) | 78.8 % | +0.1 ± 0.1 | 29.47 / 29.18 | 25.6 / 26.2 | 45.63M / 48.70M | [1h 44m](benchmark-results/match_p8_v6_vs_edax_2000ms_1t.md) |
+| 31 | `Edax AVX 4.5.7` (`edax-avx`) | 2,000 ms | 1t | **50.0 %** (48.0–51.9 %) | `+412 =349 −413` | **0** (−14 to +13) | 48.3 % | +0.1 ± 0.1 | 29.56 / 29.12 | 25.6 / 26.1 | 47.27M / 47.87M | [1h 44m](benchmark-results/match_p8_v6_vs_edax_avx_2000ms_1t.md) |
+| 32 | `Stello 4.0` (`v4`) | 2,000 ms | 8t | **70.7 %** (69.0–72.5 %) | `+684 =293 −197` | **+153** (+139 to +169) | 100.0 % | +1.7 ± 0.2 | 24.24 / 32.33 | 27.0 / 28.7 | 149.61M / 395.40M | [12h 31m](benchmark-results/match_p8_v6_vs_v4_2000ms_8t.md) |
+| 33 | `Stello 5.0` (`v5`) | 2,000 ms | 8t | **60.3 %** (58.6–62.0 %) | `+536 =344 −294` | **+73** (+60 to +85) | 100.0 % | +0.8 ± 0.1 | 26.88 / 32.31 | 27.5 / 28.7 | 171.78M / 394.32M | [12h 12m](benchmark-results/match_p8_v6_vs_v5_2000ms_8t.md) |
+| 34 | `Egaroucid 7.8.4` (`egaroucid-cpp`) | 2,000 ms | 8t | **59.4 %** (57.5–61.2 %) | `+520 =354 −300` | **+66** (+53 to +79) | 100.0 % | +0.7 ± 0.1 | 29.33 / 32.32 | 27.0 / 28.6 | 122.16M / 395.13M | [12h 05m](benchmark-results/match_p8_v6_vs_egaroucid_cpp_2000ms_8t.md) |
+| 35 | `Edax 4.7` (`edax`) | 2,000 ms | 8t | **49.7 %** (48.0–51.4 %) | `+383 =401 −390` | **−2** (−14 to +10) | 36.4 % | 0.0 ± 0.1 | 32.82 / 32.26 | 27.8 / 28.6 | 356.37M / 394.65M | [12h 32m](benchmark-results/match_p8_v6_vs_edax_2000ms_8t.md) |
+| 36 | `Edax AVX 4.5.7` (`edax-avx`) | 2,000 ms | 8t | **50.1 %** (48.4–51.8 %) | `+400 =376 −398` | **+1** (−11 to +12) | 53.9 % | −0.1 ± 0.1 | 32.90 / 32.27 | 27.8 / 28.5 | 375.80M / 398.53M | [12h 32m](benchmark-results/match_p8_v6_vs_edax_avx_2000ms_8t.md) |
+
+- **Milestone Summary (from Phase 0 `Stello 5.0` -> Phase 8 `Stello 6.0`):**
+  - **Head-to-head vs `Stello 5.0`:** **`+133 / +111 / +102` Elo** (`1t` at `100 / 500 / 2,000 ms`) and **`+122 / +107 / +73` Elo** (`8t`), with `100.0 %` LOS across all `6` conditions (`+1.2–2.0` discs/g at `1t`, `+0.8–1.7` discs/g at `8t`).
+  - **vs `Edax 4.7`:** Turned Phase 0's **`−81 / −87 / −89` Elo** (`1t`) and **`−89 / −86 / −63` Elo** (`8t`) deficits into **`+17 / +13 / +5` Elo** (`1t`) and statistical parity **`+1 / 0 / −2` Elo** (`8t`).
+  - **vs `Edax AVX 4.5.7`:** Closed the entire **`−103 / −91 / −93` Elo** (`1t`) and **`−94 / −91 / −58` Elo** (`8t`) Phase 0 deficit to statistical parity (**`+17 / +9 / 0` Elo** at `1t`, **`+7 / −5 / +1` Elo** at `8t`), actually leading significantly at `100 ms 1t` (`+17` Elo, `98.2 %` LOS).
+  - **vs `Egaroucid 7.8.4`:** Extended Phase 0's mixed `+175 / +35 / −55` (`1t`) and `−14 / −36 / −13` (`8t`) into clean `100.0 %`-LOS victories across **all `6` conditions** (**`+274 / +117 / +49` Elo** at `1t`, **`+110 / +46 / +66` Elo** at `8t`).
+
+### 3. Final FFO `#40–49` & `#50–59` Exact Solve Benchmarks (`Stello 6.0`, `hash-bits=19`, All Exact)
+
+| Suite | Threads | Passes | Exact | Total Nodes | Total Time | Nodes/s | Scaling vs `1t` | Speedup vs `Stello 5.0` | File |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| FFO `#40–49` | 1 | 3 | 10/10 | **653,161,200** | **9.227 s** | 70.79M | 1.00× | **1.81×** *(16.664 s)* | [p8_v6_ffo40-49_1t.json](benchmark-results/p8_v6_ffo40-49_1t.json) |
+| FFO `#40–49` | 8 | 3 | 10/10 | **704,547,485** | **1.640 s** | 429.63M | 5.63× (+7.9 % N) | **1.90×** *(3.114 s)* | [p8_v6_ffo40-49_8t.json](benchmark-results/p8_v6_ffo40-49_8t.json) |
+| FFO `#40–49` | 16 | 3 | 10/10 | **747,207,928** | **1.439 s** | 519.12M | 6.41× (+14.4 % N) | **1.83×** *(2.629 s)* | [p8_v6_ffo40-49_16t.json](benchmark-results/p8_v6_ffo40-49_16t.json) |
+| FFO `#50–59` | 1 | 1 | 10/10 | **13,688,826,403** | **214.219 s** | 63.90M | 1.00× | **2.61×** *(559.648 s)* | [p8_v6_ffo50-59_1t.json](benchmark-results/p8_v6_ffo50-59_1t.json) |
+| FFO `#50–59` | 8 | 1 | 10/10 | **14,995,213,899** | **33.086 s** | 453.22M | 6.47× (+9.5 % N) | **3.18×** *(105.095 s)* | [p8_v6_ffo50-59_8t.json](benchmark-results/p8_v6_ffo50-59_8t.json) |
+| FFO `#50–59` | 16 | 1 | 10/10 | **15,853,873,278** | **27.125 s** | 584.48M | 7.90× (+15.8 % N) | **3.43×** *(93.144 s)* | [p8_v6_ffo50-59_16t.json](benchmark-results/p8_v6_ffo50-59_16t.json) |
+
+`Stello 6.0` solves both FFO `#40–49` and `#50–59` faster than **every Phase 0 baseline** at both `1t` and `8t`: e.g., FFO `#50–59` `1t` drops from `559.648 s` (`v5`) to **`214.219 s`** (beating `Edax AVX 4.5.7` `253.005 s`, `Edax 4.7` `265.765 s`, and `Egaroucid 7.8.4` `325.701 s`), and `8t` drops from `105.095 s` (`v5`) to **`33.086 s`** (beating `Edax AVX 4.5.7` `38.487 s`, `Edax 4.7` `39.434 s`, and `Egaroucid 7.8.4` `50.333 s`).
+
+### 4. Fixed-Level Non-Selective Evaluation Benchmark (`Levels 1, 5, 10`, `21` Matches × `1,174` Games)
+
+Inspired by FlipMind 1.0.0 ([othelloclub.com/en/notice_en/46](https://othelloclub.com/en/notice_en/46)), added `std-level` and FlipMind pair-disc-sum W/D/L scoring to `Stello.Benchmark` ([StdLevelMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/StdLevelMatchPlayer.cs), [MatchReport.cs](../Stello.Net/tools/Stello.Benchmark/MatchReport.cs)). Levels **1, 5, and 10** run **100 % non-selectively** at matched midgame depths (`1.00`, `5.00`, `10.00`) and identical exact-solve thresholds (`<=2`, `<=10`, `<=20` empties) across all engines, isolating static evaluation quality on `starts-v6.txt` (`587` pairs, `book=off`). *(Fixed levels past L10 were intentionally omitted because level-specific selective-endgame thresholds confound evaluation comparisons; full multi-aspect engine strength is measured by the `36`-match timed matrix above.)*
+
+| Level | Opponent / Pair | Stello 5.0 (Game % / Elo · Pair-Disc W/D/L % / Elo) | Stello 6.0 (Game % / Elo · Pair-Disc W/D/L % / Elo) | FlipMind 1.0.0 Ref* | Reports |
+|---|---|---|---|---|---|
+| **L1** *(d=1, ≤2)* | vs `Edax 4.7` | `60.5 %` **+74** · `+376 =11 −200` `65.0 %` **+107** | `64.3 %` **+102** · `+408 =10 −169` `70.4 %` **+150** | — | [v5](benchmark-results/match_lvl1_v5_vs_edax.md) · [v6](benchmark-results/match_lvl1_v6_vs_edax.md) |
+| **L1** | vs `Edax AVX 4.5.7` | `60.7 %` **+76** · `+381 =12 −194` `65.9 %` **+115** | `64.7 %` **+105** · `+414 =12 −161` `71.6 %` **+160** | `64.6 %` | [v5](benchmark-results/match_lvl1_v5_vs_edax_avx.md) · [v6](benchmark-results/match_lvl1_v6_vs_edax_avx.md) |
+| **L1** | vs `Egaroucid 7.8.4` | `50.2 %` **+1** · `+301 =14 −272` `52.5 %` **+17** | `58.4 %` **+59** · `+351 =15 −221` `61.1 %` **+78** | `51.1 %` | [v5](benchmark-results/match_lvl1_v5_vs_egaroucid_cpp.md) · [v6](benchmark-results/match_lvl1_v6_vs_egaroucid_cpp.md) |
+| **L1** | `v6` vs `v5` | — | `55.5 %` **+38** · `+328 =15 −244` `57.2 %` **+50** | — | [v6 vs v5](benchmark-results/match_lvl1_v6_vs_v5.md) |
+| **L5** *(d=5, ≤10)* | vs `Edax 4.7` | `58.9 %` **+63** · `+369 =17 −201` `64.3 %` **+102** | `63.6 %` **+97** · `+386 =26 −175` `68.0 %` **+131** | — | [v5](benchmark-results/match_lvl5_v5_vs_edax.md) · [v6](benchmark-results/match_lvl5_v6_vs_edax.md) |
+| **L5** | vs `Edax AVX 4.5.7` | `59.0 %` **+63** · `+365 =21 −201` `64.0 %` **+100** | `64.1 %` **+100** · `+387 =25 −175` `68.1 %` **+131** | `62.1 %` | [v5](benchmark-results/match_lvl5_v5_vs_edax_avx.md) · [v6](benchmark-results/match_lvl5_v6_vs_edax_avx.md) |
+| **L5** | vs `Egaroucid 7.8.4` | `52.9 %` **+20** · `+313 =19 −255` `54.9 %` **+34** | `58.5 %` **+59** · `+349 =25 −213` `61.6 %` **+82** | `56.4 %` | [v5](benchmark-results/match_lvl5_v5_vs_egaroucid_cpp.md) · [v6](benchmark-results/match_lvl5_v6_vs_egaroucid_cpp.md) |
+| **L5** | `v6` vs `v5` | — | `54.3 %` **+30** · `+312 =15 −260` `54.4 %` **+31** | — | [v6 vs v5](benchmark-results/match_lvl5_v6_vs_v5.md) |
+| **L10** *(d=10, ≤20)* | vs `Edax 4.7` | `53.2 %` **+22** · `+311 =51 −225` `57.3 %` **+51** | `58.3 %` **+58** · `+343 =43 −201` `62.1 %` **+86** | — | [v5](benchmark-results/match_lvl10_v5_vs_edax.md) · [v6](benchmark-results/match_lvl10_v6_vs_edax.md) |
+| **L10** | vs `Edax AVX 4.5.7` | `53.3 %` **+23** · `+311 =51 −225` `57.3 %` **+51** | `58.3 %` **+58** · `+343 =43 −201` `62.1 %` **+86** | `61.7 %` | [v5](benchmark-results/match_lvl10_v5_vs_edax_avx.md) · [v6](benchmark-results/match_lvl10_v6_vs_edax_avx.md) |
+| **L10** | vs `Egaroucid 7.8.4` | `52.9 %` **+20** · `+282 =59 −246` `53.1 %` **+21** | `55.1 %` **+36** · `+324 =42 −221` `58.8 %` **+62** | `57.1 %` | [v5](benchmark-results/match_lvl10_v5_vs_egaroucid_cpp.md) · [v6](benchmark-results/match_lvl10_v6_vs_egaroucid_cpp.md) |
+| **L10** | `v6` vs `v5` | — | `56.7 %` **+47** · `+319 =64 −204` `59.8 %` **+69** | — | [v6 vs v5](benchmark-results/match_lvl10_v6_vs_v5.md) |
+
+*\*FlipMind 1.0.0 pair-disc percentages from `othelloclub.com/en/notice_en/46` (`1,000` XOT pairs vs Edax 4.5.6 and Egaroucid 7.8.2) are external reference context from a different opening suite.*

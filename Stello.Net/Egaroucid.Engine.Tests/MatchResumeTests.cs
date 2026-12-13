@@ -190,6 +190,35 @@ public class MatchResumeTests
         Assert.Contains("| Clock overruns (first to exceed) | 0 | 1 |", md, StringComparison.Ordinal);
         Assert.Contains("B scored **100.0 %**", md, StringComparison.Ordinal);
         Assert.Contains("Flag-adjusted (first clock overrun loses): B **1/2** (**50.0 %**", md, StringComparison.Ordinal);
+        Assert.Contains("Pair-disc sum (1 pairs): B +1 =0 −0 (**100.0 %**", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchReport_ComputesPairDiscSumOppositeAndDrawCases()
+    {
+        var a = new MatchSide("A", SearchLimits.FixedDepth(1, useOpeningBook: false), HashBits: 16);
+        var b = new MatchSide("B", SearchLimits.FixedDepth(1, useOpeningBook: false), HashBits: 16);
+        // Pair 1: B wins by 6 and loses by 2 -> pair sum +4 (pair win).
+        var pair1 = new MatchPair("d3",
+            new MatchGame(Player.White, [], DiscsB: 6),
+            new MatchGame(Player.Black, [], DiscsB: -2));
+        // Pair 2: B wins by 4 and loses by 4 -> pair sum 0 (pair draw).
+        var pair2 = new MatchPair("d3c5",
+            new MatchGame(Player.White, [], DiscsB: 4),
+            new MatchGame(Player.Black, [], DiscsB: -4));
+        // Pair 3: B loses by 6 and wins by 2 -> pair sum -4 (pair loss).
+        var pair3 = new MatchPair("d3c3",
+            new MatchGame(Player.White, [], DiscsB: -6),
+            new MatchGame(Player.Black, [], DiscsB: 2));
+
+        var report = MatchReport.Of(a, b, [pair1, pair2, pair3], TimeSpan.FromSeconds(1));
+
+        Assert.Equal(3.0, report.PointsB);
+        Assert.Equal(1, report.PairDiscWinsB);
+        Assert.Equal(1, report.PairDiscDrawsB);
+        Assert.Equal(1, report.PairDiscLossesB);
+        Assert.Equal(0.5, report.PairDiscScore, 6);
+        Assert.Equal(0.0, report.PairDiscElo, 6);
     }
 
     [Fact]
