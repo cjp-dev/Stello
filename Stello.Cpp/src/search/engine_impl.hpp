@@ -226,10 +226,9 @@ AbortVoid Kernel<Tier>::iterate(
             s.end_mpc_stage = stage;
             s.hash_get_height = 64;
             s.hash_put_height = 64;
-            Best stage_best = best;
             STELLO_TRY_ASSIGN_IN_STATUS(
                 const ScoreMove stage_res,
-                solve_iteration(s, board, player, -64, 64, ScoreKind::Heuristic, root_moves, stage_best));
+                solve_iteration(s, board, player, -64, 64, ScoreKind::Heuristic, root_moves, best));
             if (stage == 4) {
                 stage4_ms = (std::max<int64_t>)(s.elapsed_ms() - st_t0, 0);
                 stage4_score = stage_res.score;
@@ -937,14 +936,36 @@ AbortVoid Kernel<Tier>::search_root(
                 STELLO_TRY_ASSIGN_IN_STATUS(
                     const ScoreMove res,
                     search_inc(s, child, opp, child_look, 1, mv, -alpha - 1, -alpha, child_eval));
-                if (-res.score > alpha && -res.score < beta) {
-                    STELLO_TRY_ASSIGN_IN_STATUS(
-                        const ScoreMove full,
-                        search_inc(s, child, opp, child_look, 1, mv, -beta, -alpha, child_eval));
-                    score = -full.score;
-                    reply = full.mv;
+                const int32_t scout = -res.score;
+                if (scout > alpha && scout < beta) {
+#if STELLO_ABORT_EXCEPTIONS
+                    std::optional<Abort> wide_abort;
+                    try {
+                        const ScoreMove full = search_inc(s, child, opp, child_look, 1, mv, -beta, -alpha, child_eval);
+                        score = -full.score;
+                        reply = full.mv;
+                    } catch (Abort a) {
+                        wide_abort = a;
+                    }
+                    if (wide_abort.has_value()) {
+                        if (*wide_abort == Abort::Stop) {
+                            best = Best{mv, scout, ScoreKind::Heuristic, look + 1};
+                        }
+                        STELLO_RETURN_ABORT_IN_STATUS(*wide_abort);
+                    }
+#else
+                    const auto full_res = search_inc(s, child, opp, child_look, 1, mv, -beta, -alpha, child_eval);
+                    if (full_res.is_err()) {
+                        if (full_res.abort_reason() == Abort::Stop) {
+                            best = Best{mv, scout, ScoreKind::Heuristic, look + 1};
+                        }
+                        STELLO_RETURN_ABORT_IN_STATUS(full_res.abort_reason());
+                    }
+                    score = -full_res.value.score;
+                    reply = full_res.value.mv;
+#endif
                 } else {
-                    score = -res.score;
+                    score = scout;
                     reply = res.mv;
                 }
             }
@@ -2081,13 +2102,23 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
                     int32_t& best_score;
                     int32_t threshold;
                     int32_t alpha_start;
+                    const StopSignal* stop;
                     ~CommitSolveBest() noexcept {
                         if (best_score > threshold && best_move >= 0) {
-                            detail::midgame::apply_solve_best(
-                                kind, empties, best_move, best_score, best_score > alpha_start, best);
+                            if (kind == ScoreKind::Heuristic && !stop->is_cancelled()) {
+                                best = Best{
+                                    best_move,
+                                    best_score * eval::PATTERN_UNITS_PER_DISC,
+                                    ScoreKind::Heuristic,
+                                    empties,
+                                };
+                            } else {
+                                detail::midgame::apply_solve_best(
+                                    kind, empties, best_move, best_score, best_score > alpha_start, best);
+                            }
                         }
                     }
-                } commit{best, kind, empties, best_move, best_score, score_before_split, alpha_start};
+                } commit{best, kind, empties, best_move, best_score, score_before_split, alpha_start, s.stop};
 
                 STELLO_TRY_VOID_R(
                     ScoreMove,
@@ -2133,8 +2164,48 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
                 (*root_bounds)[static_cast<size_t>(mv)].update(alpha, alpha + 1, value);
             }
             if (value > alpha && value < beta) {
-                STELLO_TRY_ASSIGN_R(ScoreMove, const int32_t s_full, solve_child(s, child_opp, child_own, -beta, -alpha, empties - 1));
-                score = -s_full;
+                if (s.end_mpc_stage == 0 && kind == ScoreKind::Exact) {
+                    detail::midgame::apply_solve_best(ScoreKind::Exact, empties, mv, value, true, best);
+                }
+                if (s.end_mpc_stage > 0 && kind == ScoreKind::Heuristic) {
+#if STELLO_ABORT_EXCEPTIONS
+                    std::optional<Abort> wide_abort;
+                    try {
+                        const int32_t s_full = solve_child(s, child_opp, child_own, -beta, -alpha, empties - 1);
+                        score = -s_full;
+                    } catch (Abort a) {
+                        wide_abort = a;
+                    }
+                    if (wide_abort.has_value()) {
+                        if (*wide_abort == Abort::Stop) {
+                            best = Best{
+                                mv,
+                                value * eval::PATTERN_UNITS_PER_DISC,
+                                ScoreKind::Heuristic,
+                                empties,
+                            };
+                        }
+                        STELLO_RETURN_ABORT_R(ScoreMove, *wide_abort);
+                    }
+#else
+                    const auto full_res = solve_child(s, child_opp, child_own, -beta, -alpha, empties - 1);
+                    if (full_res.is_err()) {
+                        if (full_res.abort_reason() == Abort::Stop) {
+                            best = Best{
+                                mv,
+                                value * eval::PATTERN_UNITS_PER_DISC,
+                                ScoreKind::Heuristic,
+                                empties,
+                            };
+                        }
+                        STELLO_RETURN_ABORT_R(ScoreMove, full_res.abort_reason());
+                    }
+                    score = -full_res.value;
+#endif
+                } else {
+                    STELLO_TRY_ASSIGN_R(ScoreMove, const int32_t s_full, solve_child(s, child_opp, child_own, -beta, -alpha, empties - 1));
+                    score = -s_full;
+                }
                 if (root_bounds != nullptr) {
                     (*root_bounds)[static_cast<size_t>(mv)].update(alpha, beta, score);
                 }

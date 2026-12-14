@@ -2902,4 +2902,341 @@ STELLO_TEST(leaf_solver_close_score_cross_tier_parity) {
     STELLO_CHECK(checked_pass >= 3);
 }
 
+STELLO_TEST(phase7_p3_item6_root_scout_witness_preserved_on_wide_abort_1t) {
+    struct NodeBudgetStop final : search::StopSignal {
+        const search::Searcher* searcher{nullptr};
+        uint64_t limit{0};
+        bool cancel{false};
+
+        NodeBudgetStop(const search::Searcher* s, uint64_t l, bool c) noexcept
+            : searcher(s), limit(l), cancel(c) {}
+
+        bool is_cancelled() const noexcept override {
+            return cancel && searcher != nullptr && searcher->nodes >= limit;
+        }
+        bool is_move_now() const noexcept override {
+            return !cancel && searcher != nullptr && searcher->nodes >= limit;
+        }
+    };
+
+    auto run_solve_root_ok = [](search::Searcher& s, const Board& board, Player pl, int32_t a, int32_t b,
+                                ScoreKind k, std::span<int32_t> rm, search::Best& best) -> search::ScoreMove {
+#if STELLO_ABORT_EXCEPTIONS
+        return s.solve_root(board, pl, a, b, k, rm, best);
+#else
+        const auto r = s.solve_root(board, pl, a, b, k, rm, best);
+        STELLO_CHECK(r.is_ok());
+        return r.value;
+#endif
+    };
+    auto run_solve_child_ok = [](search::Searcher& s, uint64_t own, uint64_t opp,
+                                 int32_t a, int32_t b, int32_t e) -> int32_t {
+#if STELLO_ABORT_EXCEPTIONS
+        return s.solve_child(own, opp, a, b, e);
+#else
+        const auto r = s.solve_child(own, opp, a, b, e);
+        STELLO_CHECK(r.is_ok());
+        return r.value;
+#endif
+    };
+
+    const auto midgame = load_bench_file("midgame.txt");
+    STELLO_CHECK(!midgame.empty());
+
+    // 1. Midgame search_root: find two moves (weak, strong) at look = 6 where strong beats weak on scout and enters wide re-search.
+    {
+        const Board b = midgame[0].board;
+        const Player p = midgame[0].player;
+        const uint64_t leg = b.legal_moves(p);
+        std::vector<std::pair<int32_t, int32_t>> mv_scores;
+        search::SearchEngine probe(16);
+        for (uint64_t m = leg; m != 0; m &= (m - 1ULL)) {
+            const int32_t sq = static_cast<int32_t>(std::countr_zero(m));
+            probe.clear_hash();
+            const auto out = probe.search(
+                b, p, SearchLimits::fixed_depth(7), {}, search::no_stop(), uint64_t{1} << sq);
+            STELLO_CHECK(out.ok);
+            mv_scores.push_back({out.result.score, sq});
+        }
+        std::sort(mv_scores.begin(), mv_scores.end());
+        STELLO_CHECK(mv_scores.size() >= 2);
+        const int32_t weak_mv = mv_scores.front().second;
+        const int32_t strong_mv = mv_scores.back().second;
+        STELLO_CHECK(mv_scores.back().first > mv_scores.front().first + 200);
+
+        // Measure exact node counts of move 0 and move 1 scout vs move 1 full wide search.
+        auto run_root_ok = [](search::Searcher& s, const Board& board, Player pl, int32_t look,
+                              std::span<int32_t> rm, search::Best& best) {
+#if STELLO_ABORT_EXCEPTIONS
+            s.search_root(board, pl, look, rm, best);
+#else
+            STELLO_CHECK(s.search_root(board, pl, look, rm, best).is_ok());
+#endif
+        };
+        auto run_search_ok = [](search::Searcher& s, const Board& board, Player pl, int32_t look,
+                                int32_t ply, int32_t prev, int32_t a, int32_t b) -> search::ScoreMove {
+#if STELLO_ABORT_EXCEPTIONS
+            return s.search(board, pl, look, ply, prev, a, b);
+#else
+            const auto r = s.search(board, pl, look, ply, prev, a, b);
+            STELLO_CHECK(r.is_ok());
+            return r.value;
+#endif
+        };
+
+        search::SearchEngine eng(16);
+        uint64_t nodes_after_mv0 = 0;
+        uint64_t nodes_after_scout = 0;
+        uint64_t nodes_total = 0;
+        {
+            eng.clear_hash();
+            std::array<int32_t, 2> rm = {weak_mv, strong_mv};
+            search::Best best{weak_mv, 0, ScoreKind::None, 0};
+            auto s = eng.searcher([&](const SearchInfo& info) {
+                if (info.current_move.index() == static_cast<uint8_t>(weak_mv)) {
+                    nodes_after_mv0 = info.nodes;
+                }
+            }, search::no_stop(), b.empty_count());
+            s.hash_get_height = 5;
+            s.hash_put_height = 6;
+            run_root_ok(s, b, p, 6, rm, best);
+            STELLO_CHECK_EQ(best.mv, strong_mv);
+            nodes_total = s.nodes;
+        }
+        {
+            eng.clear_hash();
+            std::array<int32_t, 1> rm0 = {weak_mv};
+            search::Best best0{weak_mv, 0, ScoreKind::None, 0};
+            auto s = eng.searcher({}, search::no_stop(), b.empty_count());
+            s.hash_get_height = 5;
+            s.hash_put_height = 6;
+            run_root_ok(s, b, p, 6, rm0, best0);
+            const int32_t alpha0 = best0.score;
+            const uint64_t f = bits::flips(b.discs(p), b.discs(opponent(p)), static_cast<uint32_t>(strong_mv));
+            const Board child = b.play_flips(p, static_cast<uint32_t>(strong_mv), f);
+            const auto sc = run_search_ok(s, child, opponent(p), 5, 1, strong_mv, -alpha0 - 1, -alpha0);
+            STELLO_CHECK(-sc.score > alpha0);
+            nodes_after_scout = s.nodes;
+        }
+        STELLO_CHECK(nodes_after_scout > nodes_after_mv0);
+        STELLO_CHECK(nodes_total > nodes_after_scout + 2048);
+        const uint64_t mid_wide_limit = nodes_after_scout + (nodes_total - nodes_after_scout) / 2;
+
+        // 1a. Abort::Stop inside confirming wide re-search preserves strong_mv as Heuristic witness.
+        {
+            eng.clear_hash();
+            std::array<int32_t, 2> rm = {weak_mv, strong_mv};
+            search::Best best{weak_mv, 0, ScoreKind::None, 0};
+            NodeBudgetStop stop{nullptr, mid_wide_limit, false};
+            auto s = eng.searcher({}, stop, b.empty_count());
+            stop.searcher = &s;
+            s.hash_get_height = 5;
+            s.hash_put_height = 6;
+            bool got_stop = false;
+#if STELLO_ABORT_EXCEPTIONS
+            try {
+                s.search_root(b, p, 6, rm, best);
+            } catch (search::Abort a) {
+                got_stop = (a == search::Abort::Stop);
+            }
+#else
+            const auto st = s.search_root(b, p, 6, rm, best);
+            got_stop = st.is_err() && st.abort_reason() == search::Abort::Stop;
+#endif
+            STELLO_CHECK(got_stop);
+            STELLO_CHECK_EQ(best.mv, strong_mv);
+            STELLO_CHECK(best.kind == ScoreKind::Heuristic);
+            STELLO_CHECK_EQ(best.depth, 7);
+            STELLO_CHECK(best.score > mv_scores.front().first);
+        }
+
+        // 1b. Abort::Cancelled inside confirming wide re-search does NOT overwrite best.mv.
+        {
+            eng.clear_hash();
+            std::array<int32_t, 2> rm = {weak_mv, strong_mv};
+            search::Best best{weak_mv, 0, ScoreKind::None, 0};
+            NodeBudgetStop stop{nullptr, mid_wide_limit, true};
+            auto s = eng.searcher({}, stop, b.empty_count());
+            stop.searcher = &s;
+            s.hash_get_height = 5;
+            s.hash_put_height = 6;
+            bool got_cancel = false;
+#if STELLO_ABORT_EXCEPTIONS
+            try {
+                s.search_root(b, p, 6, rm, best);
+            } catch (search::Abort a) {
+                got_cancel = (a == search::Abort::Cancelled);
+            }
+#else
+            const auto st = s.search_root(b, p, 6, rm, best);
+            got_cancel = st.is_err() && st.abort_reason() == search::Abort::Cancelled;
+#endif
+            STELLO_CHECK(got_cancel);
+            STELLO_CHECK_EQ(best.mv, weak_mv);
+        }
+    }
+
+    // 2. Post-WLD Exact & selective mpc-end solve_root: find a 20-24-empty FFO/midgame position with two winning moves of different margins.
+    {
+        const auto ffo = load_bench_file("ffo-40-59.txt");
+        Board target_b{};
+        Player target_p = Player::Black;
+        int32_t weak_win = -1;
+        int32_t strong_win = -1;
+        bool found = false;
+        search::SearchEngine probe(16);
+        for (const auto& pos : ffo) {
+            if (pos.board.empty_count() < 20 || pos.board.empty_count() > 23) {
+                continue;
+            }
+            const uint64_t leg = pos.board.legal_moves(pos.player);
+            int32_t best_m = -1, best_s = -64, sec_m = -1, sec_s = 64;
+            for (uint64_t m = leg; m != 0; m &= (m - 1ULL)) {
+                const int32_t sq = static_cast<int32_t>(std::countr_zero(m));
+                probe.clear_hash();
+                const auto out = probe.search(
+                    pos.board, pos.player, SearchLimits::solve(), {}, search::no_stop(), uint64_t{1} << sq);
+                STELLO_CHECK(out.ok);
+                const int32_t sc = out.result.score;
+                if (sc > best_s) {
+                    best_s = sc;
+                    best_m = sq;
+                }
+                if (sc > 0 && sc < sec_s) {
+                    sec_s = sc;
+                    sec_m = sq;
+                }
+            }
+            if (best_m >= 0 && sec_m >= 0 && best_m != sec_m && best_s >= sec_s + 4) {
+                target_b = pos.board;
+                target_p = pos.player;
+                weak_win = sec_m;
+                strong_win = best_m;
+                found = true;
+                break;
+            }
+        }
+        STELLO_CHECK(found);
+
+        const int32_t empties = static_cast<int32_t>(target_b.empty_count());
+        search::SearchEngine eng(17);
+
+        // 2a. Nonselective post-WLD Exact: abort inside strong_win's wide re-search keeps ScoreKind::WinLossDraw with best.mv = strong_win.
+        uint64_t ex_after_scout = 0;
+        uint64_t ex_total = 0;
+        {
+            eng.clear_hash();
+            std::array<int32_t, 2> rm = {weak_win, strong_win};
+            search::Best best{weak_win, 2, ScoreKind::WinLossDraw, empties};
+            auto s = eng.searcher({}, search::no_stop(), target_b.empty_count());
+            s.end_mpc_stage = 0;
+            const auto res = run_solve_root_ok(s, target_b, target_p, 1, 65, ScoreKind::Exact, rm, best);
+            STELLO_CHECK_EQ(res.mv, strong_win);
+            ex_total = s.nodes;
+        }
+        {
+            eng.clear_hash();
+            std::array<int32_t, 1> rm0 = {weak_win};
+            search::Best best0{weak_win, 2, ScoreKind::WinLossDraw, empties};
+            auto s = eng.searcher({}, search::no_stop(), target_b.empty_count());
+            s.end_mpc_stage = 0;
+            const auto r0 = run_solve_root_ok(s, target_b, target_p, 1, 65, ScoreKind::Exact, rm0, best0);
+            const int32_t alpha0 = r0.score;
+            const uint64_t own = target_b.discs(target_p);
+            const uint64_t opp = target_b.discs(opponent(target_p));
+            const uint64_t f = bits::flips(own, opp, static_cast<uint32_t>(strong_win));
+            const int32_t sn = run_solve_child_ok(s, opp & ~f, own | f | (uint64_t{1} << strong_win), -alpha0 - 1, -alpha0, empties - 1);
+            STELLO_CHECK(-sn > alpha0);
+            ex_after_scout = s.nodes;
+        }
+        STELLO_CHECK(ex_total > ex_after_scout + 1024);
+        {
+            const uint64_t ex_limit = ex_after_scout + (ex_total - ex_after_scout) / 2;
+            eng.clear_hash();
+            std::array<int32_t, 2> rm = {weak_win, strong_win};
+            search::Best best{weak_win, 2, ScoreKind::WinLossDraw, empties};
+            NodeBudgetStop stop{nullptr, ex_limit, false};
+            auto s = eng.searcher({}, stop, target_b.empty_count());
+            stop.searcher = &s;
+            s.end_mpc_stage = 0;
+            bool got_stop = false;
+#if STELLO_ABORT_EXCEPTIONS
+            try {
+                (void)s.solve_root(target_b, target_p, 1, 65, ScoreKind::Exact, rm, best);
+            } catch (search::Abort a) {
+                got_stop = (a == search::Abort::Stop);
+            }
+#else
+            const auto st = s.solve_root(target_b, target_p, 1, 65, ScoreKind::Exact, rm, best);
+            got_stop = st.is_err() && st.abort_reason() == search::Abort::Stop;
+#endif
+            STELLO_CHECK(got_stop);
+            STELLO_CHECK_EQ(best.mv, strong_win);
+            STELLO_CHECK(best.kind == ScoreKind::WinLossDraw);
+            STELLO_CHECK_EQ(best.depth, empties);
+        }
+
+        // 2b. Selective mpc-end (end_mpc_stage = 4): abort inside wide re-search commits Heuristic witness on Stop, not on Cancel.
+        uint64_t mpc_after_scout = 0;
+        uint64_t mpc_total = 0;
+        {
+            eng.clear_hash();
+            std::array<int32_t, 2> rm = {weak_win, strong_win};
+            search::Best best{weak_win, 0, ScoreKind::Heuristic, empties - 8};
+            auto s = eng.searcher({}, search::no_stop(), target_b.empty_count());
+            s.end_mpc_stage = 4;
+            (void)run_solve_root_ok(s, target_b, target_p, -64, 64, ScoreKind::Heuristic, rm, best);
+            mpc_total = s.nodes;
+        }
+        {
+            eng.clear_hash();
+            std::array<int32_t, 1> rm0 = {weak_win};
+            search::Best best0{weak_win, 0, ScoreKind::Heuristic, empties - 8};
+            auto s = eng.searcher({}, search::no_stop(), target_b.empty_count());
+            s.end_mpc_stage = 4;
+            const auto r0 = run_solve_root_ok(s, target_b, target_p, -64, 64, ScoreKind::Heuristic, rm0, best0);
+            const int32_t alpha0 = r0.score;
+            const uint64_t own = target_b.discs(target_p);
+            const uint64_t opp = target_b.discs(opponent(target_p));
+            const uint64_t f = bits::flips(own, opp, static_cast<uint32_t>(strong_win));
+            const int32_t sn = run_solve_child_ok(s, opp & ~f, own | f | (uint64_t{1} << strong_win), -alpha0 - 1, -alpha0, empties - 1);
+            if (-sn > alpha0) {
+                mpc_after_scout = s.nodes;
+            }
+        }
+        STELLO_CHECK(mpc_after_scout > 0 && mpc_total > mpc_after_scout + 1024);
+        {
+            const uint64_t mpc_limit = mpc_after_scout + (mpc_total - mpc_after_scout) / 2;
+            for (const bool cancel : {false, true}) {
+                eng.clear_hash();
+                std::array<int32_t, 2> rm = {weak_win, strong_win};
+                search::Best best{weak_win, 100, ScoreKind::Heuristic, empties - 8};
+                NodeBudgetStop stop{nullptr, mpc_limit, cancel};
+                auto s = eng.searcher({}, stop, target_b.empty_count());
+                stop.searcher = &s;
+                s.end_mpc_stage = 4;
+                bool matched_reason = false;
+#if STELLO_ABORT_EXCEPTIONS
+                try {
+                    (void)s.solve_root(target_b, target_p, -64, 64, ScoreKind::Heuristic, rm, best);
+                } catch (search::Abort a) {
+                    matched_reason = (a == (cancel ? search::Abort::Cancelled : search::Abort::Stop));
+                }
+#else
+                const auto st = s.solve_root(target_b, target_p, -64, 64, ScoreKind::Heuristic, rm, best);
+                matched_reason = st.is_err() && st.abort_reason() == (cancel ? search::Abort::Cancelled : search::Abort::Stop);
+#endif
+                STELLO_CHECK(matched_reason);
+                if (!cancel) {
+                    STELLO_CHECK_EQ(best.mv, strong_win);
+                    STELLO_CHECK(best.kind == ScoreKind::Heuristic);
+                    STELLO_CHECK_EQ(best.depth, empties);
+                } else {
+                    STELLO_CHECK_EQ(best.mv, weak_win);
+                }
+            }
+        }
+    }
+}
+
 } // namespace stello::tests

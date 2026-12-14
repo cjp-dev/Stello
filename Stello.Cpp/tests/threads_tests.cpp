@@ -1596,4 +1596,62 @@ STELLO_TEST(phase7_p2_owner_abort_broadcast_elides_worker_clock_and_stop_calls) 
     }
 }
 
+STELLO_TEST(phase7_p3_item6_wave_split_root_scout_witness_8t) {
+    // Exercise parallel root WaveSplitNode wide-re-search Stop vs Cancel across restricted 3-move root.
+    const auto midgame = load_bench_file("midgame.txt");
+    STELLO_CHECK(!midgame.empty());
+    const Board b = midgame[0].board;
+    const Player p = midgame[0].player;
+    const uint64_t leg = b.legal_moves(p);
+    std::vector<std::pair<int32_t, int32_t>> mv_scores;
+    search::SearchEngine probe(16);
+    for (uint64_t m = leg; m != 0; m &= (m - 1ULL)) {
+        const int32_t sq = static_cast<int32_t>(std::countr_zero(m));
+        probe.clear_hash();
+        const auto out = probe.search(
+            b, p, SearchLimits::fixed_depth(7), {}, search::no_stop(), uint64_t{1} << sq);
+        STELLO_CHECK(out.ok);
+        mv_scores.push_back({out.result.score, sq});
+    }
+    std::sort(mv_scores.begin(), mv_scores.end());
+    STELLO_CHECK(mv_scores.size() >= 3);
+    const uint64_t only3 = (uint64_t{1} << mv_scores[0].second)
+        | (uint64_t{1} << mv_scores[mv_scores.size() / 2].second)
+        | (uint64_t{1} << mv_scores.back().second);
+
+    // Timed 4t search with MoveNow vs Cancel on restricted root: MoveNow returns a legal move in only3, Cancel fails with Cancelled.
+    search::SearchEngine eng(17);
+    {
+        struct AtomicStop final : search::StopSignal {
+            std::atomic<bool> stop_now{false};
+            bool cancel{false};
+            bool is_cancelled() const noexcept override { return cancel && stop_now.load(std::memory_order_relaxed); }
+            bool is_move_now() const noexcept override { return !cancel && stop_now.load(std::memory_order_relaxed); }
+        };
+
+        for (const bool cancel : {false, true}) {
+            eng.clear_hash();
+            AtomicStop stop{};
+            stop.cancel = cancel;
+            const auto out = eng.search(
+                b, p, with_threads(SearchLimits::fixed_depth(14), 4),
+                [&](const SearchInfo& info) {
+                    if (info.depth >= 9) {
+                        stop.stop_now.store(true, std::memory_order_relaxed);
+                    }
+                },
+                stop,
+                only3);
+            if (!cancel) {
+                STELLO_CHECK(out.ok);
+                STELLO_CHECK(out.result.mv.square.has_value());
+                STELLO_CHECK((only3 & out.result.mv.square->bit()) != 0ULL);
+            } else {
+                STELLO_CHECK(!out.ok);
+                STELLO_CHECK(out.error == search::SearchError::Cancelled);
+            }
+        }
+    }
+}
+
 } // namespace stello::tests

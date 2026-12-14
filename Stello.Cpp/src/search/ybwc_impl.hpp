@@ -956,6 +956,25 @@ AbortVoid Kernel<Tier>::split(
 
         commit_score(node.best, node.best_move);
 
+        const auto commit_top_wave_fail_high_on_stop = [&]() noexcept {
+            if (is_root && node.fail_highs != 0) {
+                int32_t top_sc = (std::max)(alpha, best);
+                int32_t top_mv = -1;
+                uint64_t highs = node.fail_highs;
+                while (highs != 0) {
+                    const size_t cidx = static_cast<size_t>(std::countr_zero(highs));
+                    highs &= (highs - 1ULL);
+                    if (node.fail_scores[cidx] > top_sc) {
+                        top_sc = node.fail_scores[cidx];
+                        top_mv = children[cidx].square();
+                    }
+                }
+                if (top_mv >= 0) {
+                    commit_score(top_sc, top_mv);
+                }
+            }
+        };
+
         if (hb_owner->pending_exception.active()) {
             if (&s == hb_owner) {
                 std::exception_ptr ex = hb_owner->pending_exception.take();
@@ -964,6 +983,9 @@ AbortVoid Kernel<Tier>::split(
             STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
         }
         if (has_master_abort) {
+            if (master_abort == Abort::Stop) {
+                commit_top_wave_fail_high_on_stop();
+            }
             STELLO_RETURN_ABORT_IN_STATUS(master_abort);
         }
         if (caller_stop->is_cancelled()
@@ -978,8 +1000,11 @@ AbortVoid Kernel<Tier>::split(
                 || (hb_owner->owner_active && s.owner_abort_state != nullptr
                     ? ((s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerStop) != 0U)
                     : hb_owner->stop->is_move_now());
-            STELLO_RETURN_ABORT_IN_STATUS(
-                is_mn ? Abort::Stop : (s.stop->is_cancelled() ? Abort::Cancelled : Abort::Stop));
+            const Abort reason = is_mn ? Abort::Stop : (s.stop->is_cancelled() ? Abort::Cancelled : Abort::Stop);
+            if (reason == Abort::Stop) {
+                commit_top_wave_fail_high_on_stop();
+            }
+            STELLO_RETURN_ABORT_IN_STATUS(reason);
         }
 
         pending &= ~node.completed_mask;
@@ -1030,7 +1055,34 @@ AbortVoid Kernel<Tier>::split(
                     probe = reprobe;
                 }
                 if (probe < beta) {
-                    STELLO_TRY_ASSIGN_IN_STATUS(const int32_t full, child_window(s, children[cidx], cur_alpha, beta, probe));
+                    int32_t full = 0;
+                    if (is_root) {
+#if STELLO_ABORT_EXCEPTIONS
+                        std::optional<Abort> wide_abort;
+                        try {
+                            full = child_window(s, children[cidx], cur_alpha, beta, probe);
+                        } catch (Abort a) {
+                            wide_abort = a;
+                        }
+                        if (wide_abort.has_value()) {
+                            if (*wide_abort == Abort::Stop) {
+                                commit_score(probe, children[cidx].square());
+                            }
+                            STELLO_RETURN_ABORT_IN_STATUS(*wide_abort);
+                        }
+#else
+                        const auto full_res = child_window(s, children[cidx], cur_alpha, beta, probe);
+                        if (full_res.is_err()) {
+                            if (full_res.abort_reason() == Abort::Stop) {
+                                commit_score(probe, children[cidx].square());
+                            }
+                            STELLO_RETURN_ABORT_IN_STATUS(full_res.abort_reason());
+                        }
+                        full = full_res.value;
+#endif
+                    } else {
+                        STELLO_TRY_ASSIGN_IN_STATUS(full, child_window(s, children[cidx], cur_alpha, beta, probe));
+                    }
                     if constexpr (std::is_same_v<ChildT, EndgameChild>) {
                         if (is_root && root_bounds != nullptr) {
                             (*root_bounds)[static_cast<size_t>(children[cidx].square())].update(cur_alpha, beta, full);
