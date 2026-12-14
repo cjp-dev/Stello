@@ -149,7 +149,6 @@ struct ScopeTasks {
 template <typename S>
 struct PoolShared {
     struct StateSlot {
-        std::mutex mutex;
         S state;
 
         explicit StateSlot(S&& s) : state(std::move(s)) {}
@@ -170,6 +169,8 @@ struct PoolShared {
     std::condition_variable changed;
     std::atomic<size_t> idle{0};
     std::atomic<size_t> waiting_masters{0};
+    std::atomic<size_t> open_splits_count{0};
+    size_t idle_waiters{0};
     std::vector<std::unique_ptr<StateSlot>> states;
 
     SplitEntry* pick_best_split_locked(const SplitEntry* ancestor) noexcept {
@@ -237,20 +238,17 @@ struct PoolShared {
 
             lk.unlock();
             if (split != nullptr) {
-                {
-                    std::lock_guard<std::mutex> state_lk(states[index]->mutex);
-                    split->execute(split, &states[index]->state, nullptr);
-                }
+                split->execute(split, &states[index]->state, nullptr);
                 idle.fetch_add(1, std::memory_order_acq_rel);
                 finish_split_helper(split);
                 lk.lock();
+                if (idle_waiters > 0 && idle.load(std::memory_order_relaxed) >= alive) {
+                    changed.notify_all();
+                }
                 continue;
             }
 
-            {
-                std::lock_guard<std::mutex> state_lk(states[index]->mutex);
-                job->task(states[index]->state);
-            }
+            job->task(states[index]->state);
             // Release job before publishing idle/completion, and never nest queue_mutex with running_mutex.
             auto scope = std::move(job->scope);
             job.reset();
@@ -260,6 +258,9 @@ struct PoolShared {
             scope->finish();
 
             lk.lock();
+            if (idle_waiters > 0 && idle.load(std::memory_order_relaxed) >= alive) {
+                changed.notify_all();
+            }
         }
     }
 };
@@ -394,6 +395,7 @@ public:
             std::lock_guard<std::mutex> lk(shared_->queue_mutex);
             entry.open.store(true, std::memory_order_release);
             shared_->open_splits.push_back(&entry);
+            shared_->open_splits_count.store(shared_->open_splits.size(), std::memory_order_seq_cst);
             const size_t avail = shared_->idle.load(std::memory_order_relaxed);
             wakes = (avail < max_wake) ? avail : max_wake;
         }
@@ -403,7 +405,7 @@ public:
         if (wakes < max_wake && shared_->waiting_masters.load(std::memory_order_seq_cst) > 0) {
             size_t rem = max_wake - wakes;
             for (SplitEntry* p = entry.parent; p != nullptr && rem > 0; p = p->parent) {
-                if (p->master_waiting.load(std::memory_order_seq_cst)) {
+                if (p->master_waiting.load(std::memory_order_acquire)) {
                     {
                         std::lock_guard<std::mutex> wlk(p->wait_mutex);
                         p->wake_pending.store(true, std::memory_order_relaxed);
@@ -426,6 +428,7 @@ public:
                 break;
             }
         }
+        shared_->open_splits_count.store(vec.size(), std::memory_order_release);
     }
 
     template <typename Poll>
@@ -440,21 +443,10 @@ public:
 
         while (entry.active_helpers.load(std::memory_order_acquire) > 0) {
             SplitEntry* desc = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(shared_->queue_mutex);
-                desc = shared_->pick_best_split_locked(&entry);
-            }
-            if (desc != nullptr) {
-                desc->execute(desc, &master_state, host_ctx);
-                detail::PoolShared<S>::finish_split_helper(desc);
-                poll();
-                continue;
-            }
-
-            entry.wake_pending.store(false, std::memory_order_seq_cst);
-            entry.master_waiting.store(true, std::memory_order_seq_cst);
+            entry.wake_pending.store(false, std::memory_order_relaxed);
+            entry.master_waiting.store(true, std::memory_order_release);
             shared_->waiting_masters.fetch_add(1, std::memory_order_seq_cst);
-            {
+            if (shared_->open_splits_count.load(std::memory_order_seq_cst) > 0) {
                 std::lock_guard<std::mutex> lk(shared_->queue_mutex);
                 desc = shared_->pick_best_split_locked(&entry);
             }
@@ -486,8 +478,13 @@ public:
 
     template <typename F>
     void for_each_state(F&& fn) const {
+        std::unique_lock<std::mutex> lk(shared_->queue_mutex);
+        ++shared_->idle_waiters;
+        shared_->changed.wait(lk, [this]() noexcept {
+            return shared_->idle.load(std::memory_order_acquire) >= shared_->alive && shared_->jobs.empty();
+        });
+        --shared_->idle_waiters;
         for (const auto& slot : shared_->states) {
-            std::lock_guard<std::mutex> lk(slot->mutex);
             fn(slot->state);
         }
     }

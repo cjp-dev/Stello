@@ -1,0 +1,3011 @@
+{
+  "Command": "mid-bench",
+  "Date": "2026-12-13 22:23",
+  "ProcessorCount": 16,
+  "Limits": "depth 12",
+  "HashBits": 19,
+  "Passes": 3,
+  "Results": [
+    {
+      "Id": "r00001e20",
+      "Empties": 20,
+      "Move": "h8",
+      "Score": 3106,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 65184,
+      "Ms": 3.4226
+    },
+    {
+      "Id": "r00002e26",
+      "Empties": 26,
+      "Move": "a4",
+      "Score": -256,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 23704,
+      "Ms": 1.2341
+    },
+    {
+      "Id": "r00003e20",
+      "Empties": 20,
+      "Move": "g1",
+      "Score": 2931,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 18051,
+      "Ms": 0.9679
+    },
+    {
+      "Id": "r00004e19",
+      "Empties": 19,
+      "Move": "a6",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 2059893,
+      "Ms": 25.4001
+    },
+    {
+      "Id": "r00005e26",
+      "Empties": 26,
+      "Move": "e2",
+      "Score": -6400,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 613120,
+      "Ms": 27.8686
+    },
+    {
+      "Id": "r00006e20",
+      "Empties": 20,
+      "Move": "h3",
+      "Score": 1137,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 19954,
+      "Ms": 1.0826
+    },
+    {
+      "Id": "r00007e20",
+      "Empties": 20,
+      "Move": "g4",
+      "Score": -1031,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 54349,
+      "Ms": 2.9805
+    },
+    {
+      "Id": "r00008e24",
+      "Empties": 24,
+      "Move": "b6",
+      "Score": 1043,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 86679,
+      "Ms": 4.3205
+    },
+    {
+      "Id": "r00009e21",
+      "Empties": 21,
+      "Move": "d1",
+      "Score": 843,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 44860,
+      "Ms": 2.3145
+    },
+    {
+      "Id": "r00010e21",
+      "Empties": 21,
+      "Move": "h7",
+      "Score": 1718,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 13904,
+      "Ms": 0.701
+    },
+    {
+      "Id": "r00011e20",
+      "Empties": 20,
+      "Move": "a3",
+      "Score": -43,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 31722,
+      "Ms": 1.6357
+    },
+    {
+      "Id": "r00012e23",
+      "Empties": 23,
+      "Move": "c1",
+      "Score": 800,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 21901,
+      "Ms": 1.163
+    },
+    {
+      "Id": "r00013e23",
+      "Empties": 23,
+      "Move": "c2",
+      "Score": -1562,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 43166,
+      "Ms": 2.2108
+    },
+    {
+      "Id": "r00014e25",
+      "Empties": 25,
+      "Move": "h8",
+      "Score": 481,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 92502,
+      "Ms": 4.6449
+    },
+    {
+      "Id": "r00015e18",
+      "Empties": 18,
+      "Move": "f7",
+      "Score": 60,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 5775478,
+      "Ms": 45.3519
+    },
+    {
+      "Id": "r00016e18",
+      "Empties": 18,
+      "Move": "f8",
+      "Score": -32,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 289795,
+      "Ms": 3.3374
+    },
+    {
+      "Id": "r00017e23",
+      "Empties": 23,
+      "Move": "d2",
+      "Score": -250,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 47854,
+      "Ms": 2.4573
+    },
+    {
+      "Id": "r00018e22",
+      "Empties": 22,
+      "Move": "a2",
+      "Score": -1406,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 403627,
+      "Ms": 19.8332
+    },
+    {
+      "Id": "r00019e23",
+      "Empties": 23,
+      "Move": "h8",
+      "Score": 2000,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 64389,
+      "Ms": 3.1393
+    },
+    {
+      "Id": "r00020e24",
+      "Empties": 24,
+      "Move": "b4",
+      "Score": -1525,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 125035,
+      "Ms": 6.2215
+    },
+    {
+      "Id": "r00021e20",
+      "Empties": 20,
+      "Move": "g6",
+      "Score": 1662,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 17337,
+      "Ms": 0.9271
+    },
+    {
+      "Id": "r00022e18",
+      "Empties": 18,
+      "Move": "h1",
+      "Score": -8,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 5428037,
+      "Ms": 55.9825
+    },
+    {
+      "Id": "r00023e25",
+      "Empties": 25,
+      "Move": "a4",
+      "Score": 5750,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 18882,
+      "Ms": 0.9928
+    },
+    {
+      "Id": "r00024e20",
+      "Empties": 20,
+      "Move": "a8",
+      "Score": -1875,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 106754,
+      "Ms": 5.3396
+    },
+    {
+      "Id": "r00025e24",
+      "Empties": 24,
+      "Move": "a8",
+      "Score": -350,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 83507,
+      "Ms": 4.0406
+    },
+    {
+      "Id": "r00026e22",
+      "Empties": 22,
+      "Move": "c6",
+      "Score": 756,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 31907,
+      "Ms": 1.6056
+    },
+    {
+      "Id": "r00027e18",
+      "Empties": 18,
+      "Move": "a8",
+      "Score": 18,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1016893,
+      "Ms": 11.895
+    },
+    {
+      "Id": "r00028e21",
+      "Empties": 21,
+      "Move": "b4",
+      "Score": -1331,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 77402,
+      "Ms": 4.006
+    },
+    {
+      "Id": "r00029e26",
+      "Empties": 26,
+      "Move": "g5",
+      "Score": -1881,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 81239,
+      "Ms": 4.004
+    },
+    {
+      "Id": "r00030e22",
+      "Empties": 22,
+      "Move": "h3",
+      "Score": -537,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 37340,
+      "Ms": 1.7583
+    },
+    {
+      "Id": "r00031e23",
+      "Empties": 23,
+      "Move": "c4",
+      "Score": 2475,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 12741,
+      "Ms": 0.682
+    },
+    {
+      "Id": "r00032e24",
+      "Empties": 24,
+      "Move": "a6",
+      "Score": -2112,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 68918,
+      "Ms": 3.5703
+    },
+    {
+      "Id": "r00033e22",
+      "Empties": 22,
+      "Move": "h1",
+      "Score": -1406,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 40970,
+      "Ms": 2.0721
+    },
+    {
+      "Id": "r00034e25",
+      "Empties": 25,
+      "Move": "a3",
+      "Score": 3781,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 33851,
+      "Ms": 1.635
+    },
+    {
+      "Id": "r00035e25",
+      "Empties": 25,
+      "Move": "b2",
+      "Score": -812,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 19832,
+      "Ms": 1.0303
+    },
+    {
+      "Id": "r00036e24",
+      "Empties": 24,
+      "Move": "b1",
+      "Score": -193,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 189822,
+      "Ms": 9.5099
+    },
+    {
+      "Id": "r00037e23",
+      "Empties": 23,
+      "Move": "h6",
+      "Score": 1481,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 194953,
+      "Ms": 8.9482
+    },
+    {
+      "Id": "r00038e25",
+      "Empties": 25,
+      "Move": "h1",
+      "Score": 800,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 65336,
+      "Ms": 3.1834
+    },
+    {
+      "Id": "r00039e22",
+      "Empties": 22,
+      "Move": "c1",
+      "Score": -131,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 47263,
+      "Ms": 2.3167
+    },
+    {
+      "Id": "r00040e22",
+      "Empties": 22,
+      "Move": "a4",
+      "Score": 3525,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 27660,
+      "Ms": 1.4495
+    },
+    {
+      "Id": "r00041e24",
+      "Empties": 24,
+      "Move": "d3",
+      "Score": -868,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 89768,
+      "Ms": 4.3803
+    },
+    {
+      "Id": "r00042e22",
+      "Empties": 22,
+      "Move": "a6",
+      "Score": 1550,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 44908,
+      "Ms": 2.1834
+    },
+    {
+      "Id": "r00043e21",
+      "Empties": 21,
+      "Move": "g3",
+      "Score": 5037,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 107936,
+      "Ms": 5.2647
+    },
+    {
+      "Id": "r00044e23",
+      "Empties": 23,
+      "Move": "b5",
+      "Score": 4143,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 24763,
+      "Ms": 1.2116
+    },
+    {
+      "Id": "r00045e19",
+      "Empties": 19,
+      "Move": "a5",
+      "Score": -54,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 1880342,
+      "Ms": 20.7405
+    },
+    {
+      "Id": "r00046e22",
+      "Empties": 22,
+      "Move": "h1",
+      "Score": 900,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 24821,
+      "Ms": 1.2487
+    },
+    {
+      "Id": "r00047e23",
+      "Empties": 23,
+      "Move": "g4",
+      "Score": 281,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 75035,
+      "Ms": 3.6408
+    },
+    {
+      "Id": "r00048e24",
+      "Empties": 24,
+      "Move": "f3",
+      "Score": 1162,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 112096,
+      "Ms": 5.339
+    },
+    {
+      "Id": "r00049e22",
+      "Empties": 22,
+      "Move": "a2",
+      "Score": -87,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 36242,
+      "Ms": 1.743
+    },
+    {
+      "Id": "r00050e23",
+      "Empties": 23,
+      "Move": "e6",
+      "Score": 543,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 33152,
+      "Ms": 1.6793
+    },
+    {
+      "Id": "r00051e19",
+      "Empties": 19,
+      "Move": "b5",
+      "Score": 12,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 5183447,
+      "Ms": 59.2704
+    },
+    {
+      "Id": "r00052e18",
+      "Empties": 18,
+      "Move": "h8",
+      "Score": 20,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 2202213,
+      "Ms": 23.8221
+    },
+    {
+      "Id": "r00053e20",
+      "Empties": 20,
+      "Move": "h2",
+      "Score": 1268,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 31746,
+      "Ms": 1.5301
+    },
+    {
+      "Id": "r00054e18",
+      "Empties": 18,
+      "Move": "a1",
+      "Score": 22,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1534733,
+      "Ms": 15.9499
+    },
+    {
+      "Id": "r00055e19",
+      "Empties": 19,
+      "Move": "a4",
+      "Score": 4,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 594961,
+      "Ms": 7.1369
+    },
+    {
+      "Id": "r00056e21",
+      "Empties": 21,
+      "Move": "a3",
+      "Score": 2912,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 17239,
+      "Ms": 0.8663
+    },
+    {
+      "Id": "r00057e26",
+      "Empties": 26,
+      "Move": "h8",
+      "Score": 718,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 69944,
+      "Ms": 3.7105
+    },
+    {
+      "Id": "r00058e23",
+      "Empties": 23,
+      "Move": "b4",
+      "Score": -1425,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 58298,
+      "Ms": 3.1651
+    },
+    {
+      "Id": "r00059e22",
+      "Empties": 22,
+      "Move": "a8",
+      "Score": 1100,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 19733,
+      "Ms": 0.9158
+    },
+    {
+      "Id": "r00060e20",
+      "Empties": 20,
+      "Move": "f4",
+      "Score": 2537,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 58637,
+      "Ms": 2.8145
+    },
+    {
+      "Id": "r00061e25",
+      "Empties": 25,
+      "Move": "f2",
+      "Score": 1556,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 76525,
+      "Ms": 3.652
+    },
+    {
+      "Id": "r00062e18",
+      "Empties": 18,
+      "Move": "h8",
+      "Score": 22,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 884982,
+      "Ms": 9.517
+    },
+    {
+      "Id": "r00063e20",
+      "Empties": 20,
+      "Move": "h8",
+      "Score": 3893,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 41152,
+      "Ms": 2.0271
+    },
+    {
+      "Id": "r00064e18",
+      "Empties": 18,
+      "Move": "a8",
+      "Score": 16,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 3355095,
+      "Ms": 30.0083
+    },
+    {
+      "Id": "r00065e22",
+      "Empties": 22,
+      "Move": "f4",
+      "Score": 3618,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 50591,
+      "Ms": 2.4136
+    },
+    {
+      "Id": "r00066e23",
+      "Empties": 23,
+      "Move": "g5",
+      "Score": -5331,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26091,
+      "Ms": 1.2681
+    },
+    {
+      "Id": "r00067e24",
+      "Empties": 24,
+      "Move": "f7",
+      "Score": -3187,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 60173,
+      "Ms": 2.9427
+    },
+    {
+      "Id": "r00068e22",
+      "Empties": 22,
+      "Move": "b5",
+      "Score": -487,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 49692,
+      "Ms": 2.4649
+    },
+    {
+      "Id": "r00069e21",
+      "Empties": 21,
+      "Move": "a5",
+      "Score": -3250,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 48421,
+      "Ms": 2.457
+    },
+    {
+      "Id": "r00070e18",
+      "Empties": 18,
+      "Move": "g1",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 2761264,
+      "Ms": 28.8198
+    },
+    {
+      "Id": "r00071e25",
+      "Empties": 25,
+      "Move": "g8",
+      "Score": 1675,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 17045,
+      "Ms": 0.8413
+    },
+    {
+      "Id": "r00072e23",
+      "Empties": 23,
+      "Move": "h7",
+      "Score": -1318,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 48116,
+      "Ms": 2.3157
+    },
+    {
+      "Id": "r00073e18",
+      "Empties": 18,
+      "Move": "a8",
+      "Score": 8,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1174875,
+      "Ms": 12.5851
+    },
+    {
+      "Id": "r00074e18",
+      "Empties": 18,
+      "Move": "h2",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 2044966,
+      "Ms": 19.5215
+    },
+    {
+      "Id": "r00075e26",
+      "Empties": 26,
+      "Move": "h1",
+      "Score": 2918,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 36176,
+      "Ms": 1.7417
+    },
+    {
+      "Id": "r00076e22",
+      "Empties": 22,
+      "Move": "b3",
+      "Score": -4068,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 76134,
+      "Ms": 3.5432
+    },
+    {
+      "Id": "r00077e25",
+      "Empties": 25,
+      "Move": "g7",
+      "Score": -4937,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 32346,
+      "Ms": 1.5883
+    },
+    {
+      "Id": "r00078e24",
+      "Empties": 24,
+      "Move": "d1",
+      "Score": 1462,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 57152,
+      "Ms": 2.7853
+    },
+    {
+      "Id": "r00079e20",
+      "Empties": 20,
+      "Move": "h6",
+      "Score": 162,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26940,
+      "Ms": 1.4012
+    },
+    {
+      "Id": "r00080e26",
+      "Empties": 26,
+      "Move": "a8",
+      "Score": 268,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 42552,
+      "Ms": 2.0765
+    },
+    {
+      "Id": "r00081e23",
+      "Empties": 23,
+      "Move": "a1",
+      "Score": -912,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 90558,
+      "Ms": 4.425
+    },
+    {
+      "Id": "r00082e24",
+      "Empties": 24,
+      "Move": "f5",
+      "Score": 237,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 80447,
+      "Ms": 3.8087
+    },
+    {
+      "Id": "r00083e19",
+      "Empties": 19,
+      "Move": "b1",
+      "Score": 14,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 1816922,
+      "Ms": 23.4592
+    },
+    {
+      "Id": "r00084e22",
+      "Empties": 22,
+      "Move": "e3",
+      "Score": -1487,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 192432,
+      "Ms": 9.0338
+    },
+    {
+      "Id": "r00085e20",
+      "Empties": 20,
+      "Move": "a1",
+      "Score": -268,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 20804,
+      "Ms": 0.9599
+    },
+    {
+      "Id": "r00086e24",
+      "Empties": 24,
+      "Move": "h8",
+      "Score": 1800,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 86174,
+      "Ms": 3.8569
+    },
+    {
+      "Id": "r00087e22",
+      "Empties": 22,
+      "Move": "f1",
+      "Score": -1743,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 88740,
+      "Ms": 4.1336
+    },
+    {
+      "Id": "r00088e24",
+      "Empties": 24,
+      "Move": "d7",
+      "Score": 12,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 72312,
+      "Ms": 3.393
+    },
+    {
+      "Id": "r00089e21",
+      "Empties": 21,
+      "Move": "f8",
+      "Score": 3531,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 40215,
+      "Ms": 2.0012
+    },
+    {
+      "Id": "r00090e18",
+      "Empties": 18,
+      "Move": "f8",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 955219,
+      "Ms": 8.7533
+    },
+    {
+      "Id": "r00091e19",
+      "Empties": 19,
+      "Move": "g4",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 2633677,
+      "Ms": 29.7442
+    },
+    {
+      "Id": "r00092e20",
+      "Empties": 20,
+      "Move": "h1",
+      "Score": 3331,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 6745,
+      "Ms": 0.3556
+    },
+    {
+      "Id": "r00093e21",
+      "Empties": 21,
+      "Move": "h1",
+      "Score": 3600,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 43401,
+      "Ms": 2.0098
+    },
+    {
+      "Id": "r00094e22",
+      "Empties": 22,
+      "Move": "e6",
+      "Score": -2018,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 59580,
+      "Ms": 2.9779
+    },
+    {
+      "Id": "r00095e19",
+      "Empties": 19,
+      "Move": "g6",
+      "Score": 30,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 10863355,
+      "Ms": 119.123
+    },
+    {
+      "Id": "r00096e21",
+      "Empties": 21,
+      "Move": "h5",
+      "Score": 950,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 28315,
+      "Ms": 1.4235
+    },
+    {
+      "Id": "r00097e19",
+      "Empties": 19,
+      "Move": "e8",
+      "Score": 16,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 2886826,
+      "Ms": 33.4828
+    },
+    {
+      "Id": "r00098e18",
+      "Empties": 18,
+      "Move": "b4",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 2076767,
+      "Ms": 22.7186
+    },
+    {
+      "Id": "r00099e21",
+      "Empties": 21,
+      "Move": "h8",
+      "Score": 4787,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 8843,
+      "Ms": 0.4494
+    },
+    {
+      "Id": "r00100e19",
+      "Empties": 19,
+      "Move": "e6",
+      "Score": -58,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 615600,
+      "Ms": 8.5936
+    },
+    {
+      "Id": "r00101e21",
+      "Empties": 21,
+      "Move": "c8",
+      "Score": -475,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 36831,
+      "Ms": 1.8642
+    },
+    {
+      "Id": "r00102e20",
+      "Empties": 20,
+      "Move": "a4",
+      "Score": 2875,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26832,
+      "Ms": 1.3426
+    },
+    {
+      "Id": "r00103e24",
+      "Empties": 24,
+      "Move": "h3",
+      "Score": 706,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 19363,
+      "Ms": 1.0069
+    },
+    {
+      "Id": "r00104e25",
+      "Empties": 25,
+      "Move": "a8",
+      "Score": 1081,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 75910,
+      "Ms": 3.6687
+    },
+    {
+      "Id": "r00105e26",
+      "Empties": 26,
+      "Move": "d8",
+      "Score": 1993,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 95800,
+      "Ms": 4.6818
+    },
+    {
+      "Id": "r00106e24",
+      "Empties": 24,
+      "Move": "f8",
+      "Score": -3387,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 80654,
+      "Ms": 3.8532
+    },
+    {
+      "Id": "r00107e21",
+      "Empties": 21,
+      "Move": "h8",
+      "Score": 1581,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 208693,
+      "Ms": 9.9513
+    },
+    {
+      "Id": "r00108e23",
+      "Empties": 23,
+      "Move": "a1",
+      "Score": 2337,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 142847,
+      "Ms": 6.8267
+    },
+    {
+      "Id": "r00109e20",
+      "Empties": 20,
+      "Move": "b3",
+      "Score": 3600,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 34345,
+      "Ms": 1.7539
+    },
+    {
+      "Id": "r00110e25",
+      "Empties": 25,
+      "Move": "c7",
+      "Score": 1868,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 96596,
+      "Ms": 4.6805
+    },
+    {
+      "Id": "r00111e19",
+      "Empties": 19,
+      "Move": "a6",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 3804772,
+      "Ms": 38.3582
+    },
+    {
+      "Id": "r00112e26",
+      "Empties": 26,
+      "Move": "h4",
+      "Score": 3806,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 15973,
+      "Ms": 0.8109
+    },
+    {
+      "Id": "r00113e21",
+      "Empties": 21,
+      "Move": "b3",
+      "Score": 2006,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 33461,
+      "Ms": 1.6283
+    },
+    {
+      "Id": "r00114e24",
+      "Empties": 24,
+      "Move": "a3",
+      "Score": -1156,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 20330,
+      "Ms": 0.9607
+    },
+    {
+      "Id": "r00115e22",
+      "Empties": 22,
+      "Move": "h7",
+      "Score": -962,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 15036,
+      "Ms": 0.7319
+    },
+    {
+      "Id": "r00116e19",
+      "Empties": 19,
+      "Move": "h7",
+      "Score": -32,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 12962145,
+      "Ms": 105.9557
+    },
+    {
+      "Id": "r00117e18",
+      "Empties": 18,
+      "Move": "e2",
+      "Score": 12,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1218797,
+      "Ms": 13.6515
+    },
+    {
+      "Id": "r00118e21",
+      "Empties": 21,
+      "Move": "e1",
+      "Score": 5237,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 42609,
+      "Ms": 2.3578
+    },
+    {
+      "Id": "r00119e19",
+      "Empties": 19,
+      "Move": "f8",
+      "Score": 40,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 6182564,
+      "Ms": 66.6625
+    },
+    {
+      "Id": "r00120e23",
+      "Empties": 23,
+      "Move": "e1",
+      "Score": -1043,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 107980,
+      "Ms": 5.4664
+    },
+    {
+      "Id": "r00121e23",
+      "Empties": 23,
+      "Move": "h3",
+      "Score": -3425,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 64277,
+      "Ms": 3.2069
+    },
+    {
+      "Id": "r00122e25",
+      "Empties": 25,
+      "Move": "e1",
+      "Score": 2281,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 43191,
+      "Ms": 2.2634
+    },
+    {
+      "Id": "r00123e26",
+      "Empties": 26,
+      "Move": "b5",
+      "Score": -2018,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 109315,
+      "Ms": 5.6309
+    },
+    {
+      "Id": "r00124e20",
+      "Empties": 20,
+      "Move": "h1",
+      "Score": 593,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 15451,
+      "Ms": 0.8438
+    },
+    {
+      "Id": "r00125e26",
+      "Empties": 26,
+      "Move": "a4",
+      "Score": -975,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 73633,
+      "Ms": 3.7
+    },
+    {
+      "Id": "r00126e23",
+      "Empties": 23,
+      "Move": "h8",
+      "Score": 825,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 76241,
+      "Ms": 3.9081
+    },
+    {
+      "Id": "r00127e18",
+      "Empties": 18,
+      "Move": "f3",
+      "Score": 12,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 5605257,
+      "Ms": 55.3605
+    },
+    {
+      "Id": "r00128e26",
+      "Empties": 26,
+      "Move": "d1",
+      "Score": 4181,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 22530,
+      "Ms": 1.3534
+    },
+    {
+      "Id": "r00129e24",
+      "Empties": 24,
+      "Move": "b1",
+      "Score": 3262,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 47351,
+      "Ms": 2.4428
+    },
+    {
+      "Id": "r00130e25",
+      "Empties": 25,
+      "Move": "h1",
+      "Score": 5625,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 12020,
+      "Ms": 0.6096
+    },
+    {
+      "Id": "r00131e20",
+      "Empties": 20,
+      "Move": "b1",
+      "Score": -2381,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 25866,
+      "Ms": 1.3465
+    },
+    {
+      "Id": "r00132e23",
+      "Empties": 23,
+      "Move": "c1",
+      "Score": 1968,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 36930,
+      "Ms": 1.9249
+    },
+    {
+      "Id": "r00133e24",
+      "Empties": 24,
+      "Move": "f4",
+      "Score": -3700,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 78785,
+      "Ms": 3.8476
+    },
+    {
+      "Id": "r00134e19",
+      "Empties": 19,
+      "Move": "h8",
+      "Score": 2,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 1086371,
+      "Ms": 14.8763
+    },
+    {
+      "Id": "r00135e26",
+      "Empties": 26,
+      "Move": "c5",
+      "Score": 100,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 44092,
+      "Ms": 2.2718
+    },
+    {
+      "Id": "r00136e23",
+      "Empties": 23,
+      "Move": "g5",
+      "Score": -1418,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 23848,
+      "Ms": 1.1573
+    },
+    {
+      "Id": "r00137e25",
+      "Empties": 25,
+      "Move": "e8",
+      "Score": 3793,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 38428,
+      "Ms": 1.9158
+    },
+    {
+      "Id": "r00138e21",
+      "Empties": 21,
+      "Move": "e3",
+      "Score": -1187,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 21309,
+      "Ms": 1.0948
+    },
+    {
+      "Id": "r00139e24",
+      "Empties": 24,
+      "Move": "e8",
+      "Score": -712,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 54996,
+      "Ms": 2.7839
+    },
+    {
+      "Id": "r00140e21",
+      "Empties": 21,
+      "Move": "h8",
+      "Score": 3925,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 16812,
+      "Ms": 0.8727
+    },
+    {
+      "Id": "r00141e25",
+      "Empties": 25,
+      "Move": "f3",
+      "Score": -4112,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 52088,
+      "Ms": 2.4817
+    },
+    {
+      "Id": "r00142e18",
+      "Empties": 18,
+      "Move": "d8",
+      "Score": 46,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 4116827,
+      "Ms": 44.4201
+    },
+    {
+      "Id": "r00143e25",
+      "Empties": 25,
+      "Move": "f6",
+      "Score": 906,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 36815,
+      "Ms": 1.8528
+    },
+    {
+      "Id": "r00144e24",
+      "Empties": 24,
+      "Move": "h1",
+      "Score": 3875,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 140920,
+      "Ms": 7.1004
+    },
+    {
+      "Id": "r00145e18",
+      "Empties": 18,
+      "Move": "h6",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1242171,
+      "Ms": 13.916
+    },
+    {
+      "Id": "r00146e23",
+      "Empties": 23,
+      "Move": "h6",
+      "Score": 425,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 23007,
+      "Ms": 1.1791
+    },
+    {
+      "Id": "r00147e22",
+      "Empties": 22,
+      "Move": "f7",
+      "Score": -4856,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 192160,
+      "Ms": 9.4003
+    },
+    {
+      "Id": "r00148e25",
+      "Empties": 25,
+      "Move": "d8",
+      "Score": 3912,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 87810,
+      "Ms": 4.3168
+    },
+    {
+      "Id": "r00149e21",
+      "Empties": 21,
+      "Move": "d8",
+      "Score": 1543,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 61687,
+      "Ms": 3.0146
+    },
+    {
+      "Id": "r00150e23",
+      "Empties": 23,
+      "Move": "e8",
+      "Score": -2818,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26842,
+      "Ms": 1.3591
+    },
+    {
+      "Id": "r00151e20",
+      "Empties": 20,
+      "Move": "f2",
+      "Score": -1043,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 105732,
+      "Ms": 5.3701
+    },
+    {
+      "Id": "r00152e24",
+      "Empties": 24,
+      "Move": "b4",
+      "Score": -1756,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 129273,
+      "Ms": 6.3595
+    },
+    {
+      "Id": "r00153e20",
+      "Empties": 20,
+      "Move": "a7",
+      "Score": 943,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 146309,
+      "Ms": 7.6047
+    },
+    {
+      "Id": "r00154e18",
+      "Empties": 18,
+      "Move": "b8",
+      "Score": 32,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 4702712,
+      "Ms": 50.6707
+    },
+    {
+      "Id": "r00155e19",
+      "Empties": 19,
+      "Move": "g6",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 5730756,
+      "Ms": 56.9864
+    },
+    {
+      "Id": "r00156e22",
+      "Empties": 22,
+      "Move": "f8",
+      "Score": -262,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 17514,
+      "Ms": 0.87
+    },
+    {
+      "Id": "r00157e20",
+      "Empties": 20,
+      "Move": "b6",
+      "Score": 2368,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 52788,
+      "Ms": 2.5438
+    },
+    {
+      "Id": "r00158e22",
+      "Empties": 22,
+      "Move": "c8",
+      "Score": 837,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 22722,
+      "Ms": 1.1253
+    },
+    {
+      "Id": "r00159e26",
+      "Empties": 26,
+      "Move": "f1",
+      "Score": 3131,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 11852,
+      "Ms": 0.5959
+    },
+    {
+      "Id": "r00160e23",
+      "Empties": 23,
+      "Move": "e6",
+      "Score": -400,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 59489,
+      "Ms": 2.9564
+    },
+    {
+      "Id": "r00161e22",
+      "Empties": 22,
+      "Move": "h1",
+      "Score": 2187,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 105923,
+      "Ms": 5.0892
+    },
+    {
+      "Id": "r00162e21",
+      "Empties": 21,
+      "Move": "e8",
+      "Score": 1868,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 34345,
+      "Ms": 1.7932
+    },
+    {
+      "Id": "r00163e22",
+      "Empties": 22,
+      "Move": "g6",
+      "Score": -3731,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 450748,
+      "Ms": 23.2555
+    },
+    {
+      "Id": "r00164e19",
+      "Empties": 19,
+      "Move": "f1",
+      "Score": 18,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 3552463,
+      "Ms": 43.2525
+    },
+    {
+      "Id": "r00165e19",
+      "Empties": 19,
+      "Move": "e1",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 2357088,
+      "Ms": 27.4919
+    },
+    {
+      "Id": "r00166e19",
+      "Empties": 19,
+      "Move": "e7",
+      "Score": 22,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 3310102,
+      "Ms": 34.86
+    },
+    {
+      "Id": "r00167e23",
+      "Empties": 23,
+      "Move": "f8",
+      "Score": 481,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 88556,
+      "Ms": 4.5109
+    },
+    {
+      "Id": "r00168e18",
+      "Empties": 18,
+      "Move": "b1",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1502222,
+      "Ms": 14.9246
+    },
+    {
+      "Id": "r00169e24",
+      "Empties": 24,
+      "Move": "f8",
+      "Score": 6050,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 11460,
+      "Ms": 0.6224
+    },
+    {
+      "Id": "r00170e22",
+      "Empties": 22,
+      "Move": "a3",
+      "Score": -2837,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 239165,
+      "Ms": 11.5191
+    },
+    {
+      "Id": "r00171e20",
+      "Empties": 20,
+      "Move": "h5",
+      "Score": -1712,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 16687,
+      "Ms": 0.8959
+    },
+    {
+      "Id": "r00172e26",
+      "Empties": 26,
+      "Move": "e8",
+      "Score": 1393,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 38743,
+      "Ms": 1.9066
+    },
+    {
+      "Id": "r00173e18",
+      "Empties": 18,
+      "Move": "h1",
+      "Score": -6,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 136243,
+      "Ms": 2.0512
+    },
+    {
+      "Id": "r00174e18",
+      "Empties": 18,
+      "Move": "f1",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 3600720,
+      "Ms": 33.4056
+    },
+    {
+      "Id": "r00175e21",
+      "Empties": 21,
+      "Move": "c1",
+      "Score": 1668,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 53054,
+      "Ms": 2.7122
+    },
+    {
+      "Id": "r00176e22",
+      "Empties": 22,
+      "Move": "b3",
+      "Score": -3950,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 11667,
+      "Ms": 0.5973
+    },
+    {
+      "Id": "r00177e18",
+      "Empties": 18,
+      "Move": "a7",
+      "Score": -50,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 700977,
+      "Ms": 7.2671
+    },
+    {
+      "Id": "r00178e23",
+      "Empties": 23,
+      "Move": "a8",
+      "Score": 2175,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 11728,
+      "Ms": 0.6064
+    },
+    {
+      "Id": "r00179e21",
+      "Empties": 21,
+      "Move": "c8",
+      "Score": 225,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 123711,
+      "Ms": 5.9803
+    },
+    {
+      "Id": "r00180e20",
+      "Empties": 20,
+      "Move": "a8",
+      "Score": 762,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 12393,
+      "Ms": 0.6424
+    },
+    {
+      "Id": "r00181e23",
+      "Empties": 23,
+      "Move": "f1",
+      "Score": -1012,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 14601,
+      "Ms": 0.7477
+    },
+    {
+      "Id": "r00182e26",
+      "Empties": 26,
+      "Move": "g4",
+      "Score": 3650,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 59217,
+      "Ms": 2.9686
+    },
+    {
+      "Id": "r00183e23",
+      "Empties": 23,
+      "Move": "h7",
+      "Score": 6106,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 91472,
+      "Ms": 4.3261
+    },
+    {
+      "Id": "r00184e21",
+      "Empties": 21,
+      "Move": "h8",
+      "Score": 1056,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 56137,
+      "Ms": 2.7498
+    },
+    {
+      "Id": "r00185e20",
+      "Empties": 20,
+      "Move": "g2",
+      "Score": 587,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 81321,
+      "Ms": 4.2056
+    },
+    {
+      "Id": "r00186e25",
+      "Empties": 25,
+      "Move": "c8",
+      "Score": 3906,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 108839,
+      "Ms": 5.1181
+    },
+    {
+      "Id": "r00187e20",
+      "Empties": 20,
+      "Move": "h1",
+      "Score": -1068,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 41953,
+      "Ms": 2.1693
+    },
+    {
+      "Id": "r00188e18",
+      "Empties": 18,
+      "Move": "a1",
+      "Score": 12,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 5345443,
+      "Ms": 56.1371
+    },
+    {
+      "Id": "r00189e18",
+      "Empties": 18,
+      "Move": "h1",
+      "Score": 22,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 188584,
+      "Ms": 2.6215
+    },
+    {
+      "Id": "r00190e19",
+      "Empties": 19,
+      "Move": "h1",
+      "Score": 40,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 461673,
+      "Ms": 5.6277
+    },
+    {
+      "Id": "r00191e18",
+      "Empties": 18,
+      "Move": "a1",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 529610,
+      "Ms": 6.4926
+    },
+    {
+      "Id": "r00192e25",
+      "Empties": 25,
+      "Move": "a1",
+      "Score": 181,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 75059,
+      "Ms": 3.6543
+    },
+    {
+      "Id": "r00193e23",
+      "Empties": 23,
+      "Move": "e2",
+      "Score": 568,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 88395,
+      "Ms": 4.2238
+    },
+    {
+      "Id": "r00194e21",
+      "Empties": 21,
+      "Move": "a8",
+      "Score": 4050,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 50878,
+      "Ms": 2.5214
+    },
+    {
+      "Id": "r00195e18",
+      "Empties": 18,
+      "Move": "e1",
+      "Score": 30,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 3578719,
+      "Ms": 30.3803
+    },
+    {
+      "Id": "r00196e18",
+      "Empties": 18,
+      "Move": "h2",
+      "Score": -40,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 3883916,
+      "Ms": 32.9197
+    },
+    {
+      "Id": "r00197e18",
+      "Empties": 18,
+      "Move": "f8",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 702293,
+      "Ms": 8.3222
+    },
+    {
+      "Id": "r00198e22",
+      "Empties": 22,
+      "Move": "d8",
+      "Score": -6125,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 32007,
+      "Ms": 1.6547
+    },
+    {
+      "Id": "r00199e20",
+      "Empties": 20,
+      "Move": "h1",
+      "Score": 637,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 55146,
+      "Ms": 2.6951
+    },
+    {
+      "Id": "r00200e20",
+      "Empties": 20,
+      "Move": "g5",
+      "Score": 462,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 114637,
+      "Ms": 5.7046
+    },
+    {
+      "Id": "r00201e22",
+      "Empties": 22,
+      "Move": "h1",
+      "Score": -1125,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 80439,
+      "Ms": 4.0707
+    },
+    {
+      "Id": "r00202e23",
+      "Empties": 23,
+      "Move": "h8",
+      "Score": 2587,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 41476,
+      "Ms": 2.171
+    },
+    {
+      "Id": "r00203e21",
+      "Empties": 21,
+      "Move": "g6",
+      "Score": 1812,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 45821,
+      "Ms": 2.2512
+    },
+    {
+      "Id": "r00204e24",
+      "Empties": 24,
+      "Move": "d1",
+      "Score": -2293,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 93490,
+      "Ms": 4.6073
+    },
+    {
+      "Id": "r00205e23",
+      "Empties": 23,
+      "Move": "a4",
+      "Score": 712,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 139159,
+      "Ms": 6.6504
+    },
+    {
+      "Id": "r00206e20",
+      "Empties": 20,
+      "Move": "a5",
+      "Score": 2056,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26360,
+      "Ms": 1.2984
+    },
+    {
+      "Id": "r00207e26",
+      "Empties": 26,
+      "Move": "h1",
+      "Score": 2168,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 108274,
+      "Ms": 5.1985
+    },
+    {
+      "Id": "r00208e23",
+      "Empties": 23,
+      "Move": "c8",
+      "Score": -3862,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 51921,
+      "Ms": 2.5411
+    },
+    {
+      "Id": "r00209e21",
+      "Empties": 21,
+      "Move": "h5",
+      "Score": 2112,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 229768,
+      "Ms": 11.0506
+    },
+    {
+      "Id": "r00210e20",
+      "Empties": 20,
+      "Move": "a8",
+      "Score": 1862,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 21948,
+      "Ms": 1.1019
+    },
+    {
+      "Id": "r00211e26",
+      "Empties": 26,
+      "Move": "a4",
+      "Score": 3818,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 72009,
+      "Ms": 3.6696
+    },
+    {
+      "Id": "r00212e26",
+      "Empties": 26,
+      "Move": "a8",
+      "Score": -2287,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 20624,
+      "Ms": 1.0111
+    },
+    {
+      "Id": "r00213e21",
+      "Empties": 21,
+      "Move": "d6",
+      "Score": -143,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 49434,
+      "Ms": 2.5135
+    },
+    {
+      "Id": "r00214e18",
+      "Empties": 18,
+      "Move": "h6",
+      "Score": 40,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1770225,
+      "Ms": 18.1922
+    },
+    {
+      "Id": "r00215e26",
+      "Empties": 26,
+      "Move": "h8",
+      "Score": 1575,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 14837,
+      "Ms": 0.7582
+    },
+    {
+      "Id": "r00216e25",
+      "Empties": 25,
+      "Move": "a6",
+      "Score": -3950,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 35853,
+      "Ms": 1.7725
+    },
+    {
+      "Id": "r00217e24",
+      "Empties": 24,
+      "Move": "f1",
+      "Score": -3306,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 21701,
+      "Ms": 1.098
+    },
+    {
+      "Id": "r00218e21",
+      "Empties": 21,
+      "Move": "d1",
+      "Score": 662,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26358,
+      "Ms": 1.2469
+    },
+    {
+      "Id": "r00219e24",
+      "Empties": 24,
+      "Move": "e6",
+      "Score": 3100,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 14462,
+      "Ms": 0.7041
+    },
+    {
+      "Id": "r00220e25",
+      "Empties": 25,
+      "Move": "a2",
+      "Score": -681,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 80745,
+      "Ms": 3.8668
+    },
+    {
+      "Id": "r00221e21",
+      "Empties": 21,
+      "Move": "f7",
+      "Score": -2556,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 61979,
+      "Ms": 3.0285
+    },
+    {
+      "Id": "r00222e18",
+      "Empties": 18,
+      "Move": "g8",
+      "Score": 46,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 2732627,
+      "Ms": 24.3586
+    },
+    {
+      "Id": "r00223e26",
+      "Empties": 26,
+      "Move": "h1",
+      "Score": 3268,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 60536,
+      "Ms": 2.9179
+    },
+    {
+      "Id": "r00224e22",
+      "Empties": 22,
+      "Move": "a6",
+      "Score": 531,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 65028,
+      "Ms": 3.1966
+    },
+    {
+      "Id": "r00225e20",
+      "Empties": 20,
+      "Move": "c7",
+      "Score": -2787,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 45918,
+      "Ms": 2.2846
+    },
+    {
+      "Id": "r00226e25",
+      "Empties": 25,
+      "Move": "d3",
+      "Score": 1775,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 53954,
+      "Ms": 2.6305
+    },
+    {
+      "Id": "r00227e19",
+      "Empties": 19,
+      "Move": "h8",
+      "Score": 56,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 3150704,
+      "Ms": 26.9957
+    },
+    {
+      "Id": "r00228e20",
+      "Empties": 20,
+      "Move": "f1",
+      "Score": -4043,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 88598,
+      "Ms": 4.1166
+    },
+    {
+      "Id": "r00229e25",
+      "Empties": 25,
+      "Move": "d1",
+      "Score": -2937,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 129637,
+      "Ms": 6.1125
+    },
+    {
+      "Id": "r00230e18",
+      "Empties": 18,
+      "Move": "g6",
+      "Score": -4,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 5274364,
+      "Ms": 55.2355
+    },
+    {
+      "Id": "r00231e23",
+      "Empties": 23,
+      "Move": "e7",
+      "Score": 268,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 21861,
+      "Ms": 1.0447
+    },
+    {
+      "Id": "r00232e20",
+      "Empties": 20,
+      "Move": "g3",
+      "Score": 2075,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 64110,
+      "Ms": 3.0995
+    },
+    {
+      "Id": "r00233e18",
+      "Empties": 18,
+      "Move": "a5",
+      "Score": 16,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 1496326,
+      "Ms": 17.1384
+    },
+    {
+      "Id": "r00234e24",
+      "Empties": 24,
+      "Move": "f1",
+      "Score": -712,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 105109,
+      "Ms": 5.411
+    },
+    {
+      "Id": "r00235e25",
+      "Empties": 25,
+      "Move": "b3",
+      "Score": 1512,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 80158,
+      "Ms": 3.6909
+    },
+    {
+      "Id": "r00236e22",
+      "Empties": 22,
+      "Move": "b5",
+      "Score": -3106,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 78006,
+      "Ms": 3.8837
+    },
+    {
+      "Id": "r00237e21",
+      "Empties": 21,
+      "Move": "a3",
+      "Score": 4137,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 18141,
+      "Ms": 0.8952
+    },
+    {
+      "Id": "r00238e23",
+      "Empties": 23,
+      "Move": "a1",
+      "Score": 3312,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 157351,
+      "Ms": 7.6064
+    },
+    {
+      "Id": "r00239e22",
+      "Empties": 22,
+      "Move": "e8",
+      "Score": 4912,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 43524,
+      "Ms": 2.0771
+    },
+    {
+      "Id": "r00240e22",
+      "Empties": 22,
+      "Move": "d1",
+      "Score": -3437,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 41580,
+      "Ms": 2.0551
+    },
+    {
+      "Id": "r00241e23",
+      "Empties": 23,
+      "Move": "h5",
+      "Score": 5631,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 15402,
+      "Ms": 0.7383
+    },
+    {
+      "Id": "r00242e22",
+      "Empties": 22,
+      "Move": "f8",
+      "Score": -106,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 251205,
+      "Ms": 12.2092
+    },
+    {
+      "Id": "r00243e19",
+      "Empties": 19,
+      "Move": "a1",
+      "Score": 52,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 52719395,
+      "Ms": 407.576
+    },
+    {
+      "Id": "r00244e19",
+      "Empties": 19,
+      "Move": "f1",
+      "Score": 32,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 3388008,
+      "Ms": 42.2975
+    },
+    {
+      "Id": "r00245e26",
+      "Empties": 26,
+      "Move": "e8",
+      "Score": 443,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 335706,
+      "Ms": 17.1423
+    },
+    {
+      "Id": "r00246e18",
+      "Empties": 18,
+      "Move": "c8",
+      "Score": -26,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 3731687,
+      "Ms": 32.9925
+    },
+    {
+      "Id": "r00247e24",
+      "Empties": 24,
+      "Move": "c3",
+      "Score": 212,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 126389,
+      "Ms": 6.5836
+    },
+    {
+      "Id": "r00248e21",
+      "Empties": 21,
+      "Move": "h1",
+      "Score": 1668,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26159,
+      "Ms": 1.4296
+    },
+    {
+      "Id": "r00249e25",
+      "Empties": 25,
+      "Move": "d3",
+      "Score": 5968,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 24909,
+      "Ms": 1.3795
+    },
+    {
+      "Id": "r00250e18",
+      "Empties": 18,
+      "Move": "f8",
+      "Score": -16,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 878987,
+      "Ms": 11.12
+    },
+    {
+      "Id": "r00251e23",
+      "Empties": 23,
+      "Move": "c8",
+      "Score": -1493,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 280006,
+      "Ms": 13.7278
+    },
+    {
+      "Id": "r00252e19",
+      "Empties": 19,
+      "Move": "h2",
+      "Score": -14,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 4416294,
+      "Ms": 49.4986
+    },
+    {
+      "Id": "r00253e22",
+      "Empties": 22,
+      "Move": "a7",
+      "Score": -1893,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 80812,
+      "Ms": 4.2083
+    },
+    {
+      "Id": "r00254e25",
+      "Empties": 25,
+      "Move": "a5",
+      "Score": 1468,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 21222,
+      "Ms": 1.1308
+    },
+    {
+      "Id": "r00255e24",
+      "Empties": 24,
+      "Move": "a4",
+      "Score": -1275,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 55871,
+      "Ms": 2.8881
+    },
+    {
+      "Id": "r00256e21",
+      "Empties": 21,
+      "Move": "g5",
+      "Score": 581,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 56721,
+      "Ms": 3.007
+    },
+    {
+      "Id": "r00257e19",
+      "Empties": 19,
+      "Move": "h2",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 5115983,
+      "Ms": 52.5531
+    },
+    {
+      "Id": "r00258e24",
+      "Empties": 24,
+      "Move": "a6",
+      "Score": 2987,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 50228,
+      "Ms": 2.6313
+    },
+    {
+      "Id": "r00259e19",
+      "Empties": 19,
+      "Move": "h8",
+      "Score": -12,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 1890498,
+      "Ms": 17.263
+    },
+    {
+      "Id": "r00260e20",
+      "Empties": 20,
+      "Move": "b4",
+      "Score": 2843,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 15227,
+      "Ms": 0.8771
+    },
+    {
+      "Id": "r00261e25",
+      "Empties": 25,
+      "Move": "h1",
+      "Score": 3456,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 50867,
+      "Ms": 2.5336
+    },
+    {
+      "Id": "r00262e24",
+      "Empties": 24,
+      "Move": "c8",
+      "Score": -368,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 145872,
+      "Ms": 6.8796
+    },
+    {
+      "Id": "r00263e26",
+      "Empties": 26,
+      "Move": "c4",
+      "Score": 812,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 115769,
+      "Ms": 5.6571
+    },
+    {
+      "Id": "r00264e20",
+      "Empties": 20,
+      "Move": "e1",
+      "Score": 43,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 33584,
+      "Ms": 1.7647
+    },
+    {
+      "Id": "r00265e18",
+      "Empties": 18,
+      "Move": "h8",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 794643,
+      "Ms": 9.1426
+    },
+    {
+      "Id": "r00266e26",
+      "Empties": 26,
+      "Move": "d6",
+      "Score": 268,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 127177,
+      "Ms": 6.1785
+    },
+    {
+      "Id": "r00267e20",
+      "Empties": 20,
+      "Move": "h5",
+      "Score": 731,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 27025,
+      "Ms": 1.4428
+    },
+    {
+      "Id": "r00268e26",
+      "Empties": 26,
+      "Move": "c7",
+      "Score": 2012,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 199283,
+      "Ms": 9.8884
+    },
+    {
+      "Id": "r00269e19",
+      "Empties": 19,
+      "Move": "f7",
+      "Score": -28,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 10678393,
+      "Ms": 89.4009
+    },
+    {
+      "Id": "r00270e19",
+      "Empties": 19,
+      "Move": "e3",
+      "Score": 44,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 9761993,
+      "Ms": 81.9062
+    },
+    {
+      "Id": "r00271e24",
+      "Empties": 24,
+      "Move": "h8",
+      "Score": 2775,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 33229,
+      "Ms": 1.8114
+    },
+    {
+      "Id": "r00272e25",
+      "Empties": 25,
+      "Move": "e6",
+      "Score": 143,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 102113,
+      "Ms": 5.4775
+    },
+    {
+      "Id": "r00273e20",
+      "Empties": 20,
+      "Move": "f8",
+      "Score": 231,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 14340,
+      "Ms": 0.8306
+    },
+    {
+      "Id": "r00274e22",
+      "Empties": 22,
+      "Move": "h3",
+      "Score": -3275,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 30258,
+      "Ms": 1.673
+    },
+    {
+      "Id": "r00275e21",
+      "Empties": 21,
+      "Move": "h6",
+      "Score": 1050,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 14512,
+      "Ms": 0.8281
+    },
+    {
+      "Id": "r00276e25",
+      "Empties": 25,
+      "Move": "h8",
+      "Score": 2362,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 139707,
+      "Ms": 6.9148
+    },
+    {
+      "Id": "r00277e23",
+      "Empties": 23,
+      "Move": "f8",
+      "Score": 3050,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 51114,
+      "Ms": 2.6468
+    },
+    {
+      "Id": "r00278e18",
+      "Empties": 18,
+      "Move": "h1",
+      "Score": -4,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 158606,
+      "Ms": 2.2783
+    },
+    {
+      "Id": "r00279e24",
+      "Empties": 24,
+      "Move": "e6",
+      "Score": -2156,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 58070,
+      "Ms": 2.9829
+    },
+    {
+      "Id": "r00280e24",
+      "Empties": 24,
+      "Move": "a3",
+      "Score": 925,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 65227,
+      "Ms": 3.292
+    },
+    {
+      "Id": "r00281e23",
+      "Empties": 23,
+      "Move": "e7",
+      "Score": -2093,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 50655,
+      "Ms": 2.4822
+    },
+    {
+      "Id": "r00282e20",
+      "Empties": 20,
+      "Move": "d8",
+      "Score": 4950,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 28830,
+      "Ms": 1.4414
+    },
+    {
+      "Id": "r00283e24",
+      "Empties": 24,
+      "Move": "d3",
+      "Score": -12,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 9221,
+      "Ms": 0.5027
+    },
+    {
+      "Id": "r00284e25",
+      "Empties": 25,
+      "Move": "f8",
+      "Score": -2693,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 26627,
+      "Ms": 1.3321
+    },
+    {
+      "Id": "r00285e22",
+      "Empties": 22,
+      "Move": "d7",
+      "Score": 793,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 52281,
+      "Ms": 2.6769
+    },
+    {
+      "Id": "r00286e22",
+      "Empties": 22,
+      "Move": "h3",
+      "Score": 2293,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 34701,
+      "Ms": 1.7857
+    },
+    {
+      "Id": "r00287e19",
+      "Empties": 19,
+      "Move": "f3",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 19,
+      "Nodes": 8638645,
+      "Ms": 85.8818
+    },
+    {
+      "Id": "r00288e20",
+      "Empties": 20,
+      "Move": "h8",
+      "Score": -1300,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 84560,
+      "Ms": 4.3932
+    },
+    {
+      "Id": "r00289e21",
+      "Empties": 21,
+      "Move": "h8",
+      "Score": 3150,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 148111,
+      "Ms": 7.5067
+    },
+    {
+      "Id": "r00290e22",
+      "Empties": 22,
+      "Move": "g8",
+      "Score": 3687,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 43960,
+      "Ms": 2.3455
+    },
+    {
+      "Id": "r00291e26",
+      "Empties": 26,
+      "Move": "g4",
+      "Score": -2931,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 37211,
+      "Ms": 2.0088
+    },
+    {
+      "Id": "r00292e20",
+      "Empties": 20,
+      "Move": "e7",
+      "Score": 1406,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 29186,
+      "Ms": 1.7051
+    },
+    {
+      "Id": "r00293e25",
+      "Empties": 25,
+      "Move": "g1",
+      "Score": -612,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 126519,
+      "Ms": 6.6426
+    },
+    {
+      "Id": "r00294e18",
+      "Empties": 18,
+      "Move": "h8",
+      "Score": 12,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 5834209,
+      "Ms": 59.5449
+    },
+    {
+      "Id": "r00295e26",
+      "Empties": 26,
+      "Move": "d1",
+      "Score": 1412,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 59334,
+      "Ms": 3.1903
+    },
+    {
+      "Id": "r00296e26",
+      "Empties": 26,
+      "Move": "b8",
+      "Score": -175,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 69857,
+      "Ms": 3.7114
+    },
+    {
+      "Id": "r00297e26",
+      "Empties": 26,
+      "Move": "h3",
+      "Score": 793,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 244127,
+      "Ms": 12.1577
+    },
+    {
+      "Id": "r00298e26",
+      "Empties": 26,
+      "Move": "e8",
+      "Score": -2406,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 79942,
+      "Ms": 4.1022
+    },
+    {
+      "Id": "r00299e18",
+      "Empties": 18,
+      "Move": "e2",
+      "Score": 2,
+      "Kind": "Exact",
+      "Depth": 18,
+      "Nodes": 2288348,
+      "Ms": 23.0594
+    },
+    {
+      "Id": "r00300e21",
+      "Empties": 21,
+      "Move": "h1",
+      "Score": -2862,
+      "Kind": "Heuristic",
+      "Depth": 12,
+      "Nodes": 47906,
+      "Ms": 2.4546
+    }
+  ],
+  "Engine": "stello"
+}

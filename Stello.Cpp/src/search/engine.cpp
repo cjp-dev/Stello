@@ -10,8 +10,9 @@
 
 namespace stello::search {
 
-Searcher Helpers::searcher(ThreadState& state, const StopSignal& stop_signal) const {
-    Searcher s(context, state, stop_signal);
+Searcher Helpers::searcher(ThreadState& state, const StopSignal& stop_signal) const noexcept {
+    const Duration initial_start = (root_owner != nullptr) ? root_owner->start : Duration::zero();
+    Searcher s(context, state, stop_signal, initial_start);
     s.node_sink = nodes;
     return s;
 }
@@ -196,21 +197,34 @@ SearchOutcome SearchEngine::search(
         pool_threads_ = threads;
     }
 
-    const SearchContext context = SearchContext::create(
+    InFlightTable* active_inflight = nullptr;
+    if (limits.mode() != TimeControlMode::Solve) {
+        if (!inflight_) {
+            inflight_ = std::make_unique<InFlightTable>();
+        }
+        active_inflight = inflight_.get();
+    }
+
+    SearchContext context = SearchContext::create(
         options_, probcut_errors_.get(), end_probcut_errors_.get(), table_, table_, clock_, root_empties);
+    context.inflight = active_inflight;
+    alignas(64) std::atomic<uint8_t> owner_abort_state{0};
+    context.owner_abort_state = &owner_abort_state;
     pool_->for_each_state([](ThreadState& state) { state.ordering.clear_responses(); });
 
     alignas(64) std::atomic<uint64_t> nodes{0};
     alignas(64) std::atomic<uint64_t> evaluations{0};
-    const Helpers search_helpers{pool_.get(), context, static_cast<size_t>(threads - 1), &nodes, &evaluations};
 
     Searcher s(context, main_, stop);
     s.progress = std::move(progress);
     s.iteration_done = iteration_done_ ? &iteration_done_ : nullptr;
     s.heartbeat_owner = &s;
+    s.owner_active = true;
+    const Helpers search_helpers{pool_.get(), context, static_cast<size_t>(threads - 1), &nodes, &evaluations, &s};
     s.helpers = search_helpers;
     s.node_source = &nodes;
     SearchOutcome outcome = s.run(board, player, limits, only_moves);
+    assert(active_inflight == nullptr || active_inflight->all_clear());
     if (outcome.ok) {
         outcome.result.nodes += nodes.load(std::memory_order_relaxed);
         outcome.result.evaluations += evaluations.load(std::memory_order_relaxed);
@@ -225,6 +239,14 @@ SearchResult SearchEngine::search_simple(const Board& board, Player player, cons
 }
 
 Searcher::Searcher(const SearchContext& context, ThreadState& thread, const StopSignal& stop_signal)
+    : Searcher(context, thread, stop_signal, context.clock()) {}
+
+Searcher::Searcher(
+    const SearchContext& context,
+    ThreadState& thread,
+    const StopSignal& stop_signal,
+    Duration initial_start
+) noexcept
     : pattern(context.pattern),
       probcut_errors(context.probcut_errors),
       end_probcut_errors(context.end_probcut_errors),
@@ -235,9 +257,11 @@ Searcher::Searcher(const SearchContext& context, ThreadState& thread, const Stop
       thread_state(&thread),
       stop(&stop_signal),
       clock(context.clock),
-      start(context.clock()),
+      start(initial_start),
       soft_time_percent(context.soft_time_percent),
       ybwc(context.ybwc),
+      inflight(context.inflight),
+      owner_abort_state(context.owner_abort_state),
       root_empties(context.root_empties) {}
 
 SearchOutcome Searcher::run(
@@ -422,17 +446,47 @@ STELLO_NOINLINE AbortVoid Searcher::check_abort() {
     if (node_sink != nullptr && (nodes - flushed_nodes) >= 65536ULL) {
         flush_nodes();
     }
+    constexpr int64_t kNoHardLimit = (std::numeric_limits<int64_t>::max)();
+    constexpr uint8_t kOwnerStop = 1U;
+    constexpr uint8_t kOwnerCancel = 2U;
     if (heartbeat_owner != nullptr) {
         if (heartbeat_owner->pending_exception.active()) {
             STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
         }
-        heartbeat_owner->maybe_report_heartbeat();
-        if (heartbeat_owner != this) {
-            if (heartbeat_owner->stop->is_cancelled()) {
+        if (owner_abort_state != nullptr) {
+            const uint8_t st = owner_abort_state->load(std::memory_order_relaxed);
+            if ((st & kOwnerCancel) != 0U) {
                 STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
             }
-            if (heartbeat_owner->stop->is_move_now() || heartbeat_owner->elapsed_ms() >= heartbeat_owner->hard_limit_ms) {
+            if ((st & kOwnerStop) != 0U) {
                 STELLO_RETURN_ABORT_IN_STATUS(Abort::Stop);
+            }
+        }
+        const bool is_owner_thread = (thread_state == heartbeat_owner->thread_state);
+        if (is_owner_thread || !heartbeat_owner->owner_active) {
+            heartbeat_owner->maybe_report_heartbeat();
+            if (heartbeat_owner != this) {
+                if (heartbeat_owner->stop->is_cancelled()) {
+                    if (owner_abort_state != nullptr) {
+                        owner_abort_state->fetch_or(kOwnerCancel, std::memory_order_relaxed);
+                    }
+                    if (heartbeat_owner->root_split_point != nullptr) {
+                        heartbeat_owner->root_split_point->request_stop();
+                    }
+                    STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
+                }
+                if (heartbeat_owner->stop->is_move_now()
+                    || (heartbeat_owner->hard_limit_ms < kNoHardLimit
+                        && heartbeat_owner->elapsed_ms() >= heartbeat_owner->hard_limit_ms))
+                {
+                    if (owner_abort_state != nullptr) {
+                        owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                    }
+                    if (heartbeat_owner->root_split_point != nullptr) {
+                        heartbeat_owner->root_split_point->request_stop();
+                    }
+                    STELLO_RETURN_ABORT_IN_STATUS(Abort::Stop);
+                }
             }
         }
     } else {
@@ -443,13 +497,35 @@ STELLO_NOINLINE AbortVoid Searcher::check_abort() {
     }
 
     if (stop->is_cancelled()) {
+        if (owner_active && owner_abort_state != nullptr) {
+            owner_abort_state->fetch_or(kOwnerCancel, std::memory_order_relaxed);
+        }
         STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
     }
 
-    if (stop->is_move_now()
-        || (split_point != nullptr && split_point->stopped())
-        || elapsed_ms() >= hard_limit_ms)
-    {
+    if (stop->is_move_now()) {
+        if (owner_active && owner_abort_state != nullptr) {
+            owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+        }
+        STELLO_RETURN_ABORT_IN_STATUS(Abort::Stop);
+    }
+
+    if (split_point != nullptr && split_point->stopped()) {
+        STELLO_RETURN_ABORT_IN_STATUS(Abort::Stop);
+    }
+
+    const bool poll_own_clock = (heartbeat_owner == nullptr)
+        || (thread_state == heartbeat_owner->thread_state)
+        || !heartbeat_owner->owner_active;
+    if (poll_own_clock && hard_limit_ms < kNoHardLimit && elapsed_ms() >= hard_limit_ms) {
+        if ((owner_active || (heartbeat_owner != nullptr && heartbeat_owner->owner_active))
+            && owner_abort_state != nullptr)
+        {
+            owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+        }
+        if (heartbeat_owner != nullptr && heartbeat_owner->root_split_point != nullptr) {
+            heartbeat_owner->root_split_point->request_stop();
+        }
         STELLO_RETURN_ABORT_IN_STATUS(Abort::Stop);
     }
 

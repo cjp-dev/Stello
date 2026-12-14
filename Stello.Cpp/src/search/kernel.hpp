@@ -189,7 +189,8 @@ struct Kernel {
         time::TimeBudget budget,
         std::span<int32_t> root_moves,
         Best& best,
-        std::atomic<int32_t>* main_look
+        std::atomic<int32_t>* main_look,
+        Best* main_completed_out = nullptr
     );
     static AbortVoid search_root(
         Searcher& s,

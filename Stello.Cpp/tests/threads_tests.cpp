@@ -6,6 +6,7 @@
 #include "core/cpu.hpp"
 #include "core/square.hpp"
 #include "search/engine.hpp"
+#include "search/inflight.hpp"
 #include "search/limits.hpp"
 #include "search/options.hpp"
 #include "search/pool.hpp"
@@ -1336,6 +1337,262 @@ STELLO_TEST(phase4_ybwc_split_propagates_nonzero_probcut_level) {
                     + " expected_worker=" + std::to_string(expected_worker_nodes)
                     + " zeroed_worker=" + std::to_string(zeroed_worker_nodes));
         }
+    }
+}
+
+STELLO_TEST(phase7_p2_inflight_table_guard_unwinds_and_preserves_1t_and_exact_solves) {
+    search::InFlightTable table;
+    STELLO_CHECK(table.all_clear());
+
+    const Board b0 = Board::initial();
+    const uint64_t own0 = b0.discs(Player::Black);
+    const uint64_t opp0 = b0.discs(Player::White);
+
+    {
+        search::InFlightTable::Guard g1(&table, own0, opp0, 0, 8);
+        STELLO_CHECK(!table.all_clear());
+        STELLO_CHECK(table.is_in_flight(own0, opp0, 0, 8));
+        STELLO_CHECK(table.is_in_flight(own0, opp0, 0, 5));
+        STELLO_CHECK(!table.is_in_flight(own0, opp0, 0, 9));
+        STELLO_CHECK(!table.is_in_flight(own0, opp0, 1, 8));
+
+        {
+            // Nested / duplicate position at identical depth increments refcount and preserves key.
+            search::InFlightTable::Guard g2(&table, own0, opp0, 0, 8);
+            STELLO_CHECK(table.is_in_flight(own0, opp0, 0, 8));
+
+            // Different depth on occupied slot must not evict or overwrite active entry.
+            search::InFlightTable::Guard g_foreign(&table, own0, opp0, 0, 10);
+            STELLO_CHECK(table.is_in_flight(own0, opp0, 0, 8));
+            STELLO_CHECK(!table.is_in_flight(own0, opp0, 0, 10));
+        }
+
+        // g2 unwound; g1 still holds refcount == 1.
+        STELLO_CHECK(table.is_in_flight(own0, opp0, 0, 8));
+    }
+    STELLO_CHECK(table.all_clear());
+    STELLO_CHECK(!table.is_in_flight(own0, opp0, 0, 5));
+
+    // Concurrent multi-thread acquire/release + exception unwind stress leaves all_clear() true.
+    {
+        std::vector<std::thread> threads;
+        threads.reserve(8);
+        for (uint32_t t = 0; t < 8; ++t) {
+            threads.emplace_back([&table, t]() {
+                uint64_t s = 0xD6E8'FEB8'6659'FD93ULL ^ (static_cast<uint64_t>(t + 1U) * 0x9E37'79B9'7F4A'7C15ULL);
+                for (int i = 0; i < 4000; ++i) {
+                    s ^= s << 13;
+                    s ^= s >> 7;
+                    s ^= s << 17;
+                    const uint64_t a = s & 0xFFFF'FFFF'0000'0000ULL;
+                    const uint64_t b = ~a & (s << 1);
+                    const int32_t d = 5 + static_cast<int32_t>(s & 15ULL);
+                    try {
+                        search::InFlightTable::Guard g(&table, a, b, static_cast<int32_t>(s & 1ULL), d);
+                        if ((i & 511) == 511) {
+                            throw std::runtime_error("unwind");
+                        }
+                    } catch (const std::runtime_error&) {
+                    }
+                }
+            });
+        }
+        for (auto& th : threads) {
+            th.join();
+        }
+        STELLO_CHECK(table.all_clear());
+    }
+
+    // End-to-end 8t midgame Cancel, MoveNow, throwing callback, followed by exact 1t parity.
+    const auto midgame = load_bench_file("midgame.txt");
+    search::SearchEngine engine(17);
+    {
+        search::SearchSignals sig;
+        const auto cancelled = engine.search(
+            midgame[0].board,
+            midgame[0].player,
+            with_threads(SearchLimits::fixed_depth(26), 8),
+            [&sig](const SearchInfo& info) {
+                if (info.depth >= 10) {
+                    sig.cancel();
+                }
+            },
+            sig);
+        STELLO_CHECK(!cancelled.ok);
+        STELLO_CHECK(cancelled.error == search::SearchError::Cancelled);
+    }
+    {
+        bool caught = false;
+        try {
+            (void)engine.search(
+                midgame[1].board,
+                midgame[1].player,
+                with_threads(SearchLimits::fixed_depth(16), 8),
+                [](const SearchInfo&) { throw std::runtime_error("abdada progress throw"); });
+        } catch (const std::runtime_error&) {
+            caught = true;
+        }
+        STELLO_CHECK(caught);
+    }
+
+    engine.clear_hash();
+    const SearchResult after = engine.search_simple(midgame[2].board, midgame[2].player, SearchLimits::fixed_depth(10));
+    const SearchResult ref1t = search::SearchEngine(17).search_simple(
+        midgame[2].board, midgame[2].player, SearchLimits::fixed_depth(10));
+    STELLO_CHECK(after.mv == ref1t.mv);
+    STELLO_CHECK_EQ(after.score, ref1t.score);
+    STELLO_CHECK_EQ(after.nodes, ref1t.nodes);
+    STELLO_CHECK_EQ(after.evaluations, ref1t.evaluations);
+}
+
+STELLO_TEST(phase7_p2_lazy_smp_completed_root_vote_respects_mode_and_cancel_guards) {
+    const auto midgame = load_bench_file("midgame.txt");
+    search::SearchEngine engine(17);
+
+    // 1. Restricted only_moves under timed 8t search: vote must never pick an excluded legal move.
+    {
+        const Board board = midgame[0].board;
+        const Player player = midgame[0].player;
+        const uint64_t legal = board.legal_moves(player);
+        STELLO_CHECK(std::popcount(legal) >= 3);
+        const uint64_t first_bit = legal & (~legal + 1ULL);
+        const uint64_t allowed = legal & ~first_bit;
+
+        const auto out = engine.search(
+            board, player, with_threads(SearchLimits::time_per_move_ms(60), 8), {}, search::no_stop(), allowed);
+        STELLO_CHECK(out.ok);
+        STELLO_CHECK(out.result.mv.square.has_value());
+        STELLO_CHECK((allowed & out.result.mv.square->bit()) != 0ULL);
+    }
+
+    // 2. FixedDepth 8t never adopts deeper ahead-of-horizon Lazy SMP iterations (result.depth == requested depth).
+    {
+        engine.clear_hash();
+        const SearchResult fd = engine.search_simple(
+            midgame[4].board, midgame[4].player, with_threads(SearchLimits::fixed_depth(8), 8));
+        STELLO_CHECK_EQ(fd.depth, 8);
+    }
+
+    // 3. Timed 8t Cancel never adopts a helper result and returns Cancelled cleanly.
+    {
+        search::SearchSignals sig;
+        const auto out = engine.search(
+            midgame[5].board,
+            midgame[5].player,
+            with_threads(SearchLimits::time_per_move_ms(5000), 8),
+            [&sig](const SearchInfo& info) {
+                if (info.depth >= 10) {
+                    sig.cancel();
+                }
+            },
+            sig);
+        STELLO_CHECK(!out.ok);
+        STELLO_CHECK(out.error == search::SearchError::Cancelled);
+    }
+}
+
+namespace {
+
+std::thread::id g_p2_owner_tid{};
+std::atomic<uint64_t> g_p2_owner_clock_calls{0};
+std::atomic<uint64_t> g_p2_worker_clock_calls{0};
+
+Duration p2_counting_system_clock() {
+    if (std::this_thread::get_id() == g_p2_owner_tid) {
+        g_p2_owner_clock_calls.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        g_p2_worker_clock_calls.fetch_add(1, std::memory_order_relaxed);
+    }
+    return search::system_clock();
+}
+
+class CountingStopSignal final : public search::StopSignal {
+public:
+    explicit CountingStopSignal(std::thread::id owner_tid) noexcept : owner_tid_(owner_tid) {}
+
+    bool is_cancelled() const noexcept override {
+        record();
+        return inner_.is_cancelled();
+    }
+
+    bool is_move_now() const noexcept override {
+        record();
+        return inner_.is_move_now();
+    }
+
+    void move_now() noexcept { inner_.move_now(); }
+
+    uint64_t worker_calls() const noexcept { return worker_calls_.load(std::memory_order_relaxed); }
+
+private:
+    void record() const noexcept {
+        if (std::this_thread::get_id() != owner_tid_) {
+            worker_calls_.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    std::thread::id owner_tid_;
+    search::SearchSignals inner_;
+    mutable std::atomic<uint64_t> worker_calls_{0};
+};
+
+} // namespace
+
+STELLO_TEST(phase7_p2_owner_abort_broadcast_elides_worker_clock_and_stop_calls) {
+    struct ResetGuard {
+        ~ResetGuard() noexcept {
+            g_p2_owner_tid = std::thread::id{};
+            g_p2_owner_clock_calls.store(0, std::memory_order_relaxed);
+            g_p2_worker_clock_calls.store(0, std::memory_order_relaxed);
+        }
+    } reset_guard;
+
+    g_p2_owner_tid = std::this_thread::get_id();
+    const auto midgame = load_bench_file("midgame.txt");
+    const auto ffo = load_bench_file("ffo-40-59.txt");
+
+    search::SearchEngine engine(17);
+    engine.set_clock(&p2_counting_system_clock);
+
+    // 1. FixedDepth 8t: zero worker clock() calls and zero worker outer StopSignal calls.
+    {
+        g_p2_owner_clock_calls.store(0, std::memory_order_relaxed);
+        g_p2_worker_clock_calls.store(0, std::memory_order_relaxed);
+        CountingStopSignal stop(g_p2_owner_tid);
+        const auto out = engine.search(
+            midgame[0].board, midgame[0].player, with_threads(SearchLimits::fixed_depth(10), 8), {}, stop);
+        STELLO_CHECK(out.ok);
+        STELLO_CHECK_EQ(out.result.depth, 10);
+        STELLO_CHECK_EQ(g_p2_worker_clock_calls.load(std::memory_order_relaxed), uint64_t{0});
+        STELLO_CHECK_EQ(stop.worker_calls(), uint64_t{0});
+    }
+
+    // 2. Solve 8t (FFO #40): exact score, zero worker clock() calls, zero worker outer StopSignal calls.
+    {
+        g_p2_owner_clock_calls.store(0, std::memory_order_relaxed);
+        g_p2_worker_clock_calls.store(0, std::memory_order_relaxed);
+        CountingStopSignal stop(g_p2_owner_tid);
+        engine.clear_hash();
+        const auto out = engine.search(
+            ffo[0].board, ffo[0].player, with_threads(SearchLimits::solve(), 8), {}, stop);
+        STELLO_CHECK(out.ok);
+        STELLO_CHECK_EQ(out.result.score, *ffo[0].score);
+        STELLO_CHECK_EQ(g_p2_worker_clock_calls.load(std::memory_order_relaxed), uint64_t{0});
+        STELLO_CHECK_EQ(stop.worker_calls(), uint64_t{0});
+    }
+
+    // 3. Timed TimePerMove 8t: owner enforces deadline while workers still perform zero clock() or StopSignal calls.
+    {
+        g_p2_owner_clock_calls.store(0, std::memory_order_relaxed);
+        g_p2_worker_clock_calls.store(0, std::memory_order_relaxed);
+        CountingStopSignal stop(g_p2_owner_tid);
+        engine.clear_hash();
+        const auto out = engine.search(
+            midgame[0].board, midgame[0].player, with_threads(SearchLimits::time_per_move_ms(60), 8), {}, stop);
+        STELLO_CHECK(out.ok);
+        STELLO_CHECK(g_p2_owner_clock_calls.load(std::memory_order_relaxed) > 0);
+        STELLO_CHECK_EQ(g_p2_worker_clock_calls.load(std::memory_order_relaxed), uint64_t{0});
+        STELLO_CHECK_EQ(stop.worker_calls(), uint64_t{0});
     }
 }
 

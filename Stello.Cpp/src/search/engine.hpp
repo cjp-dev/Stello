@@ -8,6 +8,7 @@
 #include "endgame/bits.hpp"
 #include "endgame/local.hpp"
 #include "search/abort.hpp"
+#include "search/inflight.hpp"
 #include "search/limits.hpp"
 #include "search/options.hpp"
 #include "search/ordering.hpp"
@@ -193,6 +194,8 @@ struct SearchContext {
     Clock clock{system_clock};
     std::optional<int32_t> soft_time_percent;
     bool ybwc{true};
+    InFlightTable* inflight{nullptr};
+    std::atomic<uint8_t>* owner_abort_state{nullptr};
     uint32_t root_empties{64};
 
     static SearchContext create(
@@ -221,14 +224,16 @@ struct Helpers {
     size_t count{0};
     std::atomic<uint64_t>* nodes{nullptr};
     std::atomic<uint64_t>* evaluations{nullptr};
+    Searcher* root_owner{nullptr};
 
-    Searcher searcher(ThreadState& state, const StopSignal& stop_signal) const;
+    Searcher searcher(ThreadState& state, const StopSignal& stop_signal) const noexcept;
     void finish(Searcher& helper) const noexcept;
 };
 
 class Searcher {
 public:
     Searcher(const SearchContext& context, ThreadState& thread, const StopSignal& stop);
+    Searcher(const SearchContext& context, ThreadState& thread, const StopSignal& stop, Duration initial_start) noexcept;
 
     SearchOutcome run(
         const Board& board,
@@ -394,6 +399,9 @@ public:
     Duration start{Duration::zero()};
     std::optional<int32_t> soft_time_percent;
     bool ybwc{true};
+    bool owner_active{false};
+    InFlightTable* inflight{nullptr};
+    std::atomic<uint8_t>* owner_abort_state{nullptr};
     int32_t end_mpc_stage{0};
     uint32_t root_empties{64};
     const SplitPoint* split_point{nullptr};
@@ -573,6 +581,7 @@ private:
     std::unique_ptr<ProbCutErrors> probcut_errors_;
     std::unique_ptr<EndProbCutErrors> end_probcut_errors_;
     TranspositionTable table_;
+    std::unique_ptr<InFlightTable> inflight_;
     ThreadState main_;
     uint32_t pool_threads_{0};
     std::unique_ptr<ThreadPool<ThreadState>> pool_;

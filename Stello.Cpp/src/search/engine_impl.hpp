@@ -469,6 +469,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_iteration(
                 ) {
                     FlagStop flag(stop_flag);
                     Searcher helper = active_helpers.searcher(state, flag);
+                    helper.heartbeat_owner = active_helpers.root_owner;
                     helper.end_mpc_stage = end_mpc_stage;
                     helper.hash_get_height = hash_get_height;
                     helper.hash_put_height = hash_put_height;
@@ -539,17 +540,86 @@ AbortResult<bool> Kernel<Tier>::lazy_smp_midgame(
     std::array<int32_t, MAX_MOVES> order{};
     std::copy_n(root_moves.data(), count, order.data());
 
-    return smp_helpers.pool->scope([&](const Scope<ThreadState>& scope) -> AbortResult<bool> {
+    const size_t lazy = (std::min<size_t>)(s.ybwc ? lazy_smp_helpers(smp_helpers.count) : smp_helpers.count, 64U);
+    std::array<Best, 64> helper_completed{};
+    Best main_completed{};
+
+    const auto apply_adoption = [&]() noexcept {
+        if (limits.mode() == TimeControlMode::FixedDepth
+            || limits.mode() == TimeControlMode::Solve
+            || s.stop->is_cancelled())
+        {
+            return;
+        }
+
+        const Best main_ref = (best.kind == ScoreKind::Heuristic && best.depth >= main_completed.depth && best.mv >= 0)
+            ? best
+            : main_completed;
+        if (main_ref.kind != ScoreKind::Heuristic || main_ref.depth <= 0 || main_ref.mv < 0) {
+            return;
+        }
+
+        const int32_t min_d = (std::max)(1, main_completed.depth - 2);
+        int32_t min_sc = main_ref.score;
+        for (size_t i = 0; i < lazy; ++i) {
+            const Best& hc = helper_completed[i];
+            if (hc.kind == ScoreKind::Heuristic && hc.mv >= 0 && hc.depth >= min_d) {
+                min_sc = (std::min)(min_sc, hc.score);
+            }
+        }
+        std::array<int64_t, MAX_MOVES> move_votes{};
+        std::array<Best, MAX_MOVES> move_best{};
+        const auto add_vote = [&](const Best& b) noexcept {
+            constexpr int64_t kMargin = 2 * eval::PATTERN_UNITS_PER_DISC;
+            for (size_t mi = 0; mi < count; ++mi) {
+                if (root_moves[mi] == b.mv) {
+                    const int64_t w = (static_cast<int64_t>(b.score) - min_sc + kMargin) * b.depth;
+                    move_votes[mi] += w;
+                    if (b.depth > move_best[mi].depth
+                        || (b.depth == move_best[mi].depth && b.score > move_best[mi].score))
+                    {
+                        move_best[mi] = b;
+                    }
+                    break;
+                }
+            }
+        };
+        add_vote(main_ref);
+        for (size_t i = 0; i < lazy; ++i) {
+            const Best& hc = helper_completed[i];
+            if (hc.kind == ScoreKind::Heuristic && hc.mv >= 0 && hc.depth >= min_d) {
+                add_vote(hc);
+            }
+        }
+        int64_t top_vote = -1;
+        size_t top_mi = 0;
+        for (size_t mi = 0; mi < count; ++mi) {
+            if (move_votes[mi] > top_vote) {
+                top_vote = move_votes[mi];
+                top_mi = mi;
+            }
+        }
+        if (top_vote > 0 && move_best[top_mi].mv >= 0 && move_best[top_mi].mv != best.mv) {
+            const Best& win = move_best[top_mi];
+            best = Best{win.mv, win.score, ScoreKind::Heuristic, win.depth};
+            const std::array<int32_t, 1> front{win.mv};
+            detail::move_to_front(root_moves, front);
+        }
+    };
+
+    bool mid_done = false;
+    std::optional<Abort> mid_abort;
+    smp_helpers.pool->scope([&](const Scope<ThreadState>& scope) {
         StopHelpers stop_helpers(stop_flag);
-        const size_t lazy = s.ybwc ? lazy_smp_helpers(smp_helpers.count) : smp_helpers.count;
         for (size_t i = 0; i < lazy; ++i) {
             const int32_t ahead = 1 + static_cast<int32_t>(std::countr_zero(static_cast<uint32_t>(i) + 1U));
             const bool started = scope.try_spawn(
-                [smp_helpers, &stop_flag, &main_look, board_copy, player, order, count, start_best, last_look, ahead, i](
+                [smp_helpers, &stop_flag, &main_look, &helper_completed, board_copy, player, order, count, start_best, last_look, ahead, i](
                     ThreadState& state
                 ) {
                     FlagStop flag(stop_flag);
                     Searcher helper = smp_helpers.searcher(state, flag);
+                    helper.heartbeat_owner = smp_helpers.root_owner;
                     auto moves = order;
                     if (count > 2) {
                         const size_t rot = (i + 1U) % (count - 1U);
@@ -578,6 +648,7 @@ AbortResult<bool> Kernel<Tier>::lazy_smp_midgame(
                                 look,
                                 std::span<int32_t>(moves.data(), count),
                                 local_best);
+                            helper_completed[i] = local_best;
                             if (look == last_look) {
                                 break;
                             }
@@ -599,7 +670,11 @@ AbortResult<bool> Kernel<Tier>::lazy_smp_midgame(
                             look,
                             std::span<int32_t>(moves.data(), count),
                             local_best);
-                        if (st.is_err() || look == last_look) {
+                        if (st.is_err()) {
+                            break;
+                        }
+                        helper_completed[i] = local_best;
+                        if (look == last_look) {
                             break;
                         }
                         look += (((look + static_cast<int32_t>(i)) & 1) != 0) ? 2 : 1;
@@ -612,8 +687,30 @@ AbortResult<bool> Kernel<Tier>::lazy_smp_midgame(
             }
         }
 
-        return midgame_iterations(s, board_copy, player, limits, budget, root_moves, best, &main_look);
+#if STELLO_ABORT_EXCEPTIONS
+        try {
+            mid_done = midgame_iterations(s, board_copy, player, limits, budget, root_moves, best, &main_look, &main_completed);
+        } catch (Abort a) {
+            mid_abort = a;
+        }
+#else
+        const AbortResult<bool> r = midgame_iterations(s, board_copy, player, limits, budget, root_moves, best, &main_look, &main_completed);
+        if (r.is_ok()) {
+            mid_done = r.value;
+        } else {
+            mid_abort = r.abort_reason();
+        }
+#endif
     });
+
+    if (mid_abort.has_value()) {
+        if (*mid_abort == Abort::Stop) {
+            apply_adoption();
+        }
+        STELLO_RETURN_ABORT_R(bool, *mid_abort);
+    }
+    apply_adoption();
+    STELLO_RETURN_OK_R(bool, mid_done);
 }
 
 template <cpu::CpuTier Tier>
@@ -625,7 +722,8 @@ AbortResult<bool> Kernel<Tier>::midgame_iterations(
     time::TimeBudget budget,
     std::span<int32_t> root_moves,
     Best& best,
-    std::atomic<int32_t>* main_look
+    std::atomic<int32_t>* main_look,
+    Best* main_completed_out
 ) {
     const int32_t empties = static_cast<int32_t>(board.empty_count());
     int32_t look = 0;
@@ -659,6 +757,9 @@ AbortResult<bool> Kernel<Tier>::midgame_iterations(
         s.hash_get_height = look - 1;
         s.hash_put_height = look;
         STELLO_TRY_VOID_R(bool, search_root(s, board, player, look, root_moves, best));
+        if (main_completed_out != nullptr) {
+            *main_completed_out = best;
+        }
         s.last_iter_nodes = detail::midgame::current_total_nodes(s) - iter_nodes_start;
         if (s.iteration_done != nullptr && *s.iteration_done) {
             (*s.iteration_done)(look + 1, best.score);
@@ -967,6 +1068,10 @@ AbortResult<ScoreMove> Kernel<Tier>::search_inc(
             }
         }
     }
+
+    InFlightTable::Guard inflight_guard(
+        (hash_put && look >= 5) ? s.inflight : nullptr,
+        own, other, tag, look);
 
     if (s.probcut_errors != nullptr && look >= PROBCUT_MIN_LOOK && s.probcut_level < PROBCUT_MAX_LEVEL) {
         STELLO_TRY_ASSIGN_R(
@@ -1591,6 +1696,11 @@ AbortResult<ScoreMove> Kernel<Tier>::search_inc_deep(
         loop_count = move_count;
     }
 
+    const bool use_abdada = (s.inflight != nullptr) && (beta - alpha == 1) && (look >= 6);
+    const int32_t abdada_opp_tag = static_cast<int32_t>(player_index(opp));
+    std::array<uint8_t, MAX_MOVES> deferred_idx;
+    size_t deferred_count = 0;
+
     for (size_t index = 0; index < loop_count; ++index) {
         if ((searched_first || index >= 1) && look >= YBWC_MID_MIN_DEPTH && s.may_split(loop_count - index)) {
             STELLO_TRY_VOID_R(
@@ -1605,9 +1715,18 @@ AbortResult<ScoreMove> Kernel<Tier>::search_inc_deep(
         }
 
         const int32_t mv = sorted_moves[index];
-        const Board child = board.play_flips(player, static_cast<uint32_t>(mv), sorted_flips[index]);
+        const uint64_t mf = sorted_flips[index];
+        if (use_abdada && (searched_first || index >= 1)) {
+            const uint64_t c_own = other & ~mf;
+            const uint64_t c_other = own | mf | (uint64_t{1} << mv);
+            if (s.inflight->is_in_flight(c_own, c_other, abdada_opp_tag, look - 1)) {
+                deferred_idx[deferred_count++] = static_cast<uint8_t>(index);
+                continue;
+            }
+        }
+        const Board child = board.play_flips(player, static_cast<uint32_t>(mv), mf);
         eval::PatternState child_eval;
-        advance_eval_state(set, child_eval, eval_state, node_is_even, static_cast<uint32_t>(mv), sorted_flips[index]);
+        advance_eval_state(set, child_eval, eval_state, node_is_even, static_cast<uint32_t>(mv), mf);
 
         int32_t score = 0;
         if (best == -INFINITY_SCORE || beta - alpha == 1) {
@@ -1641,6 +1760,28 @@ AbortResult<ScoreMove> Kernel<Tier>::search_inc_deep(
             if (best >= beta) {
                 break;
             }
+        }
+    }
+
+    for (size_t di = 0; di < deferred_count && best < beta; ++di) {
+        const size_t index = deferred_idx[di];
+        const int32_t mv = sorted_moves[index];
+        const uint64_t mf = sorted_flips[index];
+        const Board child = board.play_flips(player, static_cast<uint32_t>(mv), mf);
+        eval::PatternState child_eval;
+        advance_eval_state(set, child_eval, eval_state, node_is_even, static_cast<uint32_t>(mv), mf);
+        STELLO_TRY_ASSIGN_R(
+            ScoreMove,
+            const ScoreMove res,
+            search_inc(s, child, opp, look - 1, ply + 1, mv, -beta, -alpha, child_eval, sorted_replies[index]));
+        const int32_t score = -res.score;
+        s.ordering->record_response(opp, mv, res.mv, score <= alpha);
+        if (score > best) {
+            if (score > alpha) {
+                alpha = score;
+            }
+            best = score;
+            best_move = mv;
         }
     }
 

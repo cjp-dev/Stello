@@ -259,10 +259,27 @@ AbortVoid Kernel<Tier>::split(
             std::atomic<uint64_t> live_best{pack_live_best(-1, -INFINITY_SCORE)};
 
             std::mutex data_mutex;
-            size_t next_idx{0};
+            uint64_t remaining_mask{0};
             size_t completed_moves{0};
             int32_t best{-INFINITY_SCORE};
             int32_t best_move{-1};
+
+            static bool child_in_flight(const Searcher& task, const ChildT& child) noexcept {
+                if constexpr (std::is_same_v<ChildT, MidgameChild>) {
+                    if (task.inflight == nullptr || child.look < 5) {
+                        return false;
+                    }
+                    return task.inflight->is_in_flight(
+                        child.board.discs(child.player),
+                        child.board.discs(opponent(child.player)),
+                        static_cast<int32_t>(player_index(child.player)),
+                        child.look);
+                } else {
+                    (void)task;
+                    (void)child;
+                    return false;
+                }
+            }
 
             static void execute_worker(SplitEntry* self, void* state_ptr, void* host_ctx) noexcept {
                 auto* const node = static_cast<SplitNode*>(self);
@@ -270,7 +287,9 @@ AbortVoid Kernel<Tier>::split(
                 SplitStop flag(&node->point);
                 Searcher task = node->split_helpers.searcher(*state, flag);
                 task.split_task(node->split_helpers, &node->point, node->setup, node);
-                task.heartbeat_owner = static_cast<Searcher*>(host_ctx);
+                task.heartbeat_owner = (host_ctx != nullptr)
+                    ? static_cast<Searcher*>(host_ctx)
+                    : node->split_helpers.root_owner;
                 (void)node->run_loop(task, false);
                 node->split_helpers.finish(task);
             }
@@ -287,15 +306,28 @@ AbortVoid Kernel<Tier>::split(
                     size_t idx = 0;
                     {
                         std::lock_guard<std::mutex> dlk(data_mutex);
-                        if (next_idx >= children.size() || best >= beta) {
+                        if (remaining_mask == 0ULL || best >= beta) {
                             open.store(false, std::memory_order_release);
                             return AbortStatus::ok();
                         }
-                        idx = next_idx;
-                        ++next_idx;
+                        idx = static_cast<size_t>(std::countr_zero(remaining_mask));
+                        if constexpr (std::is_same_v<ChildT, MidgameChild>) {
+                            if (!is_root && task.inflight != nullptr && (remaining_mask & (remaining_mask - 1ULL)) != 0ULL) {
+                                uint64_t scan = remaining_mask;
+                                while (scan != 0ULL) {
+                                    const size_t cand = static_cast<size_t>(std::countr_zero(scan));
+                                    if (!child_in_flight(task, children[cand])) {
+                                        idx = cand;
+                                        break;
+                                    }
+                                    scan &= (scan - 1ULL);
+                                }
+                            }
+                        }
+                        remaining_mask &= ~(uint64_t{1} << idx);
                         unclaimed.fetch_sub(1, std::memory_order_acq_rel);
                         join_guard.release();
-                        if (next_idx >= children.size()) {
+                        if (remaining_mask == 0ULL) {
                             open.store(false, std::memory_order_release);
                         }
                     }
@@ -374,15 +406,62 @@ AbortVoid Kernel<Tier>::split(
         node.root_bounds = is_root ? root_bounds : nullptr;
         node.best = best;
         node.best_move = best_move;
+        node.remaining_mask = (children.size() == 64) ? ~uint64_t{0} : ((uint64_t{1} << children.size()) - 1ULL);
         node.live_best.store(pack_live_best(best_move, best), std::memory_order_relaxed);
 
         const int32_t start_best_score = best;
+        const bool is_owner_thread = (s.thread_state == hb_owner->thread_state) || !hb_owner->owner_active;
+        constexpr int64_t kNoHardLimit = (std::numeric_limits<int64_t>::max)();
+        constexpr uint8_t kOwnerStop = 1U;
+        constexpr uint8_t kOwnerCancel = 2U;
+        const auto check_owner_stop = [&]() noexcept -> bool {
+            if (hb_owner->pending_exception.active()) {
+                return true;
+            }
+            if (s.owner_abort_state != nullptr && s.owner_abort_state->load(std::memory_order_relaxed) != 0U) {
+                return true;
+            }
+            if (!is_owner_thread) {
+                return false;
+            }
+            if (hb_owner->stop->is_cancelled()) {
+                if (hb_owner->owner_active && s.owner_abort_state != nullptr) {
+                    s.owner_abort_state->fetch_or(kOwnerCancel, std::memory_order_relaxed);
+                }
+                return true;
+            }
+            if (hb_owner->stop->is_move_now()
+                || (hb_owner != &s && hb_owner->hard_limit_ms < kNoHardLimit
+                    && hb_owner->elapsed_ms() >= hb_owner->hard_limit_ms))
+            {
+                if (hb_owner->owner_active && s.owner_abort_state != nullptr) {
+                    s.owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                }
+                return true;
+            }
+            return false;
+        };
+        const auto check_local_deadline = [&]() noexcept -> bool {
+            if (node.setup.hard_limit_ms >= kNoHardLimit) {
+                return false;
+            }
+            if (!is_owner_thread) {
+                return s.owner_abort_state != nullptr
+                    && (s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerStop) != 0U;
+            }
+            const Duration now = caller_clock();
+            const Duration el = (now > node.setup.start) ? (now - node.setup.start) : Duration::zero();
+            const int64_t elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(el).count();
+            if (elapsed_ms >= node.setup.hard_limit_ms) {
+                if ((s.owner_active || hb_owner->owner_active) && s.owner_abort_state != nullptr) {
+                    s.owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                }
+                return true;
+            }
+            return false;
+        };
         const auto stop_poll = [&]() noexcept {
-            const bool owner_stop = hb_owner->pending_exception.active()
-                || hb_owner->stop->is_cancelled()
-                || hb_owner->stop->is_move_now()
-                || (hb_owner != &s && hb_owner->elapsed_ms() >= hb_owner->hard_limit_ms);
-            if (owner_stop) {
+            if (check_owner_stop()) {
                 node.point.request_stop();
                 if (hb_owner->root_split_point != nullptr) {
                     hb_owner->root_split_point->request_stop();
@@ -390,13 +469,21 @@ AbortVoid Kernel<Tier>::split(
                 return;
             }
             if (!node.point.is_stopped()) {
-                const Duration now = caller_clock();
-                const Duration el = (now > node.setup.start) ? (now - node.setup.start) : Duration::zero();
-                const int64_t elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(el).count();
-                if (caller_stop->is_cancelled()
-                    || caller_stop->is_move_now()
+                const bool local_cancel = (is_owner_thread || caller_stop != hb_owner->stop)
+                    && caller_stop->is_cancelled();
+                const bool local_move_now = (is_owner_thread || caller_stop != hb_owner->stop)
+                    && caller_stop->is_move_now();
+                if (s.owner_active && s.owner_abort_state != nullptr) {
+                    if (local_cancel) {
+                        s.owner_abort_state->fetch_or(kOwnerCancel, std::memory_order_relaxed);
+                    } else if (local_move_now) {
+                        s.owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                    }
+                }
+                if (local_cancel
+                    || local_move_now
                     || (prev_split != nullptr && prev_split->stopped())
-                    || elapsed_ms >= node.setup.hard_limit_ms)
+                    || check_local_deadline())
                 {
                     node.point.request_stop();
                 }
@@ -419,10 +506,12 @@ AbortVoid Kernel<Tier>::split(
                     }
                 }
             }
-            try {
-                hb_owner->maybe_report_heartbeat();
-            } catch (...) {
-                capture_split_exception(*hb_owner, node.point, node.open);
+            if (is_owner_thread) {
+                try {
+                    hb_owner->maybe_report_heartbeat();
+                } catch (...) {
+                    capture_split_exception(*hb_owner, node.point, node.open);
+                }
             }
         };
 
@@ -456,16 +545,13 @@ AbortVoid Kernel<Tier>::split(
             const AbortStatus master_st = node.run_loop(s, true);
             if (master_st.is_err()) {
                 const Abort a = master_st.abort_reason();
-                const bool owner_stop = hb_owner->pending_exception.active()
-                    || hb_owner->stop->is_cancelled()
-                    || hb_owner->stop->is_move_now()
-                    || (hb_owner != &s && hb_owner->elapsed_ms() >= hb_owner->hard_limit_ms);
+                const bool owner_stop = check_owner_stop();
                 const bool external_stop = (a == Abort::Cancelled)
                     || owner_stop
-                    || caller_stop->is_cancelled()
-                    || caller_stop->is_move_now()
+                    || ((is_owner_thread || caller_stop != hb_owner->stop)
+                        && (caller_stop->is_cancelled() || caller_stop->is_move_now()))
                     || (prev_split != nullptr && prev_split->stopped())
-                    || (s.elapsed_ms() >= node.setup.hard_limit_ms);
+                    || check_local_deadline();
                 if (external_stop || !node.point.is_cut()) {
                     node.point.request_stop();
                     if (owner_stop && hb_owner->root_split_point != nullptr) {
@@ -492,14 +578,20 @@ AbortVoid Kernel<Tier>::split(
         if (has_master_abort) {
             STELLO_RETURN_ABORT_IN_STATUS(master_abort);
         }
-        if (caller_stop->is_cancelled() || hb_owner->stop->is_cancelled()) {
+        if (caller_stop->is_cancelled()
+            || (hb_owner->owner_active && s.owner_abort_state != nullptr
+                ? ((s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerCancel) != 0U)
+                : hb_owner->stop->is_cancelled()))
+        {
             STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
         }
         if (!node.point.is_cut() && node.completed_moves < children.size()) {
+            const bool is_mn = caller_stop->is_move_now()
+                || (hb_owner->owner_active && s.owner_abort_state != nullptr
+                    ? ((s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerStop) != 0U)
+                    : hb_owner->stop->is_move_now());
             STELLO_RETURN_ABORT_IN_STATUS(
-                (caller_stop->is_move_now() || hb_owner->stop->is_move_now())
-                    ? Abort::Stop
-                    : (s.stop->is_cancelled() ? Abort::Cancelled : Abort::Stop));
+                is_mn ? Abort::Stop : (s.stop->is_cancelled() ? Abort::Cancelled : Abort::Stop));
         }
 
         STELLO_RETURN_OK_VOID();
@@ -591,7 +683,9 @@ AbortVoid Kernel<Tier>::split(
                 SplitStop flag(&node->point);
                 Searcher task = node->split_helpers.searcher(*state, flag);
                 task.split_task(node->split_helpers, &node->point, node->setup, node);
-                task.heartbeat_owner = static_cast<Searcher*>(host_ctx);
+                task.heartbeat_owner = (host_ctx != nullptr)
+                    ? static_cast<Searcher*>(host_ctx)
+                    : node->split_helpers.root_owner;
                 (void)node->run_loop(task, false);
                 node->split_helpers.finish(task);
             }
@@ -704,12 +798,58 @@ AbortVoid Kernel<Tier>::split(
         node.live_best.store(pack_live_best(best_move, best), std::memory_order_relaxed);
 
         const int32_t start_best_score = best;
+        const bool is_owner_thread = (s.thread_state == hb_owner->thread_state) || !hb_owner->owner_active;
+        constexpr int64_t kNoHardLimit = (std::numeric_limits<int64_t>::max)();
+        constexpr uint8_t kOwnerStop = 1U;
+        constexpr uint8_t kOwnerCancel = 2U;
+        const auto check_owner_stop = [&]() noexcept -> bool {
+            if (hb_owner->pending_exception.active()) {
+                return true;
+            }
+            if (s.owner_abort_state != nullptr && s.owner_abort_state->load(std::memory_order_relaxed) != 0U) {
+                return true;
+            }
+            if (!is_owner_thread) {
+                return false;
+            }
+            if (hb_owner->stop->is_cancelled()) {
+                if (hb_owner->owner_active && s.owner_abort_state != nullptr) {
+                    s.owner_abort_state->fetch_or(kOwnerCancel, std::memory_order_relaxed);
+                }
+                return true;
+            }
+            if (hb_owner->stop->is_move_now()
+                || (hb_owner != &s && hb_owner->hard_limit_ms < kNoHardLimit
+                    && hb_owner->elapsed_ms() >= hb_owner->hard_limit_ms))
+            {
+                if (hb_owner->owner_active && s.owner_abort_state != nullptr) {
+                    s.owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                }
+                return true;
+            }
+            return false;
+        };
+        const auto check_local_deadline = [&]() noexcept -> bool {
+            if (node.setup.hard_limit_ms >= kNoHardLimit) {
+                return false;
+            }
+            if (!is_owner_thread) {
+                return s.owner_abort_state != nullptr
+                    && (s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerStop) != 0U;
+            }
+            const Duration now = caller_clock();
+            const Duration el = (now > node.setup.start) ? (now - node.setup.start) : Duration::zero();
+            const int64_t elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(el).count();
+            if (elapsed_ms >= node.setup.hard_limit_ms) {
+                if ((s.owner_active || hb_owner->owner_active) && s.owner_abort_state != nullptr) {
+                    s.owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                }
+                return true;
+            }
+            return false;
+        };
         const auto stop_poll = [&]() noexcept {
-            const bool owner_stop = hb_owner->pending_exception.active()
-                || hb_owner->stop->is_cancelled()
-                || hb_owner->stop->is_move_now()
-                || (hb_owner != &s && hb_owner->elapsed_ms() >= hb_owner->hard_limit_ms);
-            if (owner_stop) {
+            if (check_owner_stop()) {
                 node.point.request_stop();
                 if (hb_owner->root_split_point != nullptr) {
                     hb_owner->root_split_point->request_stop();
@@ -717,13 +857,21 @@ AbortVoid Kernel<Tier>::split(
                 return;
             }
             if (!node.point.is_stopped()) {
-                const Duration now = caller_clock();
-                const Duration el = (now > node.setup.start) ? (now - node.setup.start) : Duration::zero();
-                const int64_t elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(el).count();
-                if (caller_stop->is_cancelled()
-                    || caller_stop->is_move_now()
+                const bool local_cancel = (is_owner_thread || caller_stop != hb_owner->stop)
+                    && caller_stop->is_cancelled();
+                const bool local_move_now = (is_owner_thread || caller_stop != hb_owner->stop)
+                    && caller_stop->is_move_now();
+                if (s.owner_active && s.owner_abort_state != nullptr) {
+                    if (local_cancel) {
+                        s.owner_abort_state->fetch_or(kOwnerCancel, std::memory_order_relaxed);
+                    } else if (local_move_now) {
+                        s.owner_abort_state->fetch_or(kOwnerStop, std::memory_order_relaxed);
+                    }
+                }
+                if (local_cancel
+                    || local_move_now
                     || (prev_split != nullptr && prev_split->stopped())
-                    || elapsed_ms >= node.setup.hard_limit_ms)
+                    || check_local_deadline())
                 {
                     node.point.request_stop();
                 }
@@ -746,10 +894,12 @@ AbortVoid Kernel<Tier>::split(
                     }
                 }
             }
-            try {
-                hb_owner->maybe_report_heartbeat();
-            } catch (...) {
-                capture_split_exception(*hb_owner, node.point, node.open);
+            if (is_owner_thread) {
+                try {
+                    hb_owner->maybe_report_heartbeat();
+                } catch (...) {
+                    capture_split_exception(*hb_owner, node.point, node.open);
+                }
             }
         };
 
@@ -783,16 +933,13 @@ AbortVoid Kernel<Tier>::split(
             const AbortStatus master_st = node.run_loop(s, true);
             if (master_st.is_err()) {
                 const Abort a = master_st.abort_reason();
-                const bool owner_stop = hb_owner->pending_exception.active()
-                    || hb_owner->stop->is_cancelled()
-                    || hb_owner->stop->is_move_now()
-                    || (hb_owner != &s && hb_owner->elapsed_ms() >= hb_owner->hard_limit_ms);
+                const bool owner_stop = check_owner_stop();
                 const bool external_stop = (a == Abort::Cancelled)
                     || owner_stop
-                    || caller_stop->is_cancelled()
-                    || caller_stop->is_move_now()
+                    || ((is_owner_thread || caller_stop != hb_owner->stop)
+                        && (caller_stop->is_cancelled() || caller_stop->is_move_now()))
                     || (prev_split != nullptr && prev_split->stopped())
-                    || (s.elapsed_ms() >= node.setup.hard_limit_ms);
+                    || check_local_deadline();
                 if (external_stop || !node.point.is_cut()) {
                     node.point.request_stop();
                     if (owner_stop && hb_owner->root_split_point != nullptr) {
@@ -819,14 +966,20 @@ AbortVoid Kernel<Tier>::split(
         if (has_master_abort) {
             STELLO_RETURN_ABORT_IN_STATUS(master_abort);
         }
-        if (caller_stop->is_cancelled() || hb_owner->stop->is_cancelled()) {
+        if (caller_stop->is_cancelled()
+            || (hb_owner->owner_active && s.owner_abort_state != nullptr
+                ? ((s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerCancel) != 0U)
+                : hb_owner->stop->is_cancelled()))
+        {
             STELLO_RETURN_ABORT_IN_STATUS(Abort::Cancelled);
         }
         if (!node.point.is_cut() && node.completed_count < wave_count) {
+            const bool is_mn = caller_stop->is_move_now()
+                || (hb_owner->owner_active && s.owner_abort_state != nullptr
+                    ? ((s.owner_abort_state->load(std::memory_order_relaxed) & kOwnerStop) != 0U)
+                    : hb_owner->stop->is_move_now());
             STELLO_RETURN_ABORT_IN_STATUS(
-                (caller_stop->is_move_now() || hb_owner->stop->is_move_now())
-                    ? Abort::Stop
-                    : (s.stop->is_cancelled() ? Abort::Cancelled : Abort::Stop));
+                is_mn ? Abort::Stop : (s.stop->is_cancelled() ? Abort::Cancelled : Abort::Stop));
         }
 
         pending &= ~node.completed_mask;
