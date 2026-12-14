@@ -26,7 +26,7 @@ You are executing **Phase 7: The Stello 7.0 Release** of `Plans/making-stello-7-
 
 ### Part A — Final Phase 7 Benchmarks & Release Matrix (Working Rule #1: Autonomous up to `24 h`)
 Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged into `Stello.Benchmark`'s output, CPU is idle, and external engine versions are accurately verified (`Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, `hash-bits=21`):
-1. Run the timed match batches (`starts-v6.txt`, `587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1` where supported). You may autonomously start any match or batch estimated up to **24 hours**, provided you state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting (ask the user first only if a batch is estimated `> 24 h`):
+1. Run the timed match batches (`starts-v6.txt`, `587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1` where supported). You may autonomously start any match or batch estimated up to **24 hours** (ask the user first only if a batch is estimated `> 24 h`). In the **final visible chat message** of every waiting turn (never collapsed mid-turn text), always report **(a) the just-finished match's exact result** (score %, W/D/L, Elo + 95 % CI, LOS, discs/g, NPS, actual duration) whenever one completed, AND **(b) the newly started match's purpose, start time, estimated duration, and estimated end time**:
    - Opponents (`1t`): `v1`, `v2`, `v4`, `v5`, `v6`, `egaroucid-cpp`, `edax`, `edax-avx`.
    - Opponents (`8t`): `v4`, `v5`, `v6`, `egaroucid-cpp`, `edax`, `edax-avx`.
    - Score all timed matches using **standard Elo**.

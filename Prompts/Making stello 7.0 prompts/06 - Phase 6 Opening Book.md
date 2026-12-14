@@ -58,7 +58,7 @@ You are executing **Phase 6: Opening Book** of `Plans/making-stello-7-0-plan.md`
 ## 3. Bounded Discovery & Working Rule #1
 
 - **Bounded evidence-gated discovery:** Improvements to `BookExpander` priority, `exit-repair`, or offline `fill` coverage backed by `stats` / `compare` / independent panel diagnostics are welcome; do not modify C++ search/eval weights here.
-- **Long runs & matches (Working Rule #1):** You may autonomously start any test, match, or `BookTool` stage estimated up to **24 hours**, provided you state in chat **the purpose of the task, the estimated duration, and the estimated end time** before starting. If a `60 s/leaf` `recalc` / `calclib` / `expand` stage to `10,000` positions is estimated **`> 24 h`**, present stage time estimates and get explicit user go first, and use checkpointing (`--resume` / `.devcache.txt`) safely.
+- **Long runs & visible chat reporting (Working Rule #1):** You may autonomously start any test, match, or `BookTool` stage estimated up to **24 hours**. In the **final visible chat message** of every waiting turn (never collapsed mid-turn text), always report **(a) the just-finished stage/match's exact result & actual duration** whenever one completed, AND **(b) the newly started stage/match's purpose, start time, estimated duration, and estimated end time**. If a `60 s/leaf` `recalc` / `calclib` / `expand` stage to `10,000` positions is estimated **`> 24 h`**, present stage time estimates and get explicit user go first, and use checkpointing (`--resume` / `.devcache.txt`) safely.
 
 ---
 

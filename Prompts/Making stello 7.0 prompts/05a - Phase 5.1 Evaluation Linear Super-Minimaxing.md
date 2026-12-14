@@ -24,7 +24,7 @@ You are executing **Phase 5 Item 1 (`5.1`: Super-Minimaxing of the Current Linea
 
 ## 2. Phase 5.1 Checklist (`making-stello-7-0-plan.md` Item 1A–1D)
 
-Always stage `clang-release\stello_engine.dll` before data generation, MPC calibration, or match runs, check CPU/GPU idle state first, and before starting any test, match, training, or data-generation run estimated up to **24 hours**, state in chat **the purpose of the test/match, the estimated duration, and the estimated end time** (ask the user first with a numbered menu + time/disk estimates only if estimated `> 24 h`)!
+Always stage `clang-release\stello_engine.dll` before data generation, MPC calibration, or match runs, and check CPU/GPU idle state first. You may autonomously start any test, match, training, or data-generation run estimated up to **24 hours** (ask the user first with a numbered menu + time/disk estimates only if estimated `> 24 h`). In the **final visible chat message** of every waiting turn (never collapsed mid-turn text), always report **(a) the just-finished run's exact result & actual duration** whenever one completed, AND **(b) the newly started run's purpose, start time, estimated duration, and estimated end time**!
 
 1. **Audit existing data assets first:** Check `Training data/` disk usage, `stello-bin-v6`, `stello-v6-flagship` (`237.45M` Tier 2 shards), and what `d14`/`d16`/self-play bottlenecks exist before generating Tier 3 data.
 2. **1A — Tier 3+ corpus expansion & deeper teacher generation:**

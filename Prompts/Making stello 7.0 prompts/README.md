@@ -43,9 +43,15 @@ Start a **fresh conversation (fresh agent)** for every prompt below so each phas
   3. **Switch discipline:** Implemented cleanly behind a temporary `SearchOptions` (`opt=`) switch before A/B testing, and completely removed/reverted if rejected.
   4. **Scope & long-run rule:** Out-of-phase ideas (e.g., an evaluation idea spotted during Speed/Search) are logged under **`Deferred / Future Ideas`** in `Plans/making-stello-7-0-findings.md` instead of crossing phase boundaries, and any test/match/training run up to `24 h` must announce purpose, estimated duration, and estimated end time in chat before starting (`> 24 h` requires explicit user approval first).
 
-### C. Working Rule #1 (Long Runs & Equal-Idle Machine Discipline)
-- The agent may autonomously start **any test, benchmark, match, training, or book-build run estimated to last up to 24 hours**, provided it first states in chat **the purpose of the test/match, the estimated duration, and the estimated end time** before starting the task.
-- Only runs estimated to exceed **24 hours** require presenting a numbered list with time estimates and waiting for the user's explicit go first.
+### C. Working Rule #1 (Long Runs, Mandatory Visible Chat Reporting, & Equal-Idle Discipline)
+- The agent may autonomously start **any test, benchmark, match, training, or book-build run estimated to last up to 24 hours**. Only runs estimated to exceed **24 hours** require presenting a numbered list with time estimates and waiting for the user's explicit go first.
+- **MANDATORY VISIBLE CHAT REPORTING (NEVER COLLAPSE OR SKIP):** In Antigravity, any text emitted alongside tool calls is collapsed inside `Worked for Xs >`. Therefore, the **final visible reply** of every turn where you pause to wait on a background run MUST contain both of the following sections as applicable (never write a bare `"<name> is running in the background"` message, and never drop the previous run's result when chaining directly into the next run!):
+  - **If a previous test/match just finished in this turn:**
+    - `Finished: <name> (<actual duration>) — <score %, W/D/L, Elo (95% CI), LOS, discs/g, NPS | or nodes, time, NPS, delta vs control>`
+  - **Whenever starting a new background test/match/training/book run:**
+    - `Started: <name>`
+    - `Purpose: <1-line reason / gate / hypothesis>`
+    - `Start time: <HH:MM> | Estimated duration: <~Xh Ym> | Estimated end: <HH:MM>`
 - For every benchmark/match/training run (short or long), verify an **idle CPU/GPU** first, run nothing heavy concurrently, stage equal-compiler `clang-release\stello_engine.dll`, and preserve `.games.jsonl` `--resume` logs.
 
 ### D. Periodic Edax AVX Checkpoints
