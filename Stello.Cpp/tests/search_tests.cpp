@@ -3239,4 +3239,354 @@ STELLO_TEST(phase7_p3_item6_root_scout_witness_preserved_on_wide_abort_1t) {
     }
 }
 
+STELLO_TEST(phase7_p4_item1b_below_14e_requires_sel_exact_and_publishes_sel_exact) {
+    // Build a deterministic 14-empty position from initial play.
+    Board b14 = Board::initial();
+    Player p14 = Player::Black;
+    uint64_t rng = 0x7041'BEEF'1234'5678ULL;
+    while (b14.empty_count() > 14) {
+        uint64_t lm = b14.legal_moves(p14);
+        if (lm == 0) {
+            p14 = opponent(p14);
+            lm = b14.legal_moves(p14);
+            STELLO_CHECK(lm != 0);
+        }
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        const uint32_t k = static_cast<uint32_t>(rng % static_cast<uint64_t>(std::popcount(lm)));
+        for (uint32_t i = 0; i < k; ++i) {
+            lm &= (lm - 1ULL);
+        }
+        b14 = b14.play_unchecked(p14, static_cast<uint32_t>(std::countr_zero(lm)));
+        p14 = opponent(p14);
+    }
+    if (b14.legal_moves(p14) == 0) {
+        p14 = opponent(p14);
+    }
+    const uint64_t lm14 = b14.legal_moves(p14);
+    STELLO_CHECK(lm14 != 0);
+    const uint32_t mv0 = static_cast<uint32_t>(std::countr_zero(lm14));
+    const Board b13 = b14.play_unchecked(p14, mv0);
+    const Player p13 = opponent(p14);
+    STELLO_CHECK_EQ(b13.empty_count(), uint32_t{13});
+
+    const int32_t truth13 = search::SearchEngine(16).search_simple(b13, p13, SearchLimits::solve()).score;
+    const int32_t truth14 = search::SearchEngine(16).search_simple(b14, p14, SearchLimits::solve()).score;
+    const int32_t bogus13 = (truth13 > 0) ? -60 : 60;
+
+    // 1. Preload bogus selective (< SEL_EXACT) entry at 13e: both exact and selective callers (< 14e) must ignore it
+    //    and selective callers must publish completed < 14e exits as SEL_EXACT.
+    for (const int32_t stage : {0, 1}) {
+        search::SearchEngine eng(16);
+        auto s = eng.searcher({}, search::no_stop(), 13);
+        s.end_mpc_stage = stage;
+        const uint64_t own = b13.discs(p13);
+        const uint64_t opp = b13.discs(opponent(p13));
+        s.endgame_table->store_bounds_at_root(
+            own, opp, search::ENDGAME_TT_TAG, 13, /*selectivity=*/1, -64, 64, bogus13,
+            static_cast<int32_t>(std::countr_zero(b13.legal_moves(p13))), 13);
+#if STELLO_ABORT_EXCEPTIONS
+        const int32_t sc = s.end_window(own, opp, -64, 64, 13, false);
+#else
+        const auto boxed = s.end_window(own, opp, -64, 64, 13, false);
+        STELLO_CHECK(boxed.is_ok());
+        const int32_t sc = boxed.value;
+#endif
+        STELLO_CHECK_EQ(sc, truth13);
+        const auto stored = s.endgame_table->get_at_root(own, opp, search::ENDGAME_TT_TAG, 13);
+        STELLO_CHECK(stored.has_value());
+        STELLO_CHECK_EQ(stored->selectivity, search::SEL_EXACT);
+        STELLO_CHECK_EQ(static_cast<int32_t>(stored->lower), truth13);
+        STELLO_CHECK_EQ(static_cast<int32_t>(stored->upper), truth13);
+    }
+
+    // 2. Preload bogus selective (< SEL_EXACT) entry for a 13e child under a 14e parent: ETC must ignore it.
+    {
+        search::SearchEngine eng(16);
+        auto s = eng.searcher({}, search::no_stop(), 14);
+        s.end_mpc_stage = 1;
+        const uint64_t own14 = b14.discs(p14);
+        const uint64_t opp14 = b14.discs(opponent(p14));
+        const uint64_t own13 = b13.discs(p13);
+        const uint64_t opp13 = b13.discs(opponent(p13));
+        // Store bogus child upper = -64 => parent low_bound = +64 (would falsely cut off any alpha < 64 if accepted).
+        s.endgame_table->store_bounds_at_root(
+            own13, opp13, search::ENDGAME_TT_TAG, 13, /*selectivity=*/2, -64, -64, -64, -1, 14);
+        const int32_t probe_alpha = truth14;
+#if STELLO_ABORT_EXCEPTIONS
+        const int32_t sc = s.end_deep(own14, opp14, probe_alpha, 14, false, lm14);
+#else
+        const auto boxed = s.end_deep(own14, opp14, probe_alpha, 14, false, lm14);
+        STELLO_CHECK(boxed.is_ok());
+        const int32_t sc = boxed.value;
+#endif
+        STELLO_CHECK(sc <= probe_alpha);
+    }
+}
+
+STELLO_TEST(phase7_p4_item4_two_entry_root_certificate_and_guards) {
+    // 1. Real 16e position: Solve populates root + child SEL_EXACT entries; re-query hits in 1 node.
+    Board b16 = Board::initial();
+    Player p16 = Player::Black;
+    uint64_t rng = 0x7044'CAFE'5678'1234ULL;
+    while (b16.empty_count() > 16) {
+        uint64_t lm = b16.legal_moves(p16);
+        if (lm == 0) {
+            p16 = opponent(p16);
+            lm = b16.legal_moves(p16);
+        }
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        const uint32_t k = static_cast<uint32_t>(rng % static_cast<uint64_t>(std::popcount(lm)));
+        for (uint32_t i = 0; i < k; ++i) {
+            lm &= (lm - 1ULL);
+        }
+        b16 = b16.play_unchecked(p16, static_cast<uint32_t>(std::countr_zero(lm)));
+        p16 = opponent(p16);
+    }
+    if (b16.legal_moves(p16) == 0) {
+        p16 = opponent(p16);
+    }
+    STELLO_CHECK(std::popcount(b16.legal_moves(p16)) >= 2);
+
+    search::SearchEngine eng(16);
+    const SearchResult cold = eng.search_simple(b16, p16, SearchLimits::solve());
+    STELLO_CHECK(cold.kind == ScoreKind::Exact);
+    STELLO_CHECK(cold.nodes > 1);
+    STELLO_CHECK(cold.mv.square.has_value());
+
+    // Re-query in Solve and TimePerMove modes -> 1-node exact certificate hit.
+    const SearchResult warm_solve = eng.search_simple(b16, p16, SearchLimits::solve());
+    STELLO_CHECK_EQ(warm_solve.nodes, uint64_t{1});
+    STELLO_CHECK(warm_solve.kind == ScoreKind::Exact);
+    STELLO_CHECK_EQ(warm_solve.score, cold.score);
+    STELLO_CHECK(warm_solve.mv == cold.mv);
+
+    const SearchResult warm_timed = eng.search_simple(b16, p16, SearchLimits::time_per_move_ms(500));
+    STELLO_CHECK_EQ(warm_timed.nodes, uint64_t{1});
+    STELLO_CHECK(warm_timed.kind == ScoreKind::Exact);
+    STELLO_CHECK_EQ(warm_timed.score, cold.score);
+    STELLO_CHECK(warm_timed.mv == cold.mv);
+
+    // FixedDepth must bypass the certificate shortcut.
+    const SearchResult fd = eng.search_simple(b16, p16, SearchLimits::fixed_depth(4));
+    STELLO_CHECK(fd.nodes > 1);
+    STELLO_CHECK(fd.kind == ScoreKind::Heuristic);
+    STELLO_CHECK_EQ(fd.depth, 4);
+
+    // only_moves (restricted root) must bypass the certificate shortcut.
+    const uint64_t other_legal = b16.legal_moves(p16) & ~cold.mv.square->bit();
+    STELLO_CHECK(other_legal != 0);
+    const uint64_t only_other = uint64_t{1} << std::countr_zero(other_legal);
+    const auto restricted = eng.search(b16, p16, SearchLimits::solve(), {}, search::no_stop(), only_other);
+    STELLO_CHECK(restricted.ok);
+    STELLO_CHECK(restricted.result.mv.square.has_value());
+    STELLO_CHECK_EQ(restricted.result.mv.square->bit(), only_other);
+    STELLO_CHECK(restricted.result.nodes > 1);
+
+    // Pre-cancelled StopSignal must return Cancelled even with a warm certificate.
+    search::SearchSignals cancel_sig;
+    cancel_sig.cancel();
+    const auto cancelled = eng.search(b16, p16, SearchLimits::solve(), {}, cancel_sig);
+    STELLO_CHECK(!cancelled.ok);
+    STELLO_CHECK(cancelled.error == search::SearchError::Cancelled);
+
+    // 2. Conflicting child upper != -U or selective child must NOT trigger 1-node shortcut.
+    {
+        search::SearchEngine eng2(16);
+        auto s = eng2.searcher({}, search::no_stop(), 16);
+        const uint64_t own = b16.discs(p16);
+        const uint64_t opp = b16.discs(opponent(p16));
+        const int32_t m = static_cast<int32_t>(cold.mv.square->index());
+        const uint64_t f = bits::flips(own, opp, static_cast<uint32_t>(m));
+        const uint64_t co = opp ^ f;
+        const uint64_t cp = own ^ f ^ (uint64_t{1} << m);
+        // Root claims upper = cold.score, child claims upper = -cold.score + 2 (mismatch).
+        s.endgame_table->store_bounds_at_root(own, opp, search::ENDGAME_TT_TAG, 16, search::SEL_EXACT, cold.score, cold.score, cold.score, m, 16);
+        s.endgame_table->store_bounds_at_root(co, cp, search::ENDGAME_TT_TAG, 15, search::SEL_EXACT, -cold.score + 2, -cold.score + 2, -cold.score + 2, -1, 16);
+        const SearchResult res = eng2.search_simple(b16, p16, SearchLimits::solve());
+        STELLO_CHECK(res.nodes > 1);
+        STELLO_CHECK_EQ(res.score, cold.score);
+    }
+
+    // 3. Pass-child board (opponent has no legal moves after m): must NOT trigger 1-node shortcut.
+    {
+        const auto pass_positions = load_bench_file("endgame-random-pass.txt");
+        Board pass_b = Board::initial();
+        Player pass_p = Player::Black;
+        int32_t pass_mv = -1;
+        for (const auto& bp : pass_positions) {
+            if (bp.board.empty_count() > 14) {
+                continue;
+            }
+            uint64_t lm = bp.board.legal_moves(bp.player);
+            if (std::popcount(lm) < 2) {
+                continue;
+            }
+            while (lm != 0) {
+                const uint32_t sq = static_cast<uint32_t>(std::countr_zero(lm));
+                lm &= (lm - 1ULL);
+                const Board ch = bp.board.play_unchecked(bp.player, sq);
+                if (ch.legal_moves(opponent(bp.player)) == 0 && ch.legal_moves(bp.player) != 0) {
+                    pass_b = bp.board;
+                    pass_p = bp.player;
+                    pass_mv = static_cast<int32_t>(sq);
+                    break;
+                }
+            }
+            if (pass_mv >= 0) {
+                break;
+            }
+        }
+        STELLO_CHECK(pass_mv >= 0);
+        const uint32_t emp = pass_b.empty_count();
+        const int32_t truth = search::SearchEngine(16).search_simple(pass_b, pass_p, SearchLimits::solve()).score;
+        const int32_t bogus = (truth > 0) ? -40 : 40;
+        search::SearchEngine eng3(16);
+        auto s = eng3.searcher({}, search::no_stop(), emp);
+        const uint64_t own = pass_b.discs(pass_p);
+        const uint64_t opp = pass_b.discs(opponent(pass_p));
+        const uint64_t f = bits::flips(own, opp, static_cast<uint32_t>(pass_mv));
+        const uint64_t co = opp ^ f;
+        const uint64_t cp = own ^ f ^ (uint64_t{1} << pass_mv);
+        STELLO_CHECK_EQ(bits::legal_moves(co, cp), uint64_t{0});
+        s.endgame_table->store_bounds_at_root(own, opp, search::ENDGAME_TT_TAG, static_cast<int32_t>(emp), search::SEL_EXACT, bogus, bogus, bogus, pass_mv, emp);
+        s.endgame_table->store_bounds_at_root(co, cp, search::ENDGAME_TT_TAG, static_cast<int32_t>(emp - 1), search::SEL_EXACT, -bogus, -bogus, -bogus, -1, emp);
+        const SearchResult res = eng3.search_simple(pass_b, pass_p, SearchLimits::solve());
+        STELLO_CHECK(res.nodes > 1);
+        STELLO_CHECK_EQ(res.score, truth);
+    }
+}
+
+STELLO_TEST(phase7_p4_item7ab_fail_low_preserves_wld_witness_and_boundary_64) {
+    // 1. End-to-end interrupted Pass-2 Exact fail-low: move 0 fails low (<= alpha = 60), abort fires on move 1 ->
+    //    existing WinLossDraw witness best.mv is preserved AND root_moves order is not scrambled.
+    {
+        const auto [board, player] = find_bench_pos("ffo-40-59.txt", "40");
+        const int32_t empties = static_cast<int32_t>(board.empty_count());
+        uint64_t lm = board.legal_moves(player);
+        std::array<int32_t, 2> rm{};
+        rm[0] = static_cast<int32_t>(std::countr_zero(lm));
+        lm &= (lm - 1ULL);
+        rm[1] = static_cast<int32_t>(std::countr_zero(lm));
+
+        search::SearchEngine eng(16);
+        uint64_t after_mv0 = 0;
+        {
+            std::array<int32_t, 1> rm0 = {rm[0]};
+            search::Best b0{rm[1], 2, ScoreKind::WinLossDraw, empties};
+            auto s = eng.searcher({}, search::no_stop(), board.empty_count());
+            s.end_mpc_stage = 0;
+#if STELLO_ABORT_EXCEPTIONS
+            const auto r0 = s.solve_root(board, player, 40, 44, ScoreKind::Exact, rm0, b0);
+#else
+            const auto boxed = s.solve_root(board, player, 40, 44, ScoreKind::Exact, rm0, b0);
+            STELLO_CHECK(boxed.is_ok());
+            const auto r0 = boxed.value;
+#endif
+            STELLO_CHECK(r0.score <= 40);
+            STELLO_CHECK_EQ(b0.mv, rm[1]);
+            STELLO_CHECK_EQ(b0.score, 2);
+            STELLO_CHECK(b0.kind == ScoreKind::WinLossDraw);
+            after_mv0 = s.nodes;
+        }
+        STELLO_CHECK(after_mv0 > 0);
+        {
+            eng.clear_hash();
+            std::array<int32_t, 2> rm_copy = rm;
+            search::Best best{rm[1], 2, ScoreKind::WinLossDraw, empties};
+            struct BudgetStop final : public search::StopSignal {
+                const search::Searcher* searcher{nullptr};
+                uint64_t limit{0};
+                BudgetStop(const search::Searcher* s, uint64_t lim) noexcept : searcher(s), limit(lim) {}
+                bool is_cancelled() const noexcept override { return false; }
+                bool is_move_now() const noexcept override {
+                    return searcher != nullptr && searcher->nodes >= limit;
+                }
+            } stop(nullptr, after_mv0 + 2048);
+            auto s = eng.searcher({}, stop, board.empty_count());
+            stop.searcher = &s;
+            s.end_mpc_stage = 0;
+            bool stopped = false;
+#if STELLO_ABORT_EXCEPTIONS
+            try {
+                (void)s.solve_root(board, player, 40, 44, ScoreKind::Exact, rm_copy, best);
+            } catch (search::Abort a) {
+                stopped = (a == search::Abort::Stop);
+            }
+#else
+            const auto st = s.solve_root(board, player, 40, 44, ScoreKind::Exact, rm_copy, best);
+            stopped = st.is_err() && st.abort_reason() == search::Abort::Stop;
+#endif
+            STELLO_CHECK(stopped);
+            STELLO_CHECK_EQ(best.mv, rm[1]);
+            STELLO_CHECK(best.kind == ScoreKind::WinLossDraw);
+            STELLO_CHECK_EQ(rm_copy[0], rm[0]);
+            STELLO_CHECK_EQ(rm_copy[1], rm[1]);
+        }
+    }
+
+    // 3. +64 boundary wipeout exact solve across WLD + Pass-2 Exact (beta = min(65, root_hi + 1)).
+    {
+        // Construct a 6-empty board where Black can wipe out White cleanly (+64) or play another move.
+        const auto wipe = Board::parse(
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXXX"
+            "XXXXXXOO"
+            "XX------");
+        STELLO_CHECK(wipe.has_value());
+        STELLO_CHECK_EQ(exact_minimax(*wipe, Player::Black, false), 64);
+        search::SearchEngine eng(14);
+        const SearchResult res_solve = eng.search_simple(*wipe, Player::Black, SearchLimits::solve());
+        STELLO_CHECK(res_solve.kind == ScoreKind::Exact);
+        STELLO_CHECK_EQ(res_solve.score, 64);
+        eng.clear_hash();
+        const SearchResult res_timed = eng.search_simple(*wipe, Player::Black, SearchLimits::time_per_move_ms(500));
+        STELLO_CHECK(res_timed.kind == ScoreKind::Exact);
+        STELLO_CHECK_EQ(res_timed.score, 64);
+    }
+
+    // 4. Low-empty (<= 9e) cross-tier differential check vs exact_minimax (including last4/last3 true empties3).
+    {
+        const cpu::CpuTier saved = cpu::active_tier();
+        struct RestoreTier {
+            cpu::CpuTier t;
+            ~RestoreTier() { (void)cpu::set_forced_tier(t); }
+        } restore{saved};
+
+        std::vector<cpu::CpuTier> tiers = {cpu::CpuTier::Portable};
+        if (cpu::has_avx2_bmi2()) { tiers.push_back(cpu::CpuTier::V3); }
+        if (cpu::has_avx512_v4()) { tiers.push_back(cpu::CpuTier::V4); }
+
+        const auto low_positions = load_bench_file("endgame-random-low.txt");
+        STELLO_CHECK(low_positions.size() >= 40);
+        for (size_t i = 0; i < 40; ++i) {
+            const auto& bp = low_positions[i];
+            if (bp.board.empty_count() > 9) {
+                continue;
+            }
+            const int32_t truth = exact_minimax(bp.board, bp.player, false);
+            uint64_t ref_nodes = 0;
+            for (const cpu::CpuTier tier : tiers) {
+                STELLO_CHECK(cpu::set_forced_tier(tier));
+                search::SearchEngine eng(12);
+                const SearchResult res = eng.search_simple(bp.board, bp.player, SearchLimits::solve());
+                STELLO_CHECK(res.kind == ScoreKind::Exact);
+                STELLO_CHECK_EQ(res.score, truth);
+                if (ref_nodes == 0) {
+                    ref_nodes = res.nodes;
+                } else {
+                    STELLO_CHECK_EQ(res.nodes, ref_nodes);
+                }
+            }
+        }
+    }
+}
+
 } // namespace stello::tests

@@ -274,8 +274,9 @@ AbortResult<int32_t> Kernel<Tier>::end_window(
 
     int32_t hash_move = -1;
     const uint8_t req_sel = (s.end_mpc_stage > 0) ? static_cast<uint8_t>(s.end_mpc_stage) : SEL_EXACT;
+    const uint8_t sub_sel = (empties < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel;
     if (const auto entry = s.endgame_table->get_at_root(own, opponent, ENDGAME_TT_TAG, s.root_empties)) {
-        if (static_cast<int32_t>(entry->depth) >= empties && entry->selectivity >= req_sel) {
+        if (static_cast<int32_t>(entry->depth) >= empties && entry->selectivity >= sub_sel) {
             const int32_t lo = static_cast<int32_t>(entry->lower);
             const int32_t hi = static_cast<int32_t>(entry->upper);
             if (lo == hi) {
@@ -320,10 +321,11 @@ AbortResult<int32_t> Kernel<Tier>::end_window(
     uint64_t done = 0;
 
     if (empties >= END_ETC_MIN_EMPTIES) {
+        const uint8_t child_sel = (empties - 1 < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel;
         for (const auto& mv : moves) {
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
             if (const auto entry = s.endgame_table->get_at_root(child_own, child_opponent, ENDGAME_TT_TAG, s.root_empties)) {
-                if (static_cast<int32_t>(entry->depth) >= empties - 1 && entry->selectivity >= req_sel) {
+                if (static_cast<int32_t>(entry->depth) >= empties - 1 && entry->selectivity >= child_sel) {
                     if (entry->upper < TT_SCORE_MAX) {
                         const int32_t low_bound = -static_cast<int32_t>(entry->upper);
                         if (low_bound >= beta) {
@@ -399,7 +401,7 @@ AbortResult<int32_t> Kernel<Tier>::end_window(
     }
 
     s.endgame_table->store_bounds_at_root(
-        own, opponent, ENDGAME_TT_TAG, empties, req_sel, alpha_start, beta, best, best_move, s.root_empties,
+        own, opponent, ENDGAME_TT_TAG, empties, sub_sel, alpha_start, beta, best, best_move, s.root_empties,
         search_cost(s.nodes - nodes_start));
     STELLO_RETURN_OK_R(int32_t, best);
 }
@@ -444,8 +446,9 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
 
     int32_t hash_move = -1;
     const uint8_t req_sel = (s.end_mpc_stage > 0) ? static_cast<uint8_t>(s.end_mpc_stage) : SEL_EXACT;
+    const uint8_t sub_sel = (empties < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel;
     if (const auto entry = s.endgame_table->get_at_root(own, opponent, ENDGAME_TT_TAG, s.root_empties)) {
-        if (static_cast<int32_t>(entry->depth) >= empties && entry->selectivity >= req_sel) {
+        if (static_cast<int32_t>(entry->depth) >= empties && entry->selectivity >= sub_sel) {
             const int32_t lo = static_cast<int32_t>(entry->lower);
             const int32_t hi = static_cast<int32_t>(entry->upper);
             if (lo > TT_SCORE_MIN && lo > alpha) {
@@ -479,6 +482,7 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
 
     const bool use_etc = (empties >= END_ETC_MIN_EMPTIES);
     if (use_etc) {
+        const uint8_t child_sel = (empties - 1 < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel;
         for (const auto& mv : moves) {
             const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
             s.endgame_table->prefetch(child_own, child_opponent, ENDGAME_TT_TAG);
@@ -488,7 +492,7 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
             const auto entry = s.endgame_table->get_at_root(child_own, child_opponent, ENDGAME_TT_TAG, s.root_empties);
             if (!entry.has_value()
                 || static_cast<int32_t>(entry->depth) < empties - 1
-                || entry->selectivity < req_sel)
+                || entry->selectivity < child_sel)
             {
                 continue;
             }
@@ -609,7 +613,7 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
     }
 
     s.endgame_table->store_bounds_at_root(
-        own, opponent, ENDGAME_TT_TAG, empties, req_sel, alpha, alpha + 1, best, best_move, s.root_empties,
+        own, opponent, ENDGAME_TT_TAG, empties, sub_sel, alpha, alpha + 1, best, best_move, s.root_empties,
         search_cost(s.nodes - nodes_start));
     STELLO_RETURN_OK_R(int32_t, best);
 }
@@ -837,6 +841,7 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
 
     const int32_t next_empties = empties - 1;
     const bool child_is_fast = (next_empties <= END_FAST_EMPTIES);
+    const bool allow_local_write = (s.end_mpc_stage == 0) || (empties <= SEL_END_LOCAL_EMPTIES);
     int32_t best = -END_INFINITY;
     uint64_t done = 0;
 
@@ -874,13 +879,13 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
                 if (score > best) {
                     best = score;
                     if (alpha < best) {
-                        if (s.end_mpc_stage == 0) {
+                        if (allow_local_write) {
                             s.endgame->local.set(slot, child_own, child_opponent, best, 64);
                         }
                         STELLO_RETURN_OK_R(int32_t, best);
                     }
                 }
-                if (s.end_mpc_stage == 0) {
+                if (allow_local_write) {
                     s.endgame->local.set(slot, child_own, child_opponent, -64, score);
                 }
                 done |= uint64_t{1} << mv.square;
@@ -889,9 +894,19 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
 
             mv.value = edax_fast_value(mv.square, child_opponent, replies, pot, par, parity_w);
         }
-    } else if (s.end_mpc_stage == 0) {
+    } else {
         const auto [child_own, child_opponent] = child_pos(own, opponent, moves[0]);
-        moves[0].slot = static_cast<uint16_t>(s.endgame->local.slot(child_own, child_opponent, next_empties));
+        const size_t slot = s.endgame->local.slot(child_own, child_opponent, next_empties);
+        moves[0].slot = static_cast<uint16_t>(slot);
+        const auto stored = s.endgame->local.get(slot);
+        if (stored.matches(child_own, child_opponent)) {
+            if (alpha < stored.lower) {
+                STELLO_RETURN_OK_R(int32_t, stored.lower);
+            }
+            if (stored.upper <= alpha) {
+                STELLO_RETURN_OK_R(int32_t, stored.upper);
+            }
+        }
     }
 
     const size_t undone = undone_first(moves, done);
@@ -910,13 +925,13 @@ AbortResult<int32_t> Kernel<Tier>::end_local(
         if (score > best) {
             best = score;
             if (alpha < best) {
-                if (s.end_mpc_stage == 0) {
+                if (allow_local_write) {
                     s.endgame->local.set(slot, child_own, child_opponent, best, 64);
                 }
                 break;
             }
         }
-        if (s.end_mpc_stage == 0) {
+        if (allow_local_write) {
             s.endgame->local.set(slot, child_own, child_opponent, -64, score);
         }
     }

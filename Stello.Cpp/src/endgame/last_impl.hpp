@@ -164,16 +164,16 @@ inline int32_t last3_fast(
     int32_t alpha,
     uint32_t p0,
     uint32_t p1,
-    uint32_t p2,
-    uint64_t empties4
+    uint32_t p2
 ) noexcept {
     using endgame::bits::FLIP_NEIGHBOURS;
     using endgame::bits::is_lone_empty;
     using endgame::bits::score_with_odd_empties;
 
-    if (is_lone_empty(p2, empties4)) {
+    const uint64_t empties3 = (uint64_t{1} << p0) | (uint64_t{1} << p1) | (uint64_t{1} << p2);
+    if (is_lone_empty(p2, empties3)) {
         std::swap(p2, p0);
-    } else if (is_lone_empty(p1, empties4)) {
+    } else if (is_lone_empty(p1, empties3)) {
         std::swap(p1, p0);
     }
 
@@ -275,7 +275,7 @@ inline int32_t last4_fast(
         if ((FLIP_NEIGHBOURS[p0] & o) != 0) {
             const uint64_t f = probe_flips_fast<Tier>(p, o, p0);
             if (f != 0) {
-                v = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p0), alpha, p1, p2, p3, empties);
+                v = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p0), alpha, p1, p2, p3);
                 if (alpha >= v) {
                     return v * pol;
                 }
@@ -285,7 +285,7 @@ inline int32_t last4_fast(
         if ((FLIP_NEIGHBOURS[p1] & o) != 0) {
             const uint64_t f = probe_flips_fast<Tier>(p, o, p1);
             if (f != 0) {
-                const int32_t g = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p1), alpha, p0, p2, p3, empties);
+                const int32_t g = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p1), alpha, p0, p2, p3);
                 if (alpha >= g) {
                     return g * pol;
                 }
@@ -298,7 +298,7 @@ inline int32_t last4_fast(
         if ((FLIP_NEIGHBOURS[p2] & o) != 0) {
             const uint64_t f = probe_flips_fast<Tier>(p, o, p2);
             if (f != 0) {
-                const int32_t g = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p2), alpha, p0, p1, p3, empties);
+                const int32_t g = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p2), alpha, p0, p1, p3);
                 if (alpha >= g) {
                     return g * pol;
                 }
@@ -311,7 +311,7 @@ inline int32_t last4_fast(
         if ((FLIP_NEIGHBOURS[p3] & o) != 0) {
             const uint64_t f = probe_flips_fast<Tier>(p, o, p3);
             if (f != 0) {
-                const int32_t g = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p3), alpha, p0, p1, p2, empties);
+                const int32_t g = last3_fast<Tier>(st, o ^ f, p ^ f ^ (uint64_t{1} << p3), alpha, p0, p1, p2);
                 const int32_t best = (g < v) ? g : v;
                 return best * pol;
             }
@@ -450,16 +450,16 @@ inline int32_t STELLO_VECTORCALL last3_fast_xmm(
     int32_t alpha,
     uint32_t p0,
     uint32_t p1,
-    uint32_t p2,
-    uint64_t empties4
+    uint32_t p2
 ) noexcept {
     using endgame::bits::FLIP_NEIGHBOURS;
     using endgame::bits::is_lone_empty;
     using endgame::bits::score_with_odd_empties;
 
-    if (is_lone_empty(p2, empties4)) {
+    const uint64_t empties3 = (uint64_t{1} << p0) | (uint64_t{1} << p1) | (uint64_t{1} << p2);
+    if (is_lone_empty(p2, empties3)) {
         std::swap(p2, p0);
-    } else if (is_lone_empty(p1, empties4)) {
+    } else if (is_lone_empty(p1, empties3)) {
         std::swap(p1, p0);
     }
 
@@ -565,7 +565,7 @@ inline int32_t STELLO_VECTORCALL last4_fast_xmm(
         if ((FLIP_NEIGHBOURS[p0] & o) != 0) {
             const __m128i fv = flips_v128_xmm<Tier>(op, p0);
             if (!_mm_testz_si128(fv, fv)) {
-                v = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p0), st, alpha, p1, p2, p3, empties);
+                v = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p0), st, alpha, p1, p2, p3);
                 if (alpha >= v) {
                     return v * pol;
                 }
@@ -575,7 +575,7 @@ inline int32_t STELLO_VECTORCALL last4_fast_xmm(
         if ((FLIP_NEIGHBOURS[p1] & o) != 0) {
             const __m128i fv = flips_v128_xmm<Tier>(op, p1);
             if (!_mm_testz_si128(fv, fv)) {
-                const int32_t g = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p1), st, alpha, p0, p2, p3, empties);
+                const int32_t g = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p1), st, alpha, p0, p2, p3);
                 if (alpha >= g) {
                     return g * pol;
                 }
@@ -588,7 +588,7 @@ inline int32_t STELLO_VECTORCALL last4_fast_xmm(
         if ((FLIP_NEIGHBOURS[p2] & o) != 0) {
             const __m128i fv = flips_v128_xmm<Tier>(op, p2);
             if (!_mm_testz_si128(fv, fv)) {
-                const int32_t g = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p2), st, alpha, p0, p1, p3, empties);
+                const int32_t g = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p2), st, alpha, p0, p1, p3);
                 if (alpha >= g) {
                     return g * pol;
                 }
@@ -601,7 +601,7 @@ inline int32_t STELLO_VECTORCALL last4_fast_xmm(
         if ((FLIP_NEIGHBOURS[p3] & o) != 0) {
             const __m128i fv = flips_v128_xmm<Tier>(op, p3);
             if (!_mm_testz_si128(fv, fv)) {
-                const int32_t g = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p3), st, alpha, p0, p1, p2, empties);
+                const int32_t g = last3_fast_xmm<Tier>(make_child_op_xmm<Tier>(swapped, fv, p3), st, alpha, p0, p1, p2);
                 const int32_t best = (g < v) ? g : v;
                 return best * pol;
             }
@@ -654,16 +654,17 @@ AbortResult<int32_t> Kernel<Tier>::last3(
     uint32_t p2,
     uint64_t empties4
 ) {
+    (void)empties4;
     detail::last::LastStats st{};
     int32_t score = 0;
 #if STELLO_HAS_X86_64_V3 && defined(__AVX2__)
     if constexpr (Tier != cpu::CpuTier::Portable) {
         const __m128i op = _mm_set_epi64x(static_cast<int64_t>(opponent), static_cast<int64_t>(own));
-        score = detail::last::last3_fast_xmm<Tier>(op, st, alpha, p0, p1, p2, empties4);
+        score = detail::last::last3_fast_xmm<Tier>(op, st, alpha, p0, p1, p2);
     } else
 #endif
     {
-        score = detail::last::last3_fast<Tier>(st, own, opponent, alpha, p0, p1, p2, empties4);
+        score = detail::last::last3_fast<Tier>(st, own, opponent, alpha, p0, p1, p2);
     }
     STELLO_TRY_VOID_I32(detail::last::flush_last_stats(s, st));
     STELLO_RETURN_OK_R(int32_t, score);

@@ -16,6 +16,7 @@
 # Updated 2026-11-30 (Plans/making-stello-6-0-findings.md, phase 6 track A1): built-in stello-eval.bin updated to Track A1 10M/d model (relabel + off-policy self-play/siblings + pairwise loss + egaroucid LR + coord-round); midgame d10 and FFO #40-44 signatures updated (5/5 FFO exact moves, scores, kinds, and depths unchanged).
 # Updated 2026-11-30 (Plans/making-stello-6-0-findings.md, phase 6 track A2): built-in stello-eval.bin updated to Track A2 10M/d model (stello16 + Format v4 2D mobility + post_k30_strict + coord-round); midgame d10 and FFO #40-44 signatures updated (5/5 FFO exact moves, scores, kinds, and depths unchanged).
 # Updated 2026-12-04 (Plans/making-stello-6-0-findings.md, phase 6 tier 2): built-in stello-eval.bin updated to Tier 2 flagship model (t2-a2-blended10m-k30.bin, 237.45M corpus, stello16 + Format v4 2D mobility + post_k30_strict + coord-round); midgame d10 and FFO #40-44 signatures updated (5/5 FFO exact scores, kinds, depths, and optimal moves preserved; tied-optimal #43 c7->g3 at -12).
+# Updated 2026-12-14 (Plans/making-stello-7-0-findings.md, phase 4 gate EG7): keep certified bounds below selective floor (Items 1a/1b), LocalTable count==1 pre-probe (Item 5a), true empties3 mask in last3_fast/last3_fast_xmm (Item 6), and solve_root fail-low/bound guards (Item 7a); 100/100 midgame signatures and all 105 moves, scores, kinds, and depths unchanged, FFO #40-44 node sum updated (101,050,301 -> 93,570,805, -7.40%).
 midgame.txt g01e48 depth=10 c4 -43 Heuristic 10 27654
 midgame.txt g01e42 depth=10 d2 568 Heuristic 10 37591
 midgame.txt g01e36 depth=10 b4 1425 Heuristic 10 30430
@@ -116,8 +117,8 @@ midgame.txt g20e42 depth=10 c2 -868 Heuristic 10 21201
 midgame.txt g20e36 depth=10 f8 -1093 Heuristic 10 8816
 midgame.txt g20e30 depth=10 f6 -2293 Heuristic 10 5375
 midgame.txt g20e26 depth=10 b2 -3193 Heuristic 10 16874
-ffo-40-59.txt 40 solve a2 38 Exact 20 11666969
-ffo-40-59.txt 41 solve h4 0 Exact 22 12570491
-ffo-40-59.txt 42 solve g2 6 Exact 22 23805832
-ffo-40-59.txt 43 solve g3 -12 Exact 23 43248469
-ffo-40-59.txt 44 solve d2 -14 Exact 23 9758540
+ffo-40-59.txt 40 solve a2 38 Exact 20 10237808
+ffo-40-59.txt 41 solve h4 0 Exact 22 11466841
+ffo-40-59.txt 42 solve g2 6 Exact 22 22643484
+ffo-40-59.txt 43 solve g3 -12 Exact 23 41429790
+ffo-40-59.txt 44 solve d2 -14 Exact 23 7792882

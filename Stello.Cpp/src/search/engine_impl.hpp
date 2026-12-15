@@ -62,7 +62,7 @@ inline void apply_solve_best(
     } else if (kind == ScoreKind::Exact) {
         if (proven_lower && score > 0) {
             best = Best{mv, score, ScoreKind::WinLossDraw, empties};
-        } else if (best.kind == ScoreKind::WinLossDraw) {
+        } else if (proven_lower && best.kind == ScoreKind::WinLossDraw) {
             // Keep WinLossDraw/empties until all moves finish, while retaining any strictly higher Exact move.
             best.mv = mv;
         }
@@ -130,6 +130,7 @@ SearchOutcome Kernel<Tier>::run(
     }
 
     s.ordering->clear_responses();
+    s.root_restricted = only_moves.has_value();
     std::array<int32_t, MAX_MOVES> root{};
     const size_t count = fill_moves(root, moves);
     std::span<int32_t> root_moves(root.data(), count);
@@ -173,6 +174,44 @@ AbortVoid Kernel<Tier>::iterate(
     s.hard_limit_ms = budget.hard_ms;
     s.end_mpc_stage = 0;
 
+    if (limits.mode() != TimeControlMode::FixedDepth && !s.root_restricted) {
+        const uint64_t own = board.discs(player);
+        const uint64_t opp = board.discs(opponent(player));
+        const uint64_t all_legal = legal_moves(own, opp);
+        if (root_moves.size() == static_cast<size_t>(std::popcount(all_legal))) {
+            if (const auto root_entry = s.endgame_table->get_at_root(own, opp, ENDGAME_TT_TAG, s.root_empties)) {
+                const int32_t u = static_cast<int32_t>(root_entry->upper);
+                const int32_t l = static_cast<int32_t>(root_entry->lower);
+                const int32_t m = static_cast<int32_t>(root_entry->mv);
+                if (static_cast<int32_t>(root_entry->depth) >= empties
+                    && root_entry->selectivity == SEL_EXACT
+                    && u >= -64 && u <= 64
+                    && l <= u
+                    && m >= 0 && m < 64
+                    && ((all_legal & (uint64_t{1} << m)) != 0ULL))
+                {
+                    const uint64_t f = flips(own, opp, static_cast<uint32_t>(m));
+                    const uint64_t child_own = opp ^ f;
+                    const uint64_t child_opp = own ^ f ^ (uint64_t{1} << m);
+                    if (legal_moves(child_own, child_opp) != 0ULL) {
+                        if (const auto child_entry = s.endgame_table->get_at_root(child_own, child_opp, ENDGAME_TT_TAG, s.root_empties)) {
+                            if (static_cast<int32_t>(child_entry->depth) >= empties - 1
+                                && child_entry->selectivity == SEL_EXACT
+                                && static_cast<int32_t>(child_entry->lower) <= static_cast<int32_t>(child_entry->upper)
+                                && static_cast<int32_t>(child_entry->upper) == -u)
+                            {
+                                STELLO_TRY_VOID_IN_STATUS(s.count_node());
+                                best = Best{m, u, ScoreKind::Exact, empties};
+                                s.report(empties, m, m, u, ScoreKind::Exact);
+                                STELLO_RETURN_OK_VOID();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (limits.mode() != TimeControlMode::Solve) {
         bool done = false;
         if (s.helpers.has_value()) {
@@ -203,6 +242,7 @@ AbortVoid Kernel<Tier>::iterate(
     int64_t stage4_ms = 0;
     int32_t stage4_score = 0;
     bool has_stage4 = false;
+    bool has_stage4_est = false;
     int64_t solver_t0 = 0;
     int64_t tpg_wld_max_span = -1;
     int64_t tpg_exact_hard_cap = (std::numeric_limits<int64_t>::max)();
@@ -232,6 +272,7 @@ AbortVoid Kernel<Tier>::iterate(
             if (stage == 4) {
                 stage4_ms = (std::max<int64_t>)(s.elapsed_ms() - st_t0, 0);
                 stage4_score = stage_res.score;
+                has_stage4_est = true;
             }
             best = Best{
                 stage_res.mv,
@@ -314,7 +355,7 @@ AbortVoid Kernel<Tier>::iterate(
     std::array<RootMoveBounds, MAX_MOVES> root_bounds{};
     int32_t root_stab_lo = -64;
     int32_t root_stab_hi = 64;
-    if (limits.mode() == TimeControlMode::Solve) {
+    if (limits.mode() != TimeControlMode::FixedDepth) {
         const uint64_t own_d = board.discs(player);
         const uint64_t opp_d = board.discs(opponent(player));
         root_stab_hi = 64 - 2 * static_cast<int32_t>(std::popcount(stable_of(opp_d, own_d)));
@@ -354,9 +395,9 @@ AbortVoid Kernel<Tier>::iterate(
             }
             const int32_t step = (retry == 0) ? 8 : 130;
             if (res.score <= a) {
-                dom_hi = (std::min)(dom_hi, res.score);
-                a = (std::max)(dom_lo - 1, res.score - step);
-                b = (std::min)(root_hi + 1, dom_hi + 1);
+                dom_hi = root_hi;
+                a = (std::max)(dom_lo - 1, dom_hi - step);
+                b = (std::min)(65, dom_hi + 1);
             } else {
                 dom_lo = (std::max)(dom_lo, res.score);
                 a = dom_lo - 1;
@@ -418,8 +459,64 @@ AbortVoid Kernel<Tier>::iterate(
         }
     }
 
+    if (has_stage4_est) {
+        int32_t dom_lo = (wld.score > 0) ? (std::max)(wld.score, root_stab_lo) : root_stab_lo;
+        int32_t dom_hi = (wld.score > 0) ? root_hi : (std::min)(wld.score, root_hi);
+        if (dom_lo > dom_hi) {
+            dom_lo = dom_hi;
+        }
+        int32_t est = ((stage4_score >= 0 ? stage4_score + 1 : stage4_score - 1) / 2) * 2;
+        est = std::clamp(est, dom_lo, dom_hi);
+        int32_t a = (std::max)(dom_lo - 1, est - 2);
+        int32_t b = (std::min)(65, (std::min)(dom_hi + 1, est + 2));
+        if (a >= b) {
+            a = dom_lo - 1;
+            b = (std::min)(65, dom_hi + 1);
+        }
+        for (int32_t retry = 0; retry < 4; ++retry) {
+            STELLO_TRY_ASSIGN_IN_STATUS(
+                const ScoreMove res,
+                solve_iteration(s, board, player, a, b, ScoreKind::Exact, root_moves, best, &root_bounds));
+            int32_t cur_root_hi = -64;
+            for (const int32_t rmv : root_moves) {
+                cur_root_hi = (std::max)(cur_root_hi, root_bounds[static_cast<size_t>(rmv)].hi);
+            }
+            cur_root_hi = (std::min)(cur_root_hi, dom_hi);
+            if (res.score > a && res.score < b) {
+                best = Best{res.mv, res.score, ScoreKind::Exact, empties};
+                STELLO_RETURN_OK_VOID();
+            }
+            if (res.score >= b && res.mv >= 0) {
+                const auto& wb = root_bounds[static_cast<size_t>(res.mv)];
+                if (wb.has_witness && wb.lo >= cur_root_hi) {
+                    best = Best{res.mv, wb.lo, ScoreKind::Exact, empties};
+                    STELLO_RETURN_OK_VOID();
+                }
+            }
+            const int32_t step = (retry == 0) ? 8 : 130;
+            if (res.score <= a) {
+                dom_hi = cur_root_hi;
+                a = (std::max)(dom_lo - 1, dom_hi - step);
+                b = (std::min)(65, dom_hi + 1);
+            } else {
+                dom_lo = (std::max)(dom_lo, res.score);
+                a = dom_lo - 1;
+                b = (std::min)(65, (std::min)(cur_root_hi + 1, (std::min)(dom_hi + 1, res.score + step)));
+            }
+            if (a >= b) {
+                a = dom_lo - 1;
+                b = (std::min)(65, (std::min)(cur_root_hi + 1, dom_hi + 1));
+            }
+        }
+        STELLO_TRY_ASSIGN_IN_STATUS(
+            const ScoreMove exact,
+            solve_iteration(s, board, player, dom_lo - 1, (std::min)(65, dom_hi + 1), ScoreKind::Exact, root_moves, best, &root_bounds));
+        best = Best{exact.mv, exact.score, ScoreKind::Exact, empties};
+        STELLO_RETURN_OK_VOID();
+    }
+
     int32_t alpha = (wld.score > 0) ? (std::max)(wld.score - 1, root_stab_lo - 1) : (root_stab_lo - 1);
-    int32_t beta = (wld.score > 0) ? (std::min)(65, root_hi) : (std::min)(wld.score + 1, root_stab_hi + 1);
+    int32_t beta = (wld.score > 0) ? (std::min)(65, root_hi + 1) : (std::min)(wld.score + 1, root_stab_hi + 1);
     STELLO_TRY_ASSIGN_IN_STATUS(
         const ScoreMove exact,
         solve_iteration(s, board, player, alpha, beta, ScoreKind::Exact, root_moves, best, &root_bounds));
@@ -455,6 +552,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_iteration(
     const int32_t end_mpc_stage = s.end_mpc_stage;
     const int32_t hash_get_height = s.hash_get_height;
     const int32_t hash_put_height = s.hash_put_height;
+    const bool root_restricted = s.root_restricted;
     std::array<int32_t, MAX_MOVES> order{};
     std::copy_n(root_moves.data(), count, order.data());
 
@@ -463,7 +561,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_iteration(
         for (size_t i = 0; i < helper_count; ++i) {
             const bool started = scope.try_spawn(
                 [active_helpers, &stop_flag, board_copy, player, alpha, beta, kind, order, count, start_best,
-                 end_mpc_stage, hash_get_height, hash_put_height, i](
+                 end_mpc_stage, hash_get_height, hash_put_height, root_restricted, i](
                     ThreadState& state
                 ) {
                     FlagStop flag(stop_flag);
@@ -472,6 +570,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_iteration(
                     helper.end_mpc_stage = end_mpc_stage;
                     helper.hash_get_height = hash_get_height;
                     helper.hash_put_height = hash_put_height;
+                    helper.root_restricted = root_restricted;
                     auto moves = order;
                     Best local_best = start_best;
                     std::rotate(
@@ -2055,12 +2154,14 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
     const int32_t alpha_start = alpha;
     int32_t best_score = -INFINITY_SCORE;
     int32_t best_move = -1;
+    int32_t max_skipped_hi = -INFINITY_SCORE;
     std::array<int32_t, MAX_MOVES> improvements;
     size_t improved = 0;
 
     for (size_t i = 0; i < root_moves.size(); ++i) {
         const int32_t mv = root_moves[i];
         if (root_bounds != nullptr && best_move >= 0 && (*root_bounds)[static_cast<size_t>(mv)].hi <= alpha) {
+            max_skipped_hi = (std::max)(max_skipped_hi, (*root_bounds)[static_cast<size_t>(mv)].hi);
             continue;
         }
 
@@ -2071,6 +2172,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
             for (size_t c = 0; c < tail.size(); ++c) {
                 const int32_t cmv = tail[c];
                 if (root_bounds != nullptr && best_move >= 0 && (*root_bounds)[static_cast<size_t>(cmv)].hi <= alpha) {
+                    max_skipped_hi = (std::max)(max_skipped_hi, (*root_bounds)[static_cast<size_t>(cmv)].hi);
                     continue;
                 }
                 const uint64_t cf = flips(own, opp, static_cast<uint32_t>(cmv));
@@ -2104,8 +2206,8 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
                     int32_t alpha_start;
                     const StopSignal* stop;
                     ~CommitSolveBest() noexcept {
-                        if (best_score > threshold && best_move >= 0) {
-                            if (kind == ScoreKind::Heuristic && !stop->is_cancelled()) {
+                        if (best_score > threshold && best_move >= 0 && !stop->is_cancelled()) {
+                            if (kind == ScoreKind::Heuristic) {
                                 best = Best{
                                     best_move,
                                     best_score * eval::PATTERN_UNITS_PER_DISC,
@@ -2130,7 +2232,7 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
                         best_move,
                         true,
                         root_bounds));
-                if (best_score > score_before_split && best_move >= 0) {
+                if (best_score > alpha_start && best_score > score_before_split && best_move >= 0) {
                     improvements[improved] = best_move;
                     ++improved;
                 }
@@ -2220,9 +2322,9 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
             best_move = mv;
             if (raised) {
                 alpha = score;
+                improvements[improved] = mv;
+                ++improved;
             }
-            improvements[improved] = mv;
-            ++improved;
             detail::midgame::apply_solve_best(kind, empties, mv, score, raised, best);
         }
 
@@ -2230,6 +2332,19 @@ AbortResult<ScoreMove> Kernel<Tier>::solve_root(
         if (best_score >= beta) {
             break;
         }
+    }
+
+    if (s.end_mpc_stage == 0
+        && !s.root_restricted
+        && empties > END_FAST_EMPTIES
+        && best_move >= 0
+        && root_moves.size() == static_cast<size_t>(std::popcount(legal_moves(own, opp))))
+    {
+        const int32_t store_score = (best_score <= alpha_start && max_skipped_hi > best_score)
+            ? max_skipped_hi
+            : best_score;
+        s.endgame_table->store_bounds_at_root(
+            own, opp, ENDGAME_TT_TAG, empties, SEL_EXACT, alpha_start, beta, store_score, best_move, s.root_empties);
     }
 
     detail::move_to_front(root_moves, std::span<const int32_t>(improvements.data(), improved));

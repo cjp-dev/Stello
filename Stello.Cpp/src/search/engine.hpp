@@ -400,6 +400,7 @@ public:
     std::optional<int32_t> soft_time_percent;
     bool ybwc{true};
     bool owner_active{false};
+    bool root_restricted{false};
     InFlightTable* inflight{nullptr};
     std::atomic<uint8_t>* owner_abort_state{nullptr};
     int32_t end_mpc_stage{0};
