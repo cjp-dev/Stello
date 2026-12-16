@@ -221,15 +221,18 @@ STELLO_TEST(patterns_fast_and_direct_match_slow) {
     STELLO_CHECK_EQ(PatternSet::plus15().feature_count(), size_t{62});
     STELLO_CHECK_EQ(PatternSet::egaroucid16().feature_count(), size_t{64});
     STELLO_CHECK_EQ(PatternSet::stello16().feature_count(), size_t{64});
+    STELLO_CHECK_EQ(PatternSet::stello17().feature_count(), size_t{64});
     STELLO_CHECK(PatternSet::by_name("plus15") == &PatternSet::plus15());
     STELLO_CHECK(PatternSet::by_name("stello16") == &PatternSet::stello16());
+    STELLO_CHECK(PatternSet::by_name("stello17") == &PatternSet::stello17());
     STELLO_CHECK(PatternSet::by_name("plus16") == nullptr);
 
-    const std::array<const PatternSet*, 4> sets = {
+    const std::array<const PatternSet*, 5> sets = {
         &PatternSet::classic11(),
         &PatternSet::plus15(),
         &PatternSet::egaroucid16(),
         &PatternSet::stello16(),
+        &PatternSet::stello17(),
     };
 
     for (const auto* set : sets) {

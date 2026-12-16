@@ -39,6 +39,9 @@ internal static class TrainerProgram
           audit-shape-replacements [options]
                                     Track A2 (2C): test exact-64-slot replacement candidates vs egaroucid16.
           audit-2b [options]        Track A2 (2B): rare/medium/common & odd/even/early bucket eval breakdown.
+          eval-val [options]        Phase 5.1: Validation-only static, bucket, weight-range, and sibling regret audit.
+          audit-stello16-val [opts] Phase 5.1: Validation-only stello16 LOO and 64-slot shape replacement audit.
+          bench-gen [options]       Phase 5.1: Throughput estimator for d16 / exact data generation.
         """;
 
     public static int Main(string[] args)
@@ -75,6 +78,9 @@ internal static class TrainerProgram
                 "audit-shapes" => A2AuditCommand.RunShapes(options),
                 "audit-shape-replacements" => A2AuditCommand.RunShapeReplacements(options),
                 "audit-2b" => A2AuditCommand.RunAudit2b(options),
+                "eval-val" => ValAuditCommand.RunEvalVal(options),
+                "audit-stello16-val" => ValAuditCommand.RunAuditStello16Val(options),
+                "bench-gen" => ValAuditCommand.RunBenchGen(options),
                 _ => Fail(Usage),
             };
         }

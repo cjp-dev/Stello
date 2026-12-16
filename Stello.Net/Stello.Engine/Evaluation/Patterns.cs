@@ -332,6 +332,28 @@ internal sealed class PatternSet
         Shape("fish", "a1 b1 a2 b2 c2 d2 b3 c3 b4 d4"),
         Shape("anvil", "c6 d6 d7 d8 c8 f8 e8 e7 e6 f6"));
 
+    /// <summary>
+    /// Stello 7.0's 16-pattern 64-feature set: <see cref="Stello16"/> with <c>d5+2x</c> replaced by
+    /// <c>corner_core10</c> and <c>cross</c> replaced by <c>core_wings10</c> for full 6x6 interior coverage.
+    /// </summary>
+    public static PatternSet Stello17 { get; } = new("stello17",
+        Shape("hv2", "a2 b2 c2 d2 e2 f2 g2 h2"),
+        Shape("d6+2c+x", "b1 c1 d2 e3 g2 f4 g5 h6 h7"),
+        Shape("hv3", "a3 b3 c3 d3 e3 f3 g3 h3"),
+        Shape("d7+2corner", "a1 b1 c2 d3 e4 f5 g6 h7 h8"),
+        Shape("hv4", "a4 b4 c4 d4 e4 f4 g4 h4"),
+        Shape("corner9", "a1 b1 c1 a2 b2 c2 a3 b3 c3"),
+        Shape("corner_core10", "b2 c2 d2 b3 c3 d3 b4 c4 d4 e5"),
+        Shape("d8+2c", "a1 b2 c3 d4 e5 f6 g7 h8 a2 b1"),
+        Shape("edge+2x", "b2 a1 b1 c1 d1 e1 f1 g1 h1 g2"),
+        Shape("triangle", "a1 b1 c1 d1 a2 b2 c2 a3 b3 a4"),
+        Shape("corner+block", "a1 c1 d1 e1 f1 h1 c2 d2 e2 f2"),
+        Shape("core_wings10", "c3 d3 e3 f3 c4 d4 e4 f4 c5 f5"),
+        Shape("edge+y", "c2 a1 b1 c1 d1 e1 f1 g1 h1 f2"),
+        Shape("center10", "c2 d2 e2 f2 c3 d3 e3 f3 d4 e4"),
+        Shape("fish", "a1 b1 a2 b2 c2 d2 b3 c3 b4 d4"),
+        Shape("anvil", "c6 d6 d7 d8 c8 f8 e8 e7 e6 f6"));
+
     /// <summary>The pattern sets by name, for files and the trainer.</summary>
     public static PatternSet ByName(string name) => name switch
     {
@@ -339,6 +361,7 @@ internal sealed class PatternSet
         "plus15" => Plus15,
         "egaroucid16" => Egaroucid16,
         "stello16" => Stello16,
+        "stello17" => Stello17,
         _ => throw new ArgumentException($"Unknown pattern set {name}."),
     };
 

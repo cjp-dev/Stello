@@ -8,6 +8,8 @@ using Stello.Benchmark;
 using Stello.BookTool;
 using Stello.Engine;
 using Stello.Engine.Benchmark;
+using Stello.Engine.Evaluation;
+using Stello.Engine.Search;
 using EngineBoard = Stello.Engine.Board;
 using EngineSearchResult = Stello.Engine.SearchResult;
 
@@ -1081,6 +1083,68 @@ public sealed class Phase1CliRegressionTests
         double[] gated300 = Trainer::Stello.Trainer.TrainCommand.ApplyPostParityShrinkage(
             [1.0, 0.0, 0.0], counts[5]!, mu, support, kappa: 10.0, minSupport: -1, minAppear: 10, parityRareGate: 300);
         Assert.Equal(0.0, gated300[0]);
+
+        // Multi-hop prior pulls in s-4 (stage 1) with 0.25x weight when available.
+        trained[1] = [10.0, 10.0, 10.0];
+        counts[1] = [100, 100, 100];
+        (double[] muMh, int[] supMh) = Trainer::Stello.Trainer.TrainCommand.ComputeSameParityPrior(5, trained, counts, nbrTau: 20.0, tau0: 0.0, multihop: true);
+        Assert.True(muMh[0] > mu[0], "Multi-hop prior should include stage s-4 contribution.");
+        Assert.Equal(300, supMh[0]);
+        Assert.InRange(muMh[2], 9.99, 10.01);
+        Assert.Equal(100, supMh[2]);
+    }
+
+    [Fact]
+    public void PatternSet_Stello17HasExact64FeaturesAndNativeParity()
+    {
+        PatternSet s17 = PatternSet.ByName("stello17");
+        Assert.Same(PatternSet.Stello17, s17);
+        Assert.Equal(16, s17.Shapes.Count);
+        Assert.Equal(64, s17.FeatureCount);
+        var folded = new Trainer::Stello.Trainer.FoldedIndex(s17);
+        Assert.Equal(348_462, folded.Count);
+
+        // Round-trip a Format v4 stello17 EvalWeights through C# writer and native C++ engine.
+        byte[] stageOf = EvalWeights.EvenStages(2);
+        short[][] raw =
+        [
+            new short[s17.RawSize],
+            new short[s17.RawSize],
+        ];
+        short[][] mob =
+        [
+            new short[EvalWeights.MobilityWeightsPerStage],
+            new short[EvalWeights.MobilityWeightsPerStage],
+        ];
+        short[][] mob2d =
+        [
+            new short[EvalWeights.Mobility2DResidualsPerStage],
+            new short[EvalWeights.Mobility2DResidualsPerStage],
+        ];
+        for (int i = 0; i < s17.RawSize; i++)
+        {
+            raw[0][i] = (short)((i * 17) % 13 - 6);
+            raw[1][i] = (short)((i * 31) % 15 - 7);
+        }
+
+        mob[0][4] = 12;
+        mob[0][EvalWeights.MobilitySlotsPerSide + 4] = -5;
+        mob2d[0][0] = 3;
+
+        var eval = new EvalWeights(s17, stageOf, unitsPerDisc: 16, raw, mob, mob2d);
+        using var ms = new MemoryStream();
+        eval.Write(ms);
+        byte[] bytes = ms.ToArray();
+
+        EvalWeights reloaded = EvalWeights.Read(new MemoryStream(bytes));
+        Assert.Equal("stello17", reloaded.Set.Name);
+        Assert.True(reloaded.HasMobility);
+        Assert.True(reloaded.HasMobility2D);
+
+        var engine = new SearchEngine(12, new SearchOptions { Pattern = reloaded });
+        EngineSearchResult res = engine.Search(EngineBoard.Initial, Player.Black, SearchLimits.FixedDepth(2, useOpeningBook: false, hashBits: 12));
+        Assert.NotNull(res.Move.Square);
+        Assert.True(EngineBoard.Initial.IsLegal(Player.Black, res.Move.Square.Value));
     }
 
     [Fact]
@@ -1165,18 +1229,29 @@ public sealed class Phase1CliRegressionTests
             Assert.Equal(2, Trainer::Stello.Trainer.LabeledData.ReadAllSibShards(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21).Count);
             Assert.Single(Trainer::Stello.Trainer.LabeledData.ReadAllSibShards(corpusDir, "sib", Trainer::Stello.Trainer.Split.Train, 21, maxGroups: 1));
 
-            // Disjoint Stage 0 test positions at d=20 and d=21 (note popcount for synthetic test file doesn't matter to LoadCanonicalHashSet).
+            // Disjoint Stage 0 test and mpc positions at d=20 and d=21.
             string test20 = System.IO.Path.Combine(stage0Dir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Test, 20));
             string test21 = System.IO.Path.Combine(stage0Dir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Test, 21));
+            string mpc20 = System.IO.Path.Combine(stage0Dir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Mpc, 20));
             var buf = new byte[Trainer::Stello.Trainer.Sample.Bytes];
             new Trainer::Stello.Trainer.Sample(1UL << 30, 1UL << 31, 0).Write(buf);
             File.WriteAllBytes(test20, buf);
             new Trainer::Stello.Trainer.Sample(1UL << 32, 1UL << 33, 0).Write(buf);
             File.WriteAllBytes(test21, buf);
+            new Trainer::Stello.Trainer.Sample(1UL << 34, 1UL << 35, 0).Write(buf);
+            File.WriteAllBytes(mpc20, buf);
 
             Trainer::Stello.Trainer.GenerateA1Command.VerifySplitDisjointness(stage0Dir, corpusDir);
 
-            // Inject a D4-rotated collision into sibling shard 2 at d=21 and verify VerifySplitDisjointness catches it.
+            // Inject a D4-rotated Split.Mpc collision into lab shard 2 at d=20 and verify VerifySplitDisjointness catches it.
+            ulong mpcRotOwn = Trainer::Stello.Trainer.TrainingData.Transpose(1UL << 34);
+            ulong mpcRotOpp = Trainer::Stello.Trainer.TrainingData.Transpose(1UL << 35);
+            Trainer::Stello.Trainer.LabeledData.WriteSamples(p2, [makeSample(mpcRotOwn, mpcRotOpp, 0)]);
+            Assert.Throws<InvalidOperationException>(() =>
+                Trainer::Stello.Trainer.GenerateA1Command.VerifySplitDisjointness(stage0Dir, corpusDir));
+            Trainer::Stello.Trainer.LabeledData.WriteSamples(p2, s2);
+
+            // Inject a D4-rotated Split.Test collision into sibling shard 2 at d=21 and verify VerifySplitDisjointness catches it.
             ulong rotOwn = Trainer::Stello.Trainer.TrainingData.Transpose(1UL << 32);
             ulong rotOpp = Trainer::Stello.Trainer.TrainingData.Transpose(1UL << 33);
             Trainer::Stello.Trainer.SiblingGroup.WriteAll(sp2, [new Trainer::Stello.Trainer.SiblingGroup(21, 0, [makeSample(rotOwn, rotOpp, 0)])]);

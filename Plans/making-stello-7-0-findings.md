@@ -28,6 +28,12 @@ Working notes, benchmark baselines, and gate records for [making-stello-7-0-plan
 
 *(Tracked here during Phases 1–7 for later consideration.)*
 
+- **Phase 5.1 → Prompt `05b` (NNUE / Non-Linear Evaluation):**
+  - Additive 64-slot linear pattern evaluation (`stello16` / `stello17` + Format v4 `48 × 48` 2D mobility) has reached its production `500 ms`–`2,000 ms` (`26–30` ply) structural bias ceiling (`~3.50`–`3.55` `Split.Test` MAE; `~+4` to `+7` Elo at `500 ms 1t` and `-3` Elo at `500 ms 8t` over Tier 2 despite `254M` clean samples, deeper `d16/21e` labels, multi-hop shrinkage, and a `-0.055` MAE geometry redesign). Breaking through requires **non-linear cross-pattern interactions (NNUE)** rather than further linear weight tweaking.
+  - **Horizon-aware lesson for Prompt `05b`:** `stello17` proved that early/midgame (`d <= 35`) and late midgame (`d >= 40`) value completely different board structures (central blocks vs corner/X-square/diagonal tactics, crossing over sharply at `d = 40`). Because `500 ms`–`2,000 ms` search leaves concentrate at `d >= 36..52`, NNUE architectures should preserve strong corner/X-square/diagonal input coverage at `d >= 40` (or stage-conditioned hidden/output heads) and guard against late-stage (`d >= 44`) exact-solve dilution (do NOT upweight noisy game-end background rows in exact endgame stages!).
+  - **Shared FFI Eval Cache (`Stello.Cpp/src/ffi/stello_ffi.cpp`) Ready for `05b`:** Concurrent `--workers 8` timed matches loading `eval=<file>` now share a single L3-resident weight table (`0.03%` NPS parity vs built-in), eliminating the `-3.8%` NPS / `-0.12` ply multi-copy L3 thrashing bias during NNUE `eval=<file>` testing.
+  - **Ready-to-Use Equal-Data Assets for `05b`:** `Training data/stello-v7-d16/` (`16,606,997` clean `d16 / <= 21e` Train/Val samples, `0/0` `Split.Test`/`Split.Mpc` overlaps) plus `Training data/stello-v6-flagship/` (`237.45M`), alongside preserved linear controls `t2-a2-blended10m-k30.bin` (Tier 2), `p51-s16-t3pure-k50mh.bin` (best Phase 5.1 linear playing model), and `p51-s17-t3pure-k30s1.bin` (best Phase 5.1 linear static/regret model), all tested against frozen Phase 4 `Stello.Cpp/ref/stello_engine_v7_p4.dll`.
+
 ---
 
 ## Phase 0: Setup & v6.0 Reference Baselines
@@ -561,3 +567,104 @@ All matches played on idle 7800X3D using prefix-free [starts-v6.txt](../Stello.N
 - `llvm-objdump -d`: **`zmm = 0`** across all `9` native binaries (`clang-release`, `clang-native`, `msvc-release`, `msvc-native` `.exe`/`.dll`, and rebuilt `windows-ffi\stello_engine.dll`).
 - `.NET` Release build & tests (`dotnet test Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:NuGetAudit=false -p:StelloWasmThreads=required`): **`0` C#/MSBuild warnings, `0` errors**; `Stello.Engine.Tests` **`539/539`**, `Stello.Net.Tests` **`129/129`**, `Egaroucid.Engine.Tests` **`133` passed / `8` skipped**.
 - WASM Node.js tests (`engine.test.mjs`, `engine-mt.test.mjs`): **`20/20`** passed.
+
+---
+
+## Phase 5.1: Linear Evaluation Super-Minimaxing (Gate E7)
+
+*(Phase 5 Item 1 / Gate E7 complete on the accepted Phase 4 engine [`Stello.Cpp/ref/stello_engine_v7_p4.dll`, SHA-256 `C9C408201525F65D61563E697938F5BD440E9BBEF8EFF4BEF581499CBC2B5979`]. Generated **`16,606,997`** brand-new `d16 / <= 21e` Train/Validation records [`Training data/stello-v7-d16`, `0` `Split.Test` and `0` `Split.Mpc` D4-canonical overlaps, `0/190` exact discrepancies vs `Edax AVX 4.5.7` and `Egaroucid 7.8.4`]; audited exact-64-slot linear geometry [`stello17` cutting `Split.Test` MAE `3.5655 → 3.5105` and `d=3` regret to `1.323`], cheap leaf features [`+own_discs` and `+pot_mob` rejected], multi-hop same-parity shrinkage [`k=50mh` cutting `Rare <10` MAE `5.2521 → 4.8260`], training objectives, and coordinate rounding; discovered and permanently fixed a `-3.8%` NPS multi-worker L3 cache thrashing bug in `stello_ffi.cpp` [`0.03%` NPS parity]; and validated the top linear candidates on disjoint `Split.Mpc`, native search [`mid-bench d=14` `-6.7%` N, `FFO #40–49` `-7.8%` N], and Gate E7 timed matches. **Gate E7 verdict:** our #1 linear candidate `p51-s16-t3pure-k50mh.bin` won decisively at `100 ms 1t` [`+23` Elo, `98.3%` LOS, `+42` pair-disc Elo] and leaned positive at `500 ms 1t` [`+7` Elo, `86.0%` LOS] and `2,000 ms 1t` [`+13` Elo, `94.6%` LOS], but finished flat at `500 ms 8t` [`-3` Elo, `35.9%` LOS], while `p51-s17-t3pure-k30s1.bin` scored `+4` Elo [`71.8%` LOS] at `500 ms 1t`. Because neither candidate cleared Gate E7's unambiguous `lower 95% CI > 50.0%` adoption threshold at production `500 ms` clocks, **[stello-eval.bin](../Stello.Net/Book/stello-eval.bin) remains unchanged on shipped Tier 2 (`t2-a2-blended10m-k30.bin`)** with zero parity/signature churn, while all permanent Phase 5.1 assets — corpus, linear reference models, FFI cache fix, verified `stello17`, and strict validation/split-exclusion trainer tooling — are preserved cleanly for Prompt `05b` NNUE.)*
+
+### 1. Frozen Controls & Preserved Phase 5.1 Artifacts (For Prompt `05b`)
+
+| Artifact | Path (git-ignored except `stello-eval.bin`) | Size (B) | SHA-256 | Role |
+|---|---|---:|---|---|
+| **Shipped / Tier 2 control** | [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) (= `Training data/t2-a2-blended10m-k30.bin`) | `8,921,653` | `C56FC7CFE6F9FE296B53E67EC9A9CC30EBB36780A21C00D47577FFB1B62AB8F8` | Unchanged shipped Tier 2 (`stello16 + 2D mob`, `u=16`) |
+| **Frozen Phase 4 engine** | `Stello.Cpp/ref/stello_engine_v7_p4.dll` | `9,819,648` | `C9C408201525F65D61563E697938F5BD440E9BBEF8EFF4BEF581499CBC2B5979` | Equal-engine `clang-release` timed-match control |
+| **Best Phase 5.1 linear playing model** | `Training data/p51-s16-t3pure-k50mh.bin` | `9,154,938` | `6840E3C0EFD96715165074BE6709C2A7BBF2CDA6AAFE841F1E1D8256396DB3AE` | Equal-data linear control (`stello16`, `t3pure`, `k=50mh`) |
+| **Best Phase 5.1 linear static/regret model** | `Training data/p51-s17-t3pure-k30s1.bin` | `9,322,965` | `8FB97FEF9544AB06826DF34DE6132CFEF974EEC1CFE6DD1714ECC0DE43DF30F2` | Equal-data `stello17` linear control (`t3pure`, `k=30` 1-hop) |
+| **Tier 3+ deeper `d16 / <= 21e` corpus** | `Training data/stello-v7-d16/` (`287` files) | `399,702,352` (`0.372 GB`) | `verify-split-v6`: `0` Test / `0` Mpc | Brand-new `16,606,997` Train/Val records (`stello-v6-flagship` untouched) |
+
+### 2. Item 1A — Tier 3+ Deeper `d16 / <= 21e` Corpus & Independent Teacher Cross-Check
+
+- **Corpus generation (`Training data/stello-v7-d16/`, `7h 25m 46s` total wall time on Phase 4 `clang-release`, `stello-v6-flagship` untouched):**
+  - `relabel-a1` `d06..42` (`d16` / low-depth `14`): **`5,537,139`** positions (`3h 09m`).
+  - `relabel-a1` `d43` exact (`<= 21e`): **`105,000`** positions (`20m 30s`); `d44` exact (`<= 20e`): **`205,000`** (`18m 07s`); `d45..58` exact (`<= 20e`): **`3,570,000`** (`26m 39s`).
+  - `selfplay-a1` (`650k` `play-depth 8` games, `--random-rate 0.05 --top2-rate 0.15`): **`4,437,337`** `d16 / 20e` roots + **`283,402`** sibling groups (**`2,752,555`** `d14 / 20e` children) in `3h 06m 09s`.
+  - **Total brand-new records:** **`16,606,997`** Train/Validation samples (`287` files, `0.372 GB`).
+- **Strict disjointness audit (`Stello.Trainer verify-split-v6 --check-mpc on --strict on`):** **`0` `Split.Test` and `0` `Split.Mpc` D4-canonical overlaps** across all `16,606,997` records (hardened in [GenerateA1Command.cs](../Stello.Net/tools/Stello.Trainer/GenerateA1Command.cs) with unit tests in [StelloLibraryMatchTests.cs](../Stello.Net/Egaroucid.Engine.Tests/StelloLibraryMatchTests.cs)).
+- **Independent teacher cross-check ([p51_crosscheck_d16.md](benchmark-results/p51_crosscheck_d16.md), `1,000` `Split.Validation` positions `d16..50` + `200` sibling roots / `11,703` non-tied pairs):**
+  - **`0 / 190` exact discrepancies** vs both `Edax AVX 4.5.7` and `Egaroucid 7.8.4`.
+  - Heuristic MAE (`810` non-exact pos): Stello vs `Egaroucid C++` **`1.275`** (`-0.357` bias, Close `1.182` / Blowout `1.353`), Stello vs `Edax AVX` `1.649` (`+0.143` bias), vs `Edax AVX` vs `Egaroucid C++` `1.196` (`-0.500` bias).
+  - Sibling pairwise rank agreement (`gap >= 1.0`): Stello vs `Egaroucid C++` **`96.19 %`**, Stello vs `Edax AVX` **`95.48 %`** (vs `Edax AVX` vs `Egaroucid C++` `96.47 %`).
+
+### 3. Item 1C — Zero-Cost 64-Slot Linear Geometry & Cheap Leaf Feature Audits (`Split.Validation` Only)
+
+- **Cheap leaf scalar features ([p51_audit_features_val.md](benchmark-results/p51_audit_features_val.md), `5` stages `d=16,26,36,46,52`):**
+  - `+own_discs` **regressed** Val MAE (`3.7978 → 3.8129`, `+0.0152`) and `d=0` Regret (`2.344 → 2.355`) — **rejected**.
+  - `+pot_mob` moved Val MAE by only `-0.0098` (`3.7978 → 3.7880`) and Regret by `-0.004` (`2.344 → 2.341`), insufficient to justify leaf-loop overhead and Format v5 — **rejected**.
+- **Exact-64-slot `stello16` LOO & replacement audits ([p51_audit_stello16_loo.md](benchmark-results/p51_audit_stello16_loo.md), [replace](benchmark-results/p51_audit_stello16_replace_val.md), [replace2](benchmark-results/p51_audit_stello16_replace2_val.md), [replace3](benchmark-results/p51_audit_stello16_replace3_2m_val.md), [replace4](benchmark-results/p51_audit_stello16_replace4_2m_val.md)):**
+  - LOO identified `corner9` (`+0.0119`), `d5+2x` (`+0.0164`), and `cross` (`+0.0171`) as `stello16`'s weakest shapes on static Val MAE.
+  - Replacing `d5+2x` → `corner_core10` (`b2 c2 d2 b3 c3 d3 b4 c4 d4 e5`) and `cross` → `core_wings10` (`c3 d3 e3 f3 c4 d4 e4 f4 c5 f5`) produced **`stello17`** (exact `64` slots = `4 × ymm`, `348,462` folded weights/stage, `80.3 MiB` RAM vs `stello16` `73.5 MiB`, `packed_vpaddw_safe()` satisfied).
+  - Wired `stello17` cleanly into [Patterns.cs](../Stello.Net/Stello.Engine/Evaluation/Patterns.cs), [patterns.hpp](../Stello.Cpp/src/eval/patterns.hpp), [patterns.cpp](../Stello.Cpp/src/eval/patterns.cpp), [engine.cpp](../Stello.Cpp/src/search/engine.cpp), and [parity_tests.cpp](../Stello.Cpp/tests/parity_tests.cpp); verified `100 %` bit-exact C#/C++/AVX2/AVX-512VL parity (`eval-fnv a3bc3e2a344b09ad`, `score-fnv aaf8fff66af74ff7`) and `zmm = 0`.
+  - **Key horizon discovery (`15.8M` rows/stage `t3pure`):** `stello17` beats `stello16` decisively in early/midgame (`d=20` Val MAE `2.433` vs `2.567`, **`-0.134`**; `d=30` `3.052` vs `3.082`, `-0.030`), crosses over sharply at **`d=40`** (`3.742` vs `3.741`), and trails in late midgame/endgame (`d=50` `4.794` vs **`4.778`**; `d=55` `4.615` vs **`4.602`**) — right where `500 ms` (`~26` ply) search leaves land, because `d5+2x` and `cross` capture late corner/X-square/diagonal tactics and `stello17` adds `+6.8 MiB` L3 table footprint (`-0.07` ply depth in `500 ms` matches).
+
+### 4. Item 1B — Optimizer, Shrinkage, Rounding & FFI L3-Cache Root-Cause Findings
+
+- **Permanent C++ FFI shared eval cache fix ([stello_ffi.cpp](../Stello.Cpp/src/ffi/stello_ffi.cpp)):**
+  - Null verification (`eval=t2-a2-blended10m-k30.bin` vs frozen `p4_ref` under `--workers 8`, `100 ms 1t`, `100` g) uncovered that concurrent `eval=<file>` engines each allocated a private `73.5 MiB` weight table (`8 × 73.5 = 588 MiB` thrashing the `96 MiB` 7800X3D L3), causing a **`-3.8 %` NPS / `-0.12` ply** penalty (`34.06M` vs `35.39M` NPS; [match_p51_null_evalfile.md](benchmark-results/match_p51_null_evalfile.md)).
+  - Adding a thread-safe `std::weak_ptr<const EvalWeights>` content-hash cache (`load_or_share_eval()`) restored full NPS parity (**`35.54M` vs `35.45M` NPS = `+0.25 %`**, `21.96` vs `21.93` ply; [match_p51_null_cached_evalfile.md](benchmark-results/match_p51_null_cached_evalfile.md)).
+- **Training-loop & shrinkage ablations (`Split.Validation` + iterative match diagnostics; [shrinkage 1–5](benchmark-results/p51_1b_shrinkage_val.md), [trainloop](benchmark-results/p51_1b_trainloop_val.md), [combo](benchmark-results/p51_1b_trainloop_combo_val.md)):**
+  - Implemented all Item `1B` controls in [TrainCommand.cs](../Stello.Net/tools/Stello.Trainer/TrainCommand.cs), [CoordRoundOptimizer.cs](../Stello.Net/tools/Stello.Trainer/CoordRoundOptimizer.cs), and [ValAuditCommand.cs](../Stello.Net/tools/Stello.Trainer/ValAuditCommand.cs), and fixed a `--parity-mode post` bug that had overwritten low-val stages (`d4..10`, `d59..64`) instead of shrinking checkpoint weights.
+  - **Root causes of early-generation match regressions (eliminated cleanly in `t3pure`):**
+    1. `--late-weight 1.5` at `d44..48` diluted exact `<= 20e` solves with noisy game-end background rows (`-7.8 %` pattern RMS, costing `~25` Elo).
+    2. `--prior-scale avg` over-shrank Format v4 `mob2d` residuals by `-14 %` to `-31 %`, while `--lr-mode sqrt --reset-adam on` stopped `d17..28` early at `338–550` loops; reverting to exact proven Tier 2 optimization (`--lr-mode egaroucid --reset-adam off --prior 1 --mob2d-prior 100 --pair-weight 1.0 --pair-norm off`, `--min-discs 11`, no `--late-weight`) on all 3 tiers (`10M bg @ 1 + flagship @ 4 + d16 @ 8`) jumped `stello16` by **`+18` to `+44` Elo** at `100 ms 1t`!
+    3. `--close-weight 0.5` inflated blowout error (`+0.091`) and hurt Val regret; excessive multi-hop shrinkage (`k >= 200`) blurred `±6`-disc dynamics (`-14` Elo vs `k=30/50`); `--coord-round on` at `31.8M` rows/stage flipped `0` weights (`valClampedMSE 53.1077 → 53.1077`), confirming float convergence at `u=16`.
+    4. Moderate multi-hop same-parity shrinkage (`--parity-shrink 50 --parity-multihop on`) proved the sweet spot for `stello16`, slashing `Split.Test` `Rare <10` MAE by **`-0.426`** (`5.2521 → 4.8260`) while improving every other bucket.
+
+### 5. Item 1D — Validation, Untouched `Split.Test`, Native Speed & Disjoint `Split.Mpc`
+
+- **Validation (`Split.Validation`: [flagship](benchmark-results/p51_t3pure_val_flagship.md), [d16](benchmark-results/p51_t3pure_val_d16.md)), Untouched Stage 0 `Split.Test` (`231,671` pos / `1,505` roots), `midgame-exact.txt` (`300` roots), & Legacy `1,040,276` Suite:**
+
+| Model (`u=16`, `mob2d`, `vpaddw` OK) | Size (B) | Flagship / `d16` Val MAE | `Split.Test` MAE / RMSE (`Rare <10` / `Common 50+`) | `Split.Test` `d=0/1` / `d=2` / `d=3` (Best@1, Rank) | `mid-exact` `d=0/1` / `d=2` / `d=3` (Best@3) | Legacy `1.04M` MAE / RMSE | Reports |
+|---|---:|---:|---|---|---|---|---|
+| **Tier 2 `t2_shipped`** (`stello16`, `k30`) | `8,921,653` | `3.5464 / 3.7638` | `3.5655 / 4.8154` (`5.2521 / 3.5432`) | `2.346 / 1.673 / 1.344` (`51.10 %`, `84.52 %`) | `2.413 / 2.093 /` **`1.427`** (`70.33 %`) | `4.96 / 6.72` | [2b](benchmark-results/p51_audit_2b_s16_t3pure.md) |
+| **`p51-s16-t3pure-k30s1`** (`stello16`) | `8,794,157` | `3.5325 / 3.7484` | `3.5577 / 4.8081` (`5.1058 / 3.5360`) | `2.270 / 1.658 / 1.380` (`51.16 %`, `84.53 %`) | `2.380 / 2.160 / 1.487` (**`70.67 %`**) | — | [reg](benchmark-results/p51_test_regret_s16_pure_k30s1.md) |
+| **`p51-s16-t3pure-k50mh`** (`stello16`, **#1 play**) | `9,154,938` | `3.5295 / 3.7456` | `3.5548 / 4.8037` (`4.8260 / 3.5347`) | `2.282 / 1.659 / 1.384` (`51.10 %`, `84.53 %`) | `2.407 / 2.153 / 1.487` (**`70.67 %`**) | `4.98 / 6.74` | [reg](benchmark-results/p51_test_regret_s16_pure_k50mh.md), [leg](benchmark-results/p51_s16_t3pure_k50mh.md) |
+| `p51-s16-t3pure-k100mh` (`stello16`) | `9,099,394` | `3.5278 / 3.7437` | `3.5528 / 4.8012` (`4.8158 / 3.5328`) | `2.326 / 1.654 / 1.388` (`50.56 %`, `84.51 %`) | `2.380 / 2.120 / 1.507` (`70.33 %`) | — | [reg](benchmark-results/p51_test_regret_s16_pure_k100mh.md) |
+| **`p51-s17-t3pure-k30s1`** (`stello17`, **#1 static**) | `9,322,965` | `3.4799 / 3.7141` | `3.5105 / 4.7697` (`4.8314 / 3.4911`) | `2.255 /` **`1.608`** `/` **`1.323`** (**`51.63 %`**, `84.79 %`) | `2.447 /` **`2.040`** `/ 1.753` (`67.67 %`) | **`4.95 / 6.71`** | [reg](benchmark-results/p51_test_regret_s17_pure_k30s1.md), [2b](benchmark-results/p51_audit_2b_s17_t3pure.md), [leg](benchmark-results/p51_s17_t3pure_k30s1.md) |
+| `p51-s17-t3pure-k50mh` (`stello17`) | `9,697,644` | **`3.4769 / 3.7114`** | **`3.5072 / 4.7651`** (`4.5760 / 3.4895`) | **`2.248`** `/ 1.609 / 1.324` (`51.56 %`, **`84.80 %`**) | `2.473 /` **`2.040`** `/ 1.767` (`67.33 %`) | — | [reg](benchmark-results/p51_test_regret_s17_pure_k50mh.md) |
+
+- **Native search speed (`clang-release`, `hash-bits=19`, equal Phase 4 engine):**
+  - `mid-bench d=14` (`100` pos, `3` passes): `t2_shipped` `15,522,566` N (`0.663 s`, `23.42M` nps) → **`p51-s16-t3pure-k50mh` `14,480,723` N (`0.619 s`, `-6.7 %` N / `-6.6 %` time)** vs `p51-s17-t3pure-k30s1` `14,898,896` N (`0.644 s`, `-4.0 %` N).
+  - `FFO #40–49` `1t` (`10/10` exact): `t2_shipped` `604,458,453` N (`8.325 s`, `72.61M` nps) → **`p51-s16-t3pure-k50mh` `557,501,107` N (`7.674 s`, `-7.8 %` N / `-7.8 %` time, `72.65M` nps)** vs `p51-s17-t3pure-k30s1` `581,978,318` N (`7.886 s`, `-3.7 %` N, `73.80M` nps).
+- **Disjoint `Split.Mpc` refit & tail checks (`> 1.65 / 1.96 / 2.33 / 2.58σ`):**
+  - `p51-s16-t3pure-k50mh.bin` ([p51_mpc_check_s16_k50mh.md](benchmark-results/p51_mpc_check_s16_k50mh.md)): midgame (`39,248` pairs) shipped `engine.cpp` **`8.83 % / 5.34 % / 2.95 % / 1.99 %`** vs fitted `9.01 % / 5.36 % / 2.98 % / 2.03 %`; endgame (`1,292` solved, `3` >60 s timeouts vs `6` for Tier 2) shipped `engine.cpp` **`7.43 % / 4.49 % / 1.93 % / 1.32 %`** vs linear `8.44 % / 5.26 % / 2.71 % / 1.70 %`.
+  - `stello17` ([p51_mpc_check.md](benchmark-results/p51_mpc_check.md)): midgame shipped **`8.42 % / 5.10 % / 2.84 % / 1.89 %`** vs fitted `8.98 % / 5.40 % / 3.07 % / 2.04 %`; endgame (`1,292` solved, `3` timeouts) shipped **`7.89 % / 4.72 % / 2.17 % / 1.55 %`** vs linear `9.06 % / 5.34 % / 2.71 % / 1.86 %`. Shipped `engine.cpp` MPC tables remain strictly conservative on both models.
+
+### 6. Gate E7 Equal-Engine Timed Matches vs Frozen Phase 4 Control (`stello_engine_v7_p4.dll`)
+
+All matches played on idle 7800X3D using prefix-free [starts-v6.txt](../Stello.Net/tools/Stello.Benchmark/Data/starts-v6.txt) (`hash-bits=19`, `book=off`, `--workers 8` for `1t`, `--workers 1` for `8t`, shared FFI eval cache active except Generation 1 `s17-t3`):
+
+| Match (`B` vs frozen Phase 4 Tier 2 control `A`) | Condition | Games | Score (`B`) | W / D / L (`B`) | Elo (95 % CI) | LOS | Pair-Disc (Score / Elo) | Avg Depth (`A / B`) | NPS (`A / B`) | Report |
+|---|---|---:|---|---|---|---:|---|---|---|---|
+| Gen 1 `s17-t3-k200_rg50` *(uncached FFI, `lateW=1.5`, `w2=16`)* | `500 ms 1t` | 1,174 | `571.5 / 1,174` (`48.7 %`) | `+407 =329 −438` | `-9` (`-22..+4`) | `8.8 %` | `49.3 %` (`-5`) | `25.96 / 25.73` | `40.71M / 39.20M` | [md](benchmark-results/match_p51_s17_t3_vs_p4_500ms_1t_1174g.md) |
+| Gen 2 `s17-t3bal-k50mh` *(cached FFI, `lateW=1.5`, `sqrt+ps`)* | `500 ms 1t` | 1,174 | `581.0 / 1,174` (`49.5 %`) | `+426 =310 −438` | `-4` (`-17..+10`) | `30.6 %` | `50.9 %` (`+7`) | `25.87 / 25.77` | `40.04M / 39.71M` | [md](benchmark-results/match_p51_e7_s17bal_k50mh_vs_p4_500ms_1t_1174g.md) |
+| Gen 3 `s17-t3fix-k30s1` *(no `lateW`, `sqrt+ps`)* | `500 ms 1t` | 1,174 | `585.0 / 1,174` (`49.8 %`) | `+417 =336 −421` | `-1` (`-15..+12`) | `43.1 %` | `49.7 %` (`-2`) | `25.93 / 25.80` | `40.62M / 40.26M` | [md](benchmark-results/match_p51_e7_s17fix_k30s1_vs_p4_500ms_1t_1174g.md) |
+| `t3pure` `s16-t3pure-k30s1` (`stello16`) | `100 ms 1t` | 600 | `305.0 / 600` (`50.8 %`) | `+242 =126 −232` | `+6` (`-15..+27`) | `70.4 %` | `53.2 %` (`+22`) | `21.46 / 21.46` | `33.50M / 33.64M` | [md](benchmark-results/match_p51_pure_s16_pure_k30s1_100ms.md) |
+| `t3pure` `s16-t3pure-k100mh` (`stello16`) | `100 ms 1t` | 600 | `307.5 / 600` (`51.2 %`) | `+241 =133 −226` | `+9` (`-12..+30`) | `79.4 %` | `53.2 %` (`+22`) | `21.59 / 21.55` | `34.79M / 34.62M` | [md](benchmark-results/match_p51_pure_s16_pure_k100mh_100ms.md) |
+| **`t3pure` `s16-t3pure-k50mh`** (`stello16`) | **`100 ms 1t`** | **600** | **`320.0 / 600` (`53.3 %`)** | `+251 =138 −211` | **`+23` (`+2..+45`)** | **`98.3 %`** | **`56.0 %` (`+42`)** | `21.56 / 21.52` | `34.75M / 34.28M` | [md](benchmark-results/match_p51_pure_s16_pure_k50mh_100ms.md) |
+| `t3pure` `s17-t3pure-k30s1` (`stello17`) | `100 ms 1t` | 600 | `308.5 / 600` (`51.4 %`) | `+238 =141 −221` | `+10` (`-12..+31`) | `81.6 %` | `48.7 %` (`-9`) | `21.70 / 21.64` | `35.11M / 34.83M` | [md](benchmark-results/match_p51_pure_s17_pure_k30s1_100ms.md) |
+| `t3pure` `s17-t3pure-k50mh` (`stello17`) | `100 ms 1t` | 600 | `293.5 / 600` (`48.9 %`) | `+227 =133 −240` | `-8` (`-29..+14`) | `24.7 %` | `47.2 %` (`-20`) | `21.65 / 21.58` | `34.88M / 34.42M` | [md](benchmark-results/match_p51_pure_s17_pure_k50mh_100ms.md) |
+| **Gate E7 #1:** `s17-t3pure-k30s1` (`stello17`) | **`500 ms 1t`** | **1,174** | `593.5 / 1,174` (`50.6 %`) | `+436 =315 −423` | **`+4`** (`-9..+17`) | `71.8 %` | `49.7 %` (`-2`) | `25.92 / 25.85` | `40.80M / 40.59M` | [md](benchmark-results/match_p51_s17_pure_k30s1_vs_p4_500ms_1t_1174g.md) |
+| **Gate E7 #1:** **`s16-t3pure-k50mh`** (`stello16`) | **`500 ms 1t`** | **1,174** | **`598.5 / 1,174` (`51.0 %`)** | `+433 =331 −410` | **`+7`** (`-6..+19`) | **`86.0 %`** | `50.3 %` (`+2`) | `25.98 / 25.97` | `40.79M / 40.85M` | [md](benchmark-results/match_p51_s16_pure_k50mh_vs_p4_500ms_1t_1174g.md) |
+| **Gate E7 #2:** **`s16-t3pure-k50mh`** (`stello16`) | **`2,000 ms 1t`** | **600** | **`311.5 / 600` (`51.9 %`)** | `+211 =201 −188` | **`+13`** (`-3..+30`) | **`94.6 %`** | `50.8 %` (`+6`) | `29.28 / 29.31` | `46.71M / 46.79M` | [md](benchmark-results/match_p51_s16_pure_k50mh_vs_p4_2000ms_1t_600g.md) |
+| **Gate E7 #3:** **`s16-t3pure-k50mh`** (`stello16`) | **`500 ms 8t`** | **600** | `297.5 / 600` (`49.6 %`) | `+196 =203 −201` | `-3` (`-19..+13`) | `35.9 %` | `50.2 %` (`+1`) | `29.58 / 29.55` | `324.34M / 324.49M` | [md](benchmark-results/match_p51_s16_pure_k50mh_vs_p4_500ms_8t_600g.md) |
+
+- **Scientific conclusion:** Across Stello 6.0 → 7.0 (`0.2M → 103M → 237M d14 → +16.6M d16/21e`, plus `stello17`'s `-0.055` MAE geometry redesign), additive 64-slot linear evaluation exhibits strict diminishing returns at production depths (`26–30` ply): `+12 → +8 → +7` Elo at `500 ms 1t` and `-3` Elo at `500 ms 8t` (`+6` Elo combined across all `2,374` `500 ms`–`2,000 ms` Gate E7 games). Keeping [stello-eval.bin](../Stello.Net/Book/stello-eval.bin) on Tier 2 avoids unnecessary parity/fixture churn while handing Prompt `05b` (NNUE) a clean `16.6M` `d16/21e` corpus, a bug-free shared FFI eval cache, and two exact equal-data linear reference models.
+
+### 7. Phase 5.1 Final Post-Edit Verification
+
+- All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): **`0` compiler/linker warnings**, **`3/3` CTest targets passed (`85/85` `stello_tests`, `stello_cli_version`, `stello_cli_microbench`; `0` ASan/UBSan findings)**.
+- `llvm-objdump -d`: **`zmm = 0`** across all `9` native binaries (`clang-release`, `clang-native`, `msvc-release`, `msvc-native` `.dll`/`.exe`, and rebuilt `windows-ffi\stello_engine.dll`).
+- `.NET` Release build & tests (`dotnet build/test Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:NuGetAudit=false -p:StelloWasmThreads=required`): **`0` C#/MSBuild warnings, `0` errors**; `Stello.Engine.Tests` **`539/539`**, `Stello.Net.Tests` **`129/129`**, `Egaroucid.Engine.Tests` **`134` passed / `8` skipped** (incl. new `Split.Mpc` exclusion, multi-hop shrinkage, and `stello17` native parity tests).
+- WASM ST/MT Node.js tests (`engine.test.mjs`, `engine-mt.test.mjs`): **`20/20`** passed (`ST` `9,296,192` B raw; `MT` `9,331,718` B raw).

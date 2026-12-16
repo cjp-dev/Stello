@@ -187,6 +187,7 @@ public:
     static const PatternSet& plus15();
     static const PatternSet& egaroucid16();
     static const PatternSet& stello16();
+    static const PatternSet& stello17();
     static const PatternSet* by_name(std::string_view name, bool permute_packed = true) noexcept;
 
     void indices(uint64_t own, uint64_t opponent, std::span<uint32_t> out) const noexcept;

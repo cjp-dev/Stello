@@ -23,7 +23,15 @@ internal static class CoordRoundOptimizer
     }
 
     public static (double[] RoundedWeights, double ValClampedMseBefore, double ValClampedMseAfter, int Flipped, int Sweeps)
-        Optimize(int weightCount, double[] floatWeights, int units, IEncodedRows train, IEncodedRows validation)
+        Optimize(
+            int weightCount,
+            double[] floatWeights,
+            int units,
+            IEncodedRows train,
+            IEncodedRows validation,
+            int maxOptRows = MaxOptRows,
+            double l2Prior = 0.0,
+            bool step2 = false)
     {
         var floorTick = new int[weightCount];
         var ceilTick = new int[weightCount];
@@ -37,8 +45,17 @@ internal static class CoordRoundOptimizer
             int lo = (int)Math.Floor(scaled);
             int hi = (int)Math.Ceiling(scaled);
             int nearest = (int)Math.Clamp(Math.Round(scaled, MidpointRounding.AwayFromZero), short.MinValue, short.MaxValue);
-            lo = Math.Clamp(lo, short.MinValue, short.MaxValue);
-            hi = Math.Clamp(hi, short.MinValue, short.MaxValue);
+            if (step2 && Math.Abs(scaled) > 1e-12)
+            {
+                lo = Math.Clamp(nearest - 1, short.MinValue, short.MaxValue);
+                hi = Math.Clamp(nearest + 1, short.MinValue, short.MaxValue);
+            }
+            else
+            {
+                lo = Math.Clamp(lo, short.MinValue, short.MaxValue);
+                hi = Math.Clamp(hi, short.MinValue, short.MaxValue);
+            }
+
             floorTick[j] = lo;
             ceilTick[j] = hi;
             curTick[j] = nearest;
@@ -56,8 +73,8 @@ internal static class CoordRoundOptimizer
             return (valCur, valBefore, valBefore, 0, 0);
         }
 
-        // Subsample evenly if train exceeds MaxOptRows so CSR fits comfortably in RAM.
-        int optCount = Math.Min(train.Count, MaxOptRows);
+        // Subsample evenly if train exceeds maxOptRows so CSR fits comfortably in RAM.
+        int optCount = Math.Min(train.Count, maxOptRows);
         int[] rowMap = new int[optCount];
         for (int i = 0; i < optCount; i++)
         {
@@ -187,25 +204,45 @@ internal static class CoordRoundOptimizer
                 }
 
                 int cur = curTick[j];
-                int alt = cur == lo ? hi : lo;
-                double delta = (alt - cur) * invUnits;
+                int bestAlt = cur;
+                double bestDiff = -1e-12;
+                double wRef = floatWeights[j];
 
-                double diffSse = 0;
-                for (int e = start; e < end; e++)
+                for (int cand = lo; cand <= hi; cand++)
                 {
-                    int oi = csrRows[e];
-                    double step = csrMult[e] * delta;
-                    double pOld = pred[oi];
-                    double pNew = pOld + step;
-                    double t = targets[oi];
-                    double eOld = Math.Clamp(pOld, -ClampLimit, ClampLimit) - t;
-                    double eNew = Math.Clamp(pNew, -ClampLimit, ClampLimit) - t;
-                    diffSse += rWeights[oi] * (eNew * eNew - eOld * eOld);
+                    if (cand == cur) continue;
+                    double delta = (cand - cur) * invUnits;
+                    double diffSse = 0;
+                    for (int e = start; e < end; e++)
+                    {
+                        int oi = csrRows[e];
+                        double step = csrMult[e] * delta;
+                        double pOld = pred[oi];
+                        double pNew = pOld + step;
+                        double t = targets[oi];
+                        double eOld = Math.Clamp(pOld, -ClampLimit, ClampLimit) - t;
+                        double eNew = Math.Clamp(pNew, -ClampLimit, ClampLimit) - t;
+                        diffSse += rWeights[oi] * (eNew * eNew - eOld * eOld);
+                    }
+
+                    if (l2Prior > 0.0)
+                    {
+                        double dOld = cur * invUnits - wRef;
+                        double dNew = cand * invUnits - wRef;
+                        diffSse += l2Prior * (dNew * dNew - dOld * dOld);
+                    }
+
+                    if (diffSse < bestDiff)
+                    {
+                        bestDiff = diffSse;
+                        bestAlt = cand;
+                    }
                 }
 
-                if (diffSse < -1e-12)
+                if (bestAlt != cur)
                 {
-                    curTick[j] = alt;
+                    double delta = (bestAlt - cur) * invUnits;
+                    curTick[j] = bestAlt;
                     for (int e = start; e < end; e++)
                     {
                         pred[csrRows[e]] += csrMult[e] * delta;

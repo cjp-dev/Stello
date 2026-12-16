@@ -7,10 +7,14 @@
 #include "search/limits.hpp"
 #include "search/options.hpp"
 
+#include <algorithm>
+#include <array>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 struct StelloEngine {
     stello::search::SearchEngine engine;
@@ -27,6 +31,63 @@ struct StelloSignals {
 };
 
 namespace {
+
+inline std::array<uint64_t, 2> hash_eval_bytes(std::span<const uint8_t> bytes) noexcept {
+    uint64_t h1 = 14'695'981'039'346'656'037ULL ^ bytes.size();
+    uint64_t h2 = 0x9E37'79B9'7F4A'7C15ULL + bytes.size();
+    for (const uint8_t b : bytes) {
+        h1 = (h1 ^ b) * 1'099'511'628'211ULL;
+        h2 = (h2 ^ (static_cast<uint64_t>(b) + 0x517C'C1B7'2722'0A95ULL)) * 0xBF58'476D'1CE4'E5B9ULL;
+        h2 ^= h2 >> 31;
+    }
+    return {h1, h2};
+}
+
+std::shared_ptr<const stello::eval::EvalWeights> load_or_share_eval(
+    std::span<const uint8_t> bytes,
+    stello::eval::EvalError* error
+) {
+    struct CacheEntry {
+        size_t size{0};
+        std::array<uint64_t, 2> hash{};
+        std::weak_ptr<const stello::eval::EvalWeights> weights;
+    };
+    static std::mutex cache_mutex;
+    static std::vector<CacheEntry> cache;
+
+    const auto key = hash_eval_bytes(bytes);
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        std::erase_if(cache, [](const CacheEntry& e) { return e.weights.expired(); });
+        for (const auto& entry : cache) {
+            if (entry.size == bytes.size() && entry.hash == key) {
+                if (auto existing = entry.weights.lock()) {
+                    return existing;
+                }
+            }
+        }
+    }
+
+    auto decoded = stello::eval::EvalWeights::read(bytes, error);
+    if (!decoded.has_value()) {
+        return nullptr;
+    }
+    auto shared = std::make_shared<const stello::eval::EvalWeights>(std::move(*decoded));
+
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        std::erase_if(cache, [](const CacheEntry& e) { return e.weights.expired(); });
+        for (const auto& entry : cache) {
+            if (entry.size == bytes.size() && entry.hash == key) {
+                if (auto existing = entry.weights.lock()) {
+                    return existing;
+                }
+            }
+        }
+        cache.push_back(CacheEntry{bytes.size(), key, shared});
+    }
+    return shared;
+}
 
 inline void set_status(int32_t* status, int32_t value) noexcept {
     if (status != nullptr) {
@@ -87,12 +148,11 @@ STELLO_API StelloEngine* stello_engine_create(
 
         std::shared_ptr<const stello::eval::EvalWeights> pattern;
         if (eval != nullptr && eval_length > 0) {
-            auto weights = stello::eval::EvalWeights::read(std::span<const uint8_t>(eval, eval_length));
-            if (!weights.has_value()) {
+            pattern = load_or_share_eval(std::span<const uint8_t>(eval, eval_length), nullptr);
+            if (!pattern) {
                 set_status(status, STELLO_INVALID_EVALUATION);
                 return nullptr;
             }
-            pattern = std::make_shared<const stello::eval::EvalWeights>(std::move(*weights));
         }
 
         stello::SearchOptions options;
