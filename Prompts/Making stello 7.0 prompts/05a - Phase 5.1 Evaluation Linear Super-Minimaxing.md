@@ -54,5 +54,5 @@ Always stage `clang-release\stello_engine.dll` before data generation, MPC calib
 1. Clean up temporary `SearchOptions` switches; update parity/signature fixtures (`stello-v3-signatures.txt`, C++, .NET, WASM) **only** if a new linear `stello-eval.bin` was adopted.
 2. Verify all `5` C++ presets (`3/3` CTest), `zmm = 0`, `.NET -c Release -warnaserror`, all `3` `.NET` test projects, and WASM ST/MT `20/20`.
 3. Update `Plans/making-stello-7-0-findings.md` with corpus generation stats, `verify-split-v6` confirmation, `Split.Test` MAE/RMSE & regret tables, `Split.Mpc` tail checks, timed matches, and exact adopted `.bin` path/size.
-4. Update and `git mv` the newest `"Content and state of the Stello project as of *.md"` to `"Content and state of the Stello project as of YYYY.MM.DD.md"`.
+4. Record the frozen linear model and engine hashes in the latest dated snapshot; `git mv` it if the date changed. Hand off to [SP01 - Second Pass Speed.md](SP01%20-%20Second%20Pass%20Speed.md), not directly to `05b`.
 5. Commit tracked source/plan/doc/adopted-model changes cleanly on `feature/stello-7.0` (NEVER commit `Training data/` or `Stello.Cpp/ref/`!), run `git fsck --no-dangling`, and ask before pushing.
