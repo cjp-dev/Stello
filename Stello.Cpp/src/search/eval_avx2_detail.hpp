@@ -109,12 +109,65 @@ STELLO_FORCEINLINE int32_t sum_gather_avx2_wide(
     return sum;
 }
 
-STELLO_FORCEINLINE int32_t sum_local_avx2(
-    const eval::PatternSet& set,
+template <bool OddSlot>
+STELLO_FORCEINLINE int32_t sum_gather_avx2_vpaddw_stello16(
     __m256i l0,
     __m256i l1,
     __m256i l2,
     __m256i l3,
+    const int32_t* pair_weights
+) noexcept {
+    const __m256i d19k = _mm256_setr_epi32(0, 0, 0, 0, 19683, 19683, 19683, 19683);
+    const __m256i d59k = _mm256_setr_epi32(0, 0, 0, 0, 59049, 59049, 59049, 59049);
+
+    const int32_t* base = pair_weights;
+#if defined(__clang__) || defined(__GNUC__)
+    __asm__("" : "+r"(base));
+#endif
+
+    const __m256i g0 = _mm256_i32gather_epi32(
+        base, _mm256_cvtepu16_epi32(_mm256_castsi256_si128(l0)), 4);
+    const __m256i g1 = _mm256_i32gather_epi32(
+        base, _mm256_cvtepu16_epi32(_mm256_extracti128_si256(l0, 1)), 4);
+    const __m256i g2 = _mm256_i32gather_epi32(
+        base, _mm256_cvtepu16_epi32(_mm256_castsi256_si128(l1)), 4);
+    const __m256i g3 = _mm256_i32gather_epi32(
+        base + 61236,
+        _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm256_extracti128_si256(l1, 1)), d19k), 4);
+    const __m256i g4 = _mm256_i32gather_epi32(
+        base + 139968,
+        _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm256_castsi256_si128(l2)), d59k), 4);
+    const __m256i g5 = _mm256_i32gather_epi32(
+        base + 258066,
+        _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm256_extracti128_si256(l2, 1)), d59k), 4);
+    const __m256i g6 = _mm256_i32gather_epi32(
+        base + 376164,
+        _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm256_castsi256_si128(l3)), d59k), 4);
+    const __m256i g7 = _mm256_i32gather_epi32(
+        base + 494262,
+        _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm256_extracti128_si256(l3, 1)), d59k), 4);
+
+    // Safe without intra-word carry into odd slots because eval::EvalWeights::create checks 8 * [min_w, max_w] in int16_t.
+    const __m256i s01 = _mm256_add_epi16(g0, g1);
+    const __m256i s23 = _mm256_add_epi16(g2, g3);
+    const __m256i s45 = _mm256_add_epi16(g4, g5);
+    const __m256i s67 = _mm256_add_epi16(g6, g7);
+    const __m256i sum16 = _mm256_add_epi16(_mm256_add_epi16(s01, s23), _mm256_add_epi16(s45, s67));
+    const __m256i ss = OddSlot
+        ? _mm256_srai_epi32(sum16, 16)
+        : _mm256_srai_epi32(_mm256_slli_epi32(sum16, 16), 16);
+
+    __m128i s = _mm_add_epi32(_mm256_castsi256_si128(ss), _mm256_extracti128_si256(ss, 1));
+    s = _mm_add_epi32(s, _mm_unpackhi_epi64(s, s));
+    return _mm_cvtsi128_si32(_mm_add_epi32(s, _mm_shufflelo_epi16(s, 0x4e)));
+}
+
+static STELLO_NOINLINE int32_t STELLO_VECTORCALL sum_local_avx2_fallback(
+    __m256i l0,
+    __m256i l1,
+    __m256i l2,
+    __m256i l3,
+    const eval::PatternSet& set,
     const int32_t* pair_weights,
     bool odd_slot,
     bool vpaddw_safe
@@ -144,6 +197,24 @@ STELLO_FORCEINLINE int32_t sum_local_avx2(
         sum += odd_slot ? static_cast<int16_t>(packed >> 16) : static_cast<int16_t>(static_cast<uint16_t>(packed));
     }
     return sum;
+}
+
+STELLO_FORCEINLINE int32_t sum_local_avx2(
+    const eval::PatternSet& set,
+    __m256i l0,
+    __m256i l1,
+    __m256i l2,
+    __m256i l3,
+    const int32_t* pair_weights,
+    bool odd_slot,
+    bool vpaddw_safe
+) noexcept {
+    if (set.has_fixed_stello16_layout() && vpaddw_safe) [[likely]] {
+        return odd_slot
+            ? sum_gather_avx2_vpaddw_stello16<true>(l0, l1, l2, l3, pair_weights)
+            : sum_gather_avx2_vpaddw_stello16<false>(l0, l1, l2, l3, pair_weights);
+    }
+    return sum_local_avx2_fallback(l0, l1, l2, l3, set, pair_weights, odd_slot, vpaddw_safe);
 }
 
 STELLO_FORCEINLINE void accum_masks_avx2(

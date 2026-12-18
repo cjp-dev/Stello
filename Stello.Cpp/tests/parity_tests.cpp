@@ -675,6 +675,20 @@ STELLO_TEST(parity_incremental_eval) {
 
     STELLO_CHECK_EQ(PatternSet::stello16().feature_count(), size_t{64});
     STELLO_CHECK_EQ(PatternSet::by_name("stello16"), &PatternSet::stello16());
+    STELLO_CHECK(PatternSet::stello16().has_fixed_stello16_layout());
+    STELLO_CHECK(PatternSet::egaroucid16().has_fixed_stello16_layout());
+    STELLO_CHECK(PatternSet::by_name("stello16", false)->has_fixed_stello16_layout());
+    STELLO_CHECK(PatternSet::by_name("egaroucid16", false)->has_fixed_stello16_layout());
+    STELLO_CHECK(!PatternSet::stello17().has_fixed_stello16_layout());
+    STELLO_CHECK(!PatternSet::by_name("stello17", false)->has_fixed_stello16_layout());
+    STELLO_CHECK(!PatternSet::classic11().has_fixed_stello16_layout());
+    STELLO_CHECK(!PatternSet::plus15().has_fixed_stello16_layout());
+    {
+        const auto s17_shapes = PatternSet::stello17().shapes();
+        const PatternSet spoofed("stello16", std::vector<PatternShape>(s17_shapes.begin(), s17_shapes.end()));
+        STELLO_CHECK_EQ(spoofed.feature_count(), size_t{64});
+        STELLO_CHECK(!spoofed.has_fixed_stello16_layout());
+    }
     const EvalWeights& built_in = EvalWeights::built_in();
     STELLO_CHECK(built_in.packed_vpaddw_safe());
     const EvalWeights w_classic = make_synthetic_weights(PatternSet::classic11(), false);
@@ -683,6 +697,7 @@ STELLO_TEST(parity_incremental_eval) {
     const EvalWeights w_eg_mob = make_synthetic_weights(PatternSet::egaroucid16(), true);
     const EvalWeights w_stello = make_synthetic_weights(PatternSet::stello16(), false);
     const EvalWeights w_stello_mob = make_synthetic_weights(PatternSet::stello16(), true);
+    const EvalWeights w_stello17 = make_synthetic_weights(PatternSet::stello17(), false);
     const EvalWeights w_eg_extreme = [] {
         const PatternSet& set = PatternSet::egaroucid16();
         const std::array<uint8_t, 65> stages = EvalWeights::even_stages(1);
@@ -698,8 +713,9 @@ STELLO_TEST(parity_incremental_eval) {
     }();
     STELLO_CHECK(w_eg.packed_vpaddw_safe());
     STELLO_CHECK(w_stello.packed_vpaddw_safe());
+    STELLO_CHECK(w_stello17.packed_vpaddw_safe());
     STELLO_CHECK(!w_eg_extreme.packed_vpaddw_safe());
-    const std::array<const EvalWeights*, 8> targets = {&built_in, &w_classic, &w_plus, &w_eg, &w_eg_mob, &w_stello, &w_stello_mob, &w_eg_extreme};
+    const std::array<const EvalWeights*, 9> targets = {&built_in, &w_classic, &w_plus, &w_eg, &w_eg_mob, &w_stello, &w_stello_mob, &w_stello17, &w_eg_extreme};
     const bool check_v3 = cpu::has_avx2_bmi2();
     const auto mob_bonus = [](const EvalWeights* ew, size_t stage, uint64_t own, uint64_t opp) noexcept -> int32_t {
         if (!ew->has_mobility()) {

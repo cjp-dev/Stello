@@ -671,6 +671,9 @@ PatternSet::PatternSet(std::string name, std::vector<PatternShape> shapes, bool 
         eval_buckets_.push_back(EvalBucket{slot_begin, static_cast<uint8_t>(slot_cursor - slot_begin), base_offset});
     }
     assert(slot_cursor == features_.size());
+    has_fixed_stello16_layout_ =
+        (features_.size() == MAX_PATTERN_FEATURES) &&
+        (slot_feature_offsets_ == FIXED_STELLO16_SLOT_OFFSETS);
     packed_direct_ = detail::Direct::build(shapes_, packed_features, permute_packed_);
 
     for (size_t slot = 0; slot < packed_features.size(); ++slot) {

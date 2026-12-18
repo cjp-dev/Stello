@@ -130,6 +130,17 @@ private:
 
 inline constexpr size_t MAX_PATTERN_FEATURES = 64;
 
+inline constexpr std::array<uint32_t, MAX_PATTERN_FEATURES> FIXED_STELLO16_SLOT_OFFSETS = {
+    0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+    0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+    0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+    61236U, 61236U, 61236U, 61236U, 80919U, 80919U, 80919U, 80919U,
+    139968U, 139968U, 139968U, 139968U, 199017U, 199017U, 199017U, 199017U,
+    258066U, 258066U, 258066U, 258066U, 317115U, 317115U, 317115U, 317115U,
+    376164U, 376164U, 376164U, 376164U, 435213U, 435213U, 435213U, 435213U,
+    494262U, 494262U, 494262U, 494262U, 553311U, 553311U, 553311U, 553311U,
+};
+
 struct SquareFeatureDelta {
     uint16_t feature{0};
     uint16_t delta{0};
@@ -161,6 +172,7 @@ public:
 
     const std::string& name() const noexcept { return name_; }
     bool is_permuted() const noexcept { return permute_packed_; }
+    bool has_fixed_stello16_layout() const noexcept { return has_fixed_stello16_layout_; }
     std::span<const PatternShape> shapes() const noexcept { return shapes_; }
     std::span<const size_t> offsets() const noexcept { return offsets_; }
     size_t raw_size() const noexcept { return raw_size_; }
@@ -337,6 +349,7 @@ private:
 
     std::string name_;
     bool permute_packed_{false};
+    bool has_fixed_stello16_layout_{false};
     std::vector<PatternShape> shapes_;
     std::vector<size_t> offsets_;
     size_t raw_size_{0};
