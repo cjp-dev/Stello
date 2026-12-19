@@ -360,12 +360,14 @@ public:
         PendingException(const PendingException&) noexcept {}
         PendingException& operator=(const PendingException&) noexcept { return *this; }
         PendingException(PendingException&& other) noexcept : ptr(std::move(other.ptr)) {
-            has.store(other.has.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            other.ptr = nullptr;
+            has.store(other.has.exchange(false, std::memory_order_relaxed), std::memory_order_relaxed);
         }
         PendingException& operator=(PendingException&& other) noexcept {
             if (this != &other) {
                 ptr = std::move(other.ptr);
-                has.store(other.has.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                other.ptr = nullptr;
+                has.store(other.has.exchange(false, std::memory_order_relaxed), std::memory_order_relaxed);
             }
             return *this;
         }
@@ -385,6 +387,7 @@ public:
             while (lock.exchange(true, std::memory_order_acquire)) {}
             has.store(false, std::memory_order_release);
             std::exception_ptr ex = std::move(ptr);
+            ptr = nullptr;
             lock.store(false, std::memory_order_release);
             return ex;
         }

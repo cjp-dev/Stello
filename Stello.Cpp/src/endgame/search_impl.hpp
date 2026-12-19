@@ -538,11 +538,12 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
     }
 
     if (best <= alpha) {
-        if (count > 1) {
-            const int32_t depth = empties >> 4;
-            const int32_t order_alpha = -(std::min)(alpha + 6, 64);
-            const int32_t order_beta = -(std::max)(alpha - 16, -64);
+        uint64_t deferred_mask = 0;
+        const int32_t depth = empties >> 4;
+        const int32_t order_alpha = -(std::min)(alpha + 6, 64);
+        const int32_t order_beta = -(std::max)(alpha - 16, -64);
 
+        if (count > 1) {
             if (depth == 0) {
                 const uint32_t discs = 64U - static_cast<uint32_t>(empties);
                 const eval::PatternState parent_eval = eval_state_of_node(s.pattern->set(), own, opponent, discs);
@@ -559,6 +560,80 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
                         *s.pattern, parent_eval, discs, mv.square, mv.flips, child_own, child_opponent, mv.replies);
                     mv.value = (ORDER_OFFSET - endgame::bits::weighted_moves(mv.replies)) * ORDER_NULL_MOBILITY
                              + (64 - ov) * ORDER_NULL_VALUE;
+                }
+            } else if (depth == 1 && s.end_mpc_stage == 0
+                       && !hash_move_searched && std::popcount(legal & ~done) >= 2)
+            {
+                static constexpr int32_t kDeepValWeight = ORDER_NULL_VALUE + ORDER_NULL_VALUE_DEEP; // 32
+                static constexpr int32_t kDeepBaseOffset = ORDER_OFFSET * ORDER_NULL_MOBILITY + 64 * kDeepValWeight; // 2694
+                const uint32_t child_discs = 65U - static_cast<uint32_t>(empties);
+                int32_t best_full_penalty = (std::numeric_limits<int32_t>::max)();
+
+                for (auto& mv : moves) {
+                    const uint64_t sq_bit = uint64_t{1} << mv.square;
+                    if ((done & sq_bit) != 0) {
+                        mv.value = (std::numeric_limits<int32_t>::min)();
+                        continue;
+                    }
+
+                    const auto [child_own, child_opponent] = child_pos(own, opponent, mv);
+                    mv.replies = legal_moves(child_own, child_opponent);
+                    if (mv.replies == 0) {
+                        STELLO_TRY_ASSIGN_I32(
+                            const int32_t ov,
+                            ordering_value(s, child_own, child_opponent, 1, order_alpha, order_beta, 0));
+                        const int32_t pen = kDeepValWeight * ov;
+                        if (pen < best_full_penalty) {
+                            best_full_penalty = pen;
+                        }
+                        mv.value = kDeepBaseOffset - pen;
+                        continue;
+                    }
+
+                    STELLO_TRY_VOID_I32(s.count_node());
+                    const int32_t mob_pen = ORDER_NULL_MOBILITY * endgame::bits::weighted_moves(mv.replies);
+                    const eval::PatternState node_eval = eval_state_of_node(
+                        s.pattern->set(), child_own, child_opponent, child_discs);
+                    uint64_t rleg = mv.replies;
+                    int32_t v = -END_INFINITY;
+                    int32_t oa = order_alpha;
+                    bool deferred = false;
+                    while (rleg != 0) {
+                        const uint32_t rsq = static_cast<uint32_t>(std::countr_zero(rleg));
+                        rleg &= (rleg - 1ULL);
+                        STELLO_TRY_VOID_I32(s.count_node());
+                        s.evaluations += 1;
+                        const uint64_t rf = flips(child_own, child_opponent, rsq);
+                        const uint64_t gco = child_opponent ^ rf;
+                        const uint64_t gcp = child_own ^ rf ^ (uint64_t{1} << rsq);
+                        const uint64_t gcl = legal_moves(gco, gcp);
+                        const int32_t sc = disc_score_after_move<Tier>(
+                            *s.pattern, node_eval, child_discs, rsq, rf, gco, gcp, gcl);
+                        const int32_t rscore = -sc;
+                        if (rscore > v) {
+                            v = rscore;
+                            if (v > oa) {
+                                oa = v;
+                                if (oa >= order_beta) {
+                                    break;
+                                }
+                            }
+                            if (rleg != 0 && (mob_pen + kDeepValWeight * v >= best_full_penalty)) {
+                                deferred = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (deferred) {
+                        deferred_mask |= sq_bit;
+                        mv.value = (std::numeric_limits<int32_t>::min)();
+                    } else {
+                        const int32_t pen = mob_pen + kDeepValWeight * v;
+                        if (pen < best_full_penalty) {
+                            best_full_penalty = pen;
+                        }
+                        mv.value = kDeepBaseOffset - pen;
+                    }
                 }
             } else {
                 for (auto& mv : moves) {
@@ -608,6 +683,20 @@ AbortResult<int32_t> Kernel<Tier>::end_deep(
                 if (best > alpha) {
                     break;
                 }
+            }
+            if (deferred_mask != 0) {
+                for (size_t k = i + 1; k < count; ++k) {
+                    auto& dm = moves[k];
+                    if ((deferred_mask & (uint64_t{1} << dm.square)) != 0) {
+                        const auto [d_own, d_opp] = child_pos(own, opponent, dm);
+                        STELLO_TRY_ASSIGN_I32(
+                            const int32_t dov,
+                            ordering_value(s, d_own, d_opp, 1, order_alpha, order_beta, dm.replies));
+                        dm.value = (ORDER_OFFSET - endgame::bits::weighted_moves(dm.replies)) * ORDER_NULL_MOBILITY
+                                 + (64 - dov) * (ORDER_NULL_VALUE + ORDER_NULL_VALUE_DEEP);
+                    }
+                }
+                deferred_mask = 0;
             }
         }
     }

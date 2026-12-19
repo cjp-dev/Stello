@@ -569,7 +569,7 @@ AbortVoid Kernel<Tier>::split(
         commit_score(node.best, node.best_move);
 
         if (hb_owner->pending_exception.active()) {
-            if (&s == hb_owner) {
+            if (&s == hb_owner && prev_split == nullptr) {
                 std::exception_ptr ex = hb_owner->pending_exception.take();
                 std::rethrow_exception(ex);
             }
@@ -976,7 +976,7 @@ AbortVoid Kernel<Tier>::split(
         };
 
         if (hb_owner->pending_exception.active()) {
-            if (&s == hb_owner) {
+            if (&s == hb_owner && prev_split == nullptr) {
                 std::exception_ptr ex = hb_owner->pending_exception.take();
                 std::rethrow_exception(ex);
             }

@@ -18,6 +18,7 @@
 # Updated 2026-12-04 (Plans/making-stello-6-0-findings.md, phase 6 tier 2): built-in stello-eval.bin updated to Tier 2 flagship model (t2-a2-blended10m-k30.bin, 237.45M corpus, stello16 + Format v4 2D mobility + post_k30_strict + coord-round); midgame d10 and FFO #40-44 signatures updated (5/5 FFO exact scores, kinds, depths, and optimal moves preserved; tied-optimal #43 c7->g3 at -12).
 # Updated 2026-12-14 (Plans/making-stello-7-0-findings.md, phase 4 gate EG7): keep certified bounds below selective floor (Items 1a/1b), LocalTable count==1 pre-probe (Item 5a), true empties3 mask in last3_fast/last3_fast_xmm (Item 6), and solve_root fail-low/bound guards (Item 7a); 100/100 midgame signatures and all 105 moves, scores, kinds, and depths unchanged, FFO #40-44 node sum updated (101,050,301 -> 93,570,805, -7.40%).
 # Updated 2026-12-17 (Plans/making-stello-7-0-findings.md, phase 5.1 gate E7): built-in stello-eval.bin updated to p51-s16-t3pure-k50mh.bin (254.05M Tiers 1-3 corpus incl. 16.61M d16/<=21e stello-v7-d16, stello16 + Format v4 2D mobility + k=50 multi-hop same-parity shrinkage); midgame d10 (2,810,549 N) and FFO #40-44 (90,383,561 N, -3.4% vs Phase 4) signatures updated with 5/5 FFO exact scores, kinds, depths, and optimal moves preserved and 100% portable/v3/v4 parity.
+# Updated 2026-12-19 (Plans/making-stello-7-0-findings.md, second pass SP04 gate EG7): defer remaining 1-ply reply evaluations in nonselective 16-31e end_deep once 17*w + 32*v >= best_full_penalty (rescoring marked siblings from scratch in the original ordering window if move 0 fails to cut); 100/100 midgame signatures and all 105 moves, scores, kinds, and depths unchanged, FFO #40-44 node sum updated (90,383,561 -> 90,118,472, -0.293%) with 100% portable/v3/v4/WASM parity.
 midgame.txt g01e48 depth=10 c4 -81 Heuristic 10 26002
 midgame.txt g01e42 depth=10 d2 643 Heuristic 10 22631
 midgame.txt g01e36 depth=10 b4 1425 Heuristic 10 32616
@@ -118,8 +119,8 @@ midgame.txt g20e42 depth=10 c2 -906 Heuristic 10 18837
 midgame.txt g20e36 depth=10 f8 -1068 Heuristic 10 10195
 midgame.txt g20e30 depth=10 f6 -2237 Heuristic 10 7196
 midgame.txt g20e26 depth=10 b2 -3187 Heuristic 10 11518
-ffo-40-59.txt 40 solve a2 38 Exact 20 9258558
-ffo-40-59.txt 41 solve h4 0 Exact 22 11190206
-ffo-40-59.txt 42 solve g2 6 Exact 22 22216092
-ffo-40-59.txt 43 solve g3 -12 Exact 23 39693990
-ffo-40-59.txt 44 solve d2 -14 Exact 23 8024715
+ffo-40-59.txt 40 solve a2 38 Exact 20 9256898
+ffo-40-59.txt 41 solve h4 0 Exact 22 11128544
+ffo-40-59.txt 42 solve g2 6 Exact 22 22200429
+ffo-40-59.txt 43 solve g3 -12 Exact 23 39622524
+ffo-40-59.txt 44 solve d2 -14 Exact 23 7910077

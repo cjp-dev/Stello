@@ -1056,6 +1056,29 @@ STELLO_TEST(phase3_throwing_progress_callback_propagates_from_splits) {
     }
     STELLO_CHECK(ffo40 != nullptr && ffo55 != nullptr);
 
+    // 0. PendingException take() clears exception_ptr so subsequent capture() succeeds (MSVC exception_ptr copy-on-move).
+    {
+        search::Searcher::PendingException pe;
+        pe.capture(std::make_exception_ptr(std::runtime_error("first boom")));
+        STELLO_CHECK(pe.active());
+        const std::exception_ptr ex1 = pe.take();
+        STELLO_CHECK(static_cast<bool>(ex1));
+        STELLO_CHECK(!pe.active());
+
+        pe.capture(std::make_exception_ptr(std::runtime_error("second boom")));
+        STELLO_CHECK(pe.active());
+        const std::exception_ptr ex2 = pe.take();
+        STELLO_CHECK(static_cast<bool>(ex2));
+        STELLO_CHECK(!pe.active());
+        bool saw_second = false;
+        try {
+            std::rethrow_exception(ex2);
+        } catch (const std::runtime_error& e) {
+            saw_second = (std::string(e.what()) == "second boom");
+        }
+        STELLO_CHECK(saw_second);
+    }
+
     // 1. Serial baseline: throwing ProgressCallback propagates out of search() once.
     {
         search::SearchEngine engine(18);
@@ -1927,6 +1950,231 @@ STELLO_TEST(phase7_sp02_wave_serial_tail_singleton_denied_help_and_resize) {
         STELLO_CHECK(degraded.ok);
         STELLO_CHECK_EQ(degraded.result.mv.square->index(), ref_1t.result.mv.square->index());
         STELLO_CHECK_EQ(degraded.result.score, ref_1t.result.score);
+    }
+}
+
+STELLO_TEST(phase7_sp04_endgame_wave_serial_tail_singleton_no_helper_and_no_scout_proof) {
+    // Build a deterministic 18e (> YBWC_END_MIN_EMPTIES = 14) endgame board with >= 4 non-pass legal moves.
+    Board b = Board::initial();
+    Player p = Player::Black;
+    uint64_t rng = 0x5350'3034'EA5E'0002ULL;
+    while (b.empty_count() > 18) {
+        uint64_t lm = b.legal_moves(p);
+        if (lm == 0) {
+            p = opponent(p);
+            lm = b.legal_moves(p);
+        }
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        const uint32_t k = static_cast<uint32_t>(rng % static_cast<uint64_t>(std::popcount(lm)));
+        for (uint32_t i = 0; i < k; ++i) {
+            lm &= (lm - 1ULL);
+        }
+        b = b.play_unchecked(p, static_cast<uint32_t>(std::countr_zero(lm)));
+        p = opponent(p);
+    }
+    if (b.legal_moves(p) == 0) {
+        p = opponent(p);
+    }
+    const Player opp = opponent(p);
+    const uint64_t leg = b.legal_moves(p);
+    STELLO_CHECK(std::popcount(leg) >= 4);
+
+    SearchOptions no_mpc{};
+    no_mpc.selective = false;
+    search::SearchEngine oracle(16, no_mpc);
+    std::vector<std::pair<int32_t, int32_t>> mv_scores;
+    for (uint64_t m = leg; m != 0; m &= (m - 1ULL)) {
+        const int32_t sq = static_cast<int32_t>(std::countr_zero(m));
+        oracle.clear_hash();
+        const auto out = oracle.search(b, p, SearchLimits::solve(), {}, search::no_stop(), uint64_t{1} << sq);
+        STELLO_CHECK(out.ok);
+        mv_scores.push_back({out.result.score, sq});
+    }
+    std::sort(mv_scores.begin(), mv_scores.end());
+    const int32_t m3_weak = mv_scores[0].second;
+    const int32_t m0_base = mv_scores[1].second;
+    const int32_t sc_m0   = mv_scores[1].first;
+    const int32_t m1_mid  = mv_scores[2].second;
+    const int32_t sc_m1   = mv_scores[2].first;
+    const int32_t m2_top  = mv_scores.back().second;
+    const int32_t sc_m2   = mv_scores.back().first;
+    const uint32_t remp   = b.empty_count();
+
+    const Board ch_m0 = b.play_unchecked(p, static_cast<uint32_t>(m0_base));
+    const Board ch_m1 = b.play_unchecked(p, static_cast<uint32_t>(m1_mid));
+    const Board ch_m2 = b.play_unchecked(p, static_cast<uint32_t>(m2_top));
+    const Board ch_m3 = b.play_unchecked(p, static_cast<uint32_t>(m3_weak));
+
+    // 1. Singleton wave fallback (wave_count == 1) in solve_root across Heuristic (selective), WLD, and post-WLD Exact:
+    //    Stop during fallback wide confirmation must NEVER promote a scout to WinLossDraw/Exact; Cancel commits nothing.
+    for (const ScoreKind mode_kind : {ScoreKind::Heuristic, ScoreKind::WinLossDraw, ScoreKind::Exact}) {
+        for (const bool cancel : {false, true}) {
+            search::SearchEngine eng(16);
+            search::ThreadPool<search::ThreadState> pool(1, &search::std_spawner, [] { return search::ThreadState{}; });
+            while (pool.idle() < 1U) {
+                std::this_thread::yield();
+            }
+            std::atomic<uint8_t> owner_ab{0};
+            std::atomic<uint64_t> nodes_acc{0}, evals_acc{0};
+
+            // Seed exact TT entries for m0 (-56) and m1 (-52) and upper-only on m2 (+48 -> root scout -48 < sc_m2),
+            // so wave 0 completes m1 (-52 > -56), leaves singleton m2 pending, m2 scouts -48 > -52 in 1 node,
+            // and child_window(-64, +48) is strictly interior and searches >10k nodes to hit Stop/Cancel deterministically!
+            const int32_t seed_m0 = -56;
+            const int32_t seed_m1 = (mode_kind == ScoreKind::WinLossDraw) ? -2 : -52;
+            const int32_t scout_m2 = (mode_kind == ScoreKind::WinLossDraw) ? -1 : (std::min)(sc_m2 - 8, -44);
+            const int32_t win_a = (mode_kind == ScoreKind::WinLossDraw) ? -3 : -64;
+            const int32_t win_b = (mode_kind == ScoreKind::WinLossDraw) ? 1 : 64;
+            STELLO_CHECK(scout_m2 > seed_m1 && scout_m2 < win_b);
+            eng.table().store_at_root(ch_m0.discs(opp), ch_m0.discs(p), search::ENDGAME_TT_TAG, 17, search::Bound::Exact, -seed_m0, 0, remp, 0, search::SEL_EXACT);
+            eng.table().store_at_root(ch_m1.discs(opp), ch_m1.discs(p), search::ENDGAME_TT_TAG, 17, search::Bound::Exact, -seed_m1, 0, remp, 0, search::SEL_EXACT);
+            eng.table().store_at_root(ch_m2.discs(opp), ch_m2.discs(p), search::ENDGAME_TT_TAG, 17, search::Bound::Upper, -scout_m2, -1, remp, 0, search::SEL_EXACT);
+            STELLO_CHECK_EQ(eng.table().get_at_root(ch_m2.discs(opp), ch_m2.discs(p), search::ENDGAME_TT_TAG, remp)->upper, static_cast<int16_t>(-scout_m2));
+
+            struct SingletonEndStop final : search::StopSignal {
+                const search::Searcher* owner{nullptr};
+                int32_t target_mv{-1};
+                int32_t target_best{-1};
+                bool is_cancel{false};
+                mutable std::atomic<uint64_t> arm{0};
+                bool ready() const noexcept {
+                    if (owner == nullptr) return false;
+                    uint64_t a = arm.load(std::memory_order_relaxed);
+                    if (a == 0ULL) {
+                        if (owner->report_move == target_mv && owner->report_best_move == target_best) {
+                            a = owner->nodes;
+                            arm.store(a, std::memory_order_relaxed);
+                        } else {
+                            return false;
+                        }
+                    }
+                    return owner->nodes >= a + 8ULL;
+                }
+                bool is_cancelled() const noexcept override { return is_cancel && ready(); }
+                bool is_move_now() const noexcept override { return !is_cancel && ready(); }
+            } stop_sig;
+
+            search::Searcher s = eng.searcher({}, stop_sig, remp);
+            stop_sig.owner = &s;
+            stop_sig.target_mv = m2_top;
+            stop_sig.target_best = m1_mid;
+            stop_sig.is_cancel = cancel;
+            s.end_mpc_stage = (mode_kind == ScoreKind::Heuristic) ? 1 : 0;
+            s.owner_abort_state = &owner_ab;
+            s.heartbeat_owner = &s;
+            s.owner_active = true;
+            search::SearchContext hctx = search::SearchContext::create(
+                eng.options(), s.probcut_errors, s.end_probcut_errors, eng.table(), eng.table(), &search::system_clock, remp);
+            hctx.owner_abort_state = &owner_ab;
+            s.helpers = search::Helpers{&pool, hctx, 1U, &nodes_acc, &evals_acc, &s};
+            s.node_source = &nodes_acc;
+
+            std::array<int32_t, 3> rm = {m0_base, m1_mid, m2_top};
+            search::Best best = (mode_kind == ScoreKind::Exact)
+                ? search::Best{m0_base, 2, ScoreKind::WinLossDraw, static_cast<int32_t>(remp)}
+                : search::Best{m0_base, -100, ScoreKind::Heuristic, 10};
+            std::array<search::RootMoveBounds, search::MAX_MOVES> bounds{};
+            auto* bptr = (mode_kind == ScoreKind::Heuristic) ? nullptr : &bounds;
+
+            std::optional<search::Abort> caught;
+#if STELLO_ABORT_EXCEPTIONS
+            try {
+                (void)s.solve_root(b, p, win_a, win_b, mode_kind, rm, best, bptr);
+            } catch (search::Abort a) {
+                caught = a;
+            }
+#else
+            const auto st = s.solve_root(b, p, win_a, win_b, mode_kind, rm, best, bptr);
+            if (st.is_err()) caught = st.abort_reason();
+#endif
+            STELLO_CHECK(caught.has_value());
+            if (cancel) {
+                STELLO_CHECK(*caught == search::Abort::Cancelled);
+                STELLO_CHECK(best.mv != m2_top);
+            } else {
+                STELLO_CHECK(*caught == search::Abort::Stop);
+                // NEVER promote an unconfirmed scout on m2_top to Exact or WinLossDraw!
+                STELLO_CHECK(best.kind != ScoreKind::Exact);
+                STELLO_CHECK(best.mv != m2_top);
+                if (mode_kind == ScoreKind::Exact) {
+                    STELLO_CHECK(best.kind == ScoreKind::WinLossDraw);
+                    STELLO_CHECK_EQ(best.mv, m1_mid);
+                }
+            }
+        }
+    }
+
+    // 2. Denied-help wave fallback (!s.may_split(2) with wave_count == 2) + wave -max(alpha, probe) vs selective overshoot:
+    //    Verify busy-pool fallback completes soundly and root_bounds intervals match exact nonselective truth!
+    {
+        search::SearchEngine eng(16, no_mpc);
+        search::ThreadPool<search::ThreadState> pool(1, &search::std_spawner, [] { return search::ThreadState{}; });
+        while (pool.idle() < 1U) {
+            std::this_thread::yield();
+        }
+        std::atomic<uint8_t> owner_ab{0};
+        std::atomic<uint64_t> nodes_acc{0}, evals_acc{0};
+        std::atomic<bool> release_occ{false}, occ_started{false}, done_flag{false};
+
+        eng.table().store_at_root(ch_m0.discs(opp), ch_m0.discs(p), search::ENDGAME_TT_TAG, 17, search::Bound::Exact, -sc_m0, 0, remp, 0, search::SEL_EXACT);
+        eng.table().store_at_root(ch_m1.discs(opp), ch_m1.discs(p), search::ENDGAME_TT_TAG, 17, search::Bound::Upper, -sc_m1, -1, remp, 0, search::SEL_EXACT);
+
+        search::Searcher s = eng.searcher({}, search::no_stop(), remp);
+        s.end_mpc_stage = 0;
+        s.owner_abort_state = &owner_ab;
+        s.heartbeat_owner = &s;
+        s.owner_active = true;
+        search::SearchContext hctx = search::SearchContext::create(
+            eng.options(), s.probcut_errors, s.end_probcut_errors, eng.table(), eng.table(), &search::system_clock, remp);
+        hctx.owner_abort_state = &owner_ab;
+        s.helpers = search::Helpers{&pool, hctx, 1U, &nodes_acc, &evals_acc, &s};
+        s.node_source = &nodes_acc;
+
+        std::thread grabber([&]() {
+            while (!done_flag.load(std::memory_order_acquire)) {
+                if (s.nodes >= 4ULL && pool.idle() == 1U) {
+                    pool.scope([&](const search::Scope<search::ThreadState>& sc) {
+                        if (sc.try_spawn([&](search::ThreadState&) {
+                                occ_started.store(true, std::memory_order_release);
+                                while (!release_occ.load(std::memory_order_acquire)) {
+                                    std::this_thread::yield();
+                                }
+                            }))
+                        {
+                            while (!release_occ.load(std::memory_order_acquire)) {
+                                std::this_thread::yield();
+                            }
+                        }
+                    });
+                    if (occ_started.load(std::memory_order_acquire)) break;
+                }
+                std::this_thread::yield();
+            }
+        });
+
+        std::array<int32_t, 4> rm4 = {m0_base, m1_mid, m2_top, m3_weak};
+        search::Best best{m0_base, 2, ScoreKind::WinLossDraw, static_cast<int32_t>(remp)};
+        std::array<search::RootMoveBounds, search::MAX_MOVES> bounds{};
+#if STELLO_ABORT_EXCEPTIONS
+        const auto res = s.solve_root(b, p, -64, 64, ScoreKind::Exact, rm4, best, &bounds);
+#else
+        const auto boxed = s.solve_root(b, p, -64, 64, ScoreKind::Exact, rm4, best, &bounds);
+        STELLO_CHECK(boxed.is_ok());
+        const auto res = boxed.value;
+#endif
+        done_flag.store(true, std::memory_order_release);
+        release_occ.store(true, std::memory_order_release);
+        grabber.join();
+
+        STELLO_CHECK_EQ(res.score, sc_m2);
+        for (const auto& [truth_v, sq] : mv_scores) {
+            const auto& iv = bounds[static_cast<size_t>(sq)];
+            STELLO_CHECK(iv.lo <= truth_v);
+            STELLO_CHECK(truth_v <= iv.hi);
+        }
+        (void)ch_m3;
     }
 }
 
