@@ -14,6 +14,12 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   - Frozen Tier 2 reference `Stello.Cpp/ref/stello_engine_t2.dll` (superseded cleanly in Phase 0 by the released `v6.0` binary `Stello.Cpp/ref/stello_engine_v6.dll`) serves as the Phase 6 eval freeze baseline.
 - **Where Stello 6.0 leaves the opening book:** Phase 7 adopted the `60 s` flagship `v6` book in [opening-book.txt](../Stello.Net/Book/opening-book.txt) / [opening-book.bin](../Stello.Net/Book/opening-book.bin) (`6,000` positions, `12,787` moves, `6,666` leaves all `60s:v6`, `110,060` B raw / `31,865` B brotli / `146,748` Base64 chars, `0` unsupported proofs, `0` unlinked known links, `2,034` preferred-leaf exits; `54.8 %` vs `v5` on `671` changed-move shared starts and statistically tied `49.3 %` / `51.0 %` on independent ply-5 / ply-6 panels).
 
+- **Stello GGS (added 2026-12-20, branch `feature/stello-ggs` off `feature/stello-7.0` @ `7772c3c`):** a separate WPF app (`StelloGGS.exe`, projects `Stello.Ggs`, `Stello.Ggs.App`, `Stello.Ggs.Tests`) that lets Stello play on the Generic Game Server (`skatgame.net:5000`, `/os`), with auto-accept, a console, synchro games, GGF archiving and book learning between matches ([stello-ggs-findings.md](stello-ggs-findings.md)). It only adds .NET projects, plus `BookLearner.EvaluatePositionsInParallel` / `CountSearches` in `Stello.Engine`. Its learning exposed the book-learner weaknesses that Phase 6 Items 4–5 address:
+  - The master book stores no "alternatives were checked" information. `calclib` searched the best unbooked move of its positions, but kept the result only in the tool-side `.devcache.txt` when it was more than `100` cp worse. The learner (a port of C++ `minmaxlib`) then sees **`1,513`** `v6` positions whose moves are all `BackedUp` as never checked, and a whole-book *Evaluate Book* would search **`1,499`** of them (about 2 h at `60 s`, `12` workers).
+  - A position gets one dropout move and never a second, even when that dropout becomes the book move.
+  - Every new position along a learned game gets the same `60 s` search, down to ply `56`, while the master book stops near ply `28–30`.
+  - Interim fix on `feature/stello-ggs`: GGS learns with `addedOnly` (dropout moves only in positions the game added), `60 s` with `1t` per position on `ProcessorCount / 2` workers. A game leaving the book at ply `12` takes `43` searches in **2 min** (24 threads), and Stello takes no new GGS games until the updated book is in use.
+
 ## Decisions (initial Stello 7.0 scope)
 - **Current scope — Setup (`Phase 0`), Speed (`1`), Threads (`2`), Search (`3`), Endgame (`4`), Evaluation (`5`: 2 items deferred from Stello 6.0 Phase 6), Opening Book (`6`: play-time features + `10,000`-position `v7` expansion), and Release (`Phase 7`):**
   0. **Phase 0 — Branch, freeze `v6.0` (`engine=stello-v6`), and record `v6.0-ref/` baselines.**
@@ -23,7 +29,7 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   4. **Endgame — Reuse certified bounds and test which selective probes and preparation passes repay their cost before the exact proof.**
   5. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit).
   6. **Evaluation — NNUE / neural evaluation experiment** (RTX 4080 GPU training with zero-dependency C++20 SIMD / WASM runtime inference).
-  7. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints) and **expanding the master opening book to `10,000` positions (`v7`)** with the final Stello 7.0 evaluator/engine.
+  7. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints), **a book format that records each position's best unbooked move** (deviation), **one deviation-aware book learner** for the book tool, the desktop app and Stello GGS (decided 2026-12-20), and **expanding the master opening book to `10,000` positions (`v7`)** with the final Stello 7.0 evaluator/engine, built after the format change so the `v7` book carries deviations.
   8. **Phase 7 — Final matches, FFO & Level `1/5/10` suites, `7.0.0` version bump, docs, `v7.0` release & live verification.**
 - **Zero-dependency runtime & Zen 4 discipline:** Keep inference in `Stello.Cpp` **100 % free of external runtime dependencies** (using optional Python/PyTorch/CUDA tooling on the RTX 4080 alongside `Stello.Trainer` only offline during training) and preserve **`zmm = 0`** in `x86-64-v4` Zen 4 dispatch.
 - **Desktop/Web split policy:** Allow a separate desktop vs web evaluator (`stello-eval-desktop.bin` / `stello-eval-web.bin`) **only** if both native desktop and browser WASM measurements independently justify maintaining two models and two disjoint MPC/MPC-end fits.
@@ -342,7 +348,7 @@ Explore non-linear and compact neural evaluation paths on the RTX 4080 against t
 ---
 
 ## Phase 6: opening book (`10,000`-position `v7` expansion, play-time features, & TT hints)
-Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master book from `6,000` to **`10,000` positions** after Phase 5's new Stello 7.0 evaluator settles. Keep default competitive play unchanged and evaluate runtime book features and construction choices carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
+Includes items moved from Stello 6.0 Phase 7 Item 2, the deviation-aware book format and learner decided on 2026-12-20 (Items 4–5, done before the expansion so the `v7` build stores deviations), plus expanding the master book from `6,000` to **`10,000` positions** after Phase 5's new Stello 7.0 evaluator settles. **Prerequisite:** merge `feature/stello-ggs` into `feature/stello-7.0` (see Phase 7). Keep default competitive play unchanged and evaluate runtime book features and construction choices carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
 
 1. **Opt-in varied opening play ([Opening book improvment.md](Opening%20book%20improvment.md) Phase 4):**
    - Treat variety/randomness strictly as an **opt-in playing feature**, not an Elo claim. Margin `0` (default) must preserve [OpeningBook.TryGetMove](../Stello.Net/Stello.Engine/OpeningBook.cs#L98) identically (random symmetric Black first move, then first stored move even on ties).
@@ -353,7 +359,28 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
 3. **`book_feed_hash` TT move hints only (no partial-book cutoffs):**
    - Unlike Edax (`book.c:1142`, which seeds from book hits with full search metadata), Stello exits on a book miss (and Stello 6.0 Phase 4 Item `2C` rejected a dedicated `pv_table`).
    - Prototype **move-ordering hints only** from reachable known book children into the unified TT — **never** write partial-book minimax estimates as search cutoff bounds or invent depths. Measure later hits, ordering cutoffs, latency, and eviction of normal search entries; consider certified compatible bounds only separately (relying on Stello 6.0 Phase 7 Item 1's strict proof provenance).
-4. **Expand the master opening book to `10,000` positions (`v7`, after Phase 5 evaluation settles):**
+4. **Book format `v3`: record each position's best unbooked move (deviation):**
+   - **Why:** the book must be able to say "the moves not in the book were searched and are worse". Today that knowledge lives only in the tool-side `.devcache.txt`, so learning and *Evaluate Book* treat checked positions as unchecked (Context: `1,499` phantom searches on `v6`). It is also the value Lincke drop-out expansion needs at every node.
+   - **What:** per book position, at most one deviation record: the best legal move that is not a book move, with value, origin and effort (`BookDeviationEntry` minus the mask). A deviation stays valid when other moves are added to the position, because the best of a superset is still the best of the rest. It is dropped when its own move becomes a book move, or when `EngineVersion` changes.
+   - **Formats:** bump [BookBinaryFormat](../Stello.Net/Stello.Engine/BookBinaryFormat.cs) (still reading format `2`) and the text format, e.g. a `~e3:-512:H:60s:d24:v7` token per line in `opening-book.txt`. `verify` checks that no deviation is a book move, and that no deviation beats its position's best book move by more than the expansion threshold (such a position must be expanded instead).
+   - **Play is unchanged:** `TryGetMove` never plays a deviation. Margin `0` stays bit-identical (Item 1). Variety (Item 1) and live verification (Item 2) may read deviation values as certified alternatives.
+   - **Tools write it:** `calclib`, `expand`, `exit-repair` and `fill` store their `onlyMoves` results as deviations. `.devcache.txt` remains only a resume cache. `trim` keeps a deviation when it removes moves, so the best removed move becomes the position's deviation.
+   - **Rejected alternative:** storing every checked alternative as an ordinary leaf move. `trim --hero-loss 100` deletes such moves again, and they would enlarge the book's playable move lists.
+   - **Size:** measure raw, brotli and Base64 `localStorage` growth (about one record per position); desktop and web user-book upgrades must keep saved user games.
+5. **One deviation-aware book learner (book tool, desktop *Evaluate Book* / self-play, Stello GGS):**
+   - **Replace the C++ `minmaxlib` rule** ("search a dropout only if no reply is searched; never a second one") with deviation-based learning. After `AddGame`:
+     1. search the new leaf and the deviation of every new position, and of every position whose deviation move was just booked;
+     2. back up values (`BookMinimax`);
+     3. run a **budgeted Lincke DOE step** reusing [BookExpander](../Stello.Net/Stello.Engine/BookExpander.cs) priority (`omega * ply + cumulative loss`), limited to the learned game's line and the positions whose values changed: where a deviation is close to (or better than) the best book move, expand it into a book move and give its child a deviation.
+   - **Searches** run like `recalc`: `EvaluatePositionsInParallel` (on `feature/stello-ggs`), one thread per position, `60 s`, half the logical processors as workers, a clean `hb=19` hash table per search, and the book changed only after all searches finish.
+   - **Budget and depth:** a time budget per learned game (Stello GGS default about `3` min; GGS keeps holding new games until the updated book is in use). Measure the learned-game depth limit: ply `56` (today) vs about `36` vs book exit + `N`.
+   - **Users:** `BookLearner` keeps its public API for existing callers. *Evaluate Book* and self-play use the new learner. `GgsLearning` drops `addedOnly`. `Stello.BookTool learn --games <ggf|txt>` learns archived games offline; this also covers GGS games queued when the app closed.
+   - **Tests:**
+     - an unchanged `v7` book needs `0` learning searches;
+     - parallel and sequential learning give identical text books at fixed depth;
+     - a scripted line that Stello lost makes the book choose a different move at, or before, the decisive position;
+     - deviations survive a binary/text round trip and `trim`.
+6. **Expand the master opening book to `10,000` positions (`v7`, after Phase 5 evaluation settles):**
    - Freeze `v6` as baseline (`Stello.Net/Book/opening-book.{txt,bin}`) and bump `OpeningBook.EngineVersion` from `6` to `7` so searches use the final Stello 7.0 evaluator/engine (`clang-release`, `hb=19`).
    - Checkpoint the full pipeline (`trim → recalc → calclib → exit-repair → expand → fill --verify-beats`) up to **`10,000` positions**, leveraging persistent `.devcache.txt` caching and observed `dev`-exit repair (`Stello.BookTool make-panel` / `match --log-games` / `exits` / `exit-repair`). Evaluate `doe` vs `uncertainty` expansion priority (`--priority`) cleanly and ensure `0` unsupported proofs and `0` unlinked known links at completion.
    - Measure the larger binary's raw, gzip, brotli, and Base64 `localStorage` footprint (`v6`: `110,060` B / `31,865` B brotli / `146,748` chars; keep `localStorage` headroom well within browser limits) and verify exact SHA-256 parity across tracked `opening-book.bin`, desktop `Data/OPENING`, and web `wwwroot/data/OPENING.bin` build/publish outputs without touching frozen `starts-v6.txt`.
@@ -363,6 +390,12 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
 - **Master `v7` (`10,000` positions) & payload parity:** `Stello.BookTool verify` exits `0` (`0` warnings, `0` errors, `0` unsupported proofs, `0` unlinked known links) on `opening-book.txt`, `opening-book.bin`, and published desktop/web payloads; Base64 `localStorage` size fits safely and desktop/web user-book upgrade tests preserve saved user games; `v7` vs `v6` shows competitive or improved book-on play on independent panels and the changed-move diagnostic with higher book depth/coverage.
 - **Varied play & default safety:** Margin `0` is 100 % bit-identical to `OpeningBook.TryGetMove`; opt-in nonzero variety passes seeded unit tests (including `Unknown` sentinel, solved-boundary, and cumulative-loss guards) without UI/Web regression.
 - **Live verification & TT hints:** No added latency or playing-strength regression at `500 ms` / `2,000 ms` (`book=on`), cleanly reverted if live overhead or TT eviction outweighs any savings.
+- **Deviation format & learner (Items 4–5):**
+  - every `v7` position has a valid deviation, or no unbooked legal move;
+  - `verify` reports `0` stale deviations;
+  - learning on the unchanged `v7` book needs `0` searches;
+  - on a repeated-opponent test (a deterministic opponent replaying the lines it won, e.g. Edax with a fixed book), the new learner stops losing the same line in fewer games than the `addedOnly` learner, and its learned book is not weaker on the independent panels;
+  - the Stello GGS hold time stays within the learning budget plus one search.
 
 ---
 
@@ -372,9 +405,13 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
   - **Stello lineage (`100 ms`, `500 ms`, and `2,000 ms`; `8t` where supported):** `Stello 7.0` vs **Stello 6.0 (`engine=stello-v6`)**, **Stello 5.0 (`stello-v5`)**, **Stello 4.0 (`stello-v4`)**, **Stello 2.0 (`stello-v2`)**, and **Stello 1.0 (`stello-v1`)**.
   - **External reference engines (`100 ms`, `500 ms`, and `2,000 ms`; `1t` and `8t`):** `Stello 7.0` vs **Egaroucid `7.8.4` (`engine=egaroucid-cpp`)**, **Edax `4.7` (`engine=edax`)**, and **Edax AVX `4.5.7` (`engine=edax-avx`)** — verifying that `Stello 7.0` finishes ahead of Edax on both `1t` and `8t`.
   - **Endgame `solve-bench` & non-selective eval suite:** FFO `#40–49` & `#50–59` (`1t`, `8t`, `16t`), plus Level `1, 5, 10` (`std-level`, Game Elo + Pair-Disc W/D/L) vs `stello-v6`, `edax`, `edax-avx`, and `egaroucid-cpp`.
+- **Stello GGS:** merge `feature/stello-ggs` into `feature/stello-7.0` before Phase 6 (additive: new projects, `Stello.Net.slnx`, `BookLearner`, `docs/11`). Add `Stello.Ggs.Tests` to the `.NET` suites. Before release, run `StelloGGS.exe` on Windows with the real bot account: play `8`, `s8`, `8k` and `s8r20`, and check the clocks, GGF files, learning and the hold. Document it in Chapter `31`.
+- **Linux clang/libstdc++ build:** `Stello.Cpp` 7.0 needs two fixes to build with clang 21 and libstdc++ 15 (found 2026-12-20; the Windows presets are unaffected):
+  - `src/endgame/bits.hpp` uses `size_t` without `<cstddef>`;
+  - `BMI2_LAST_TABLE` in `src/endgame/bits_avx2.hpp` exceeds clang's default constexpr step limit with libstdc++'s checked `std::array`.
 - **Version `7.0.0` bump & full cross-platform build:**
   - Bump `Stello.Cpp/CMakeLists.txt` and `Stello.Cpp/src/core/version.hpp` to `7.0.0` (`70000`), `AboutInfo.cs` to `"Stello Version 7.0"`, and update C++ / WASM / .NET version tests.
-  - Verify all `5` C++ presets, `zmm = 0`, `.NET -c Release -warnaserror -p:StelloWasmThreads=required`, all `3` `.NET` test projects, WASM ST/MT Node tests, and `Stello.BookTool verify` (`0` warnings/errors).
+  - Verify all `5` C++ presets, `zmm = 0`, `.NET -c Release -warnaserror -p:StelloWasmThreads=required`, all `4` `.NET` test projects (now with `Stello.Ggs.Tests`), WASM ST/MT Node tests, and `Stello.BookTool verify` (`0` warnings/errors).
 - **Documentation (`docs/` & `README.md`):**
   - Renumber Glossary & References (`32-references.md -> 33-references.md`, `31-glossary.md -> 32-glossary.md`), write Chapter `31` documenting Phases 0–7 and all final matches, update `docs/README.md` (preserving the `<!-- GameShell lists chapters in the order of their first link; keep these tables before other chapter links. -->` constraint), root `README.md`, and affected Part 1 chapters (`0` broken or stale links).
 - **The release & snapshot:**
@@ -393,7 +430,7 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
 | Phase 4 (Endgame) | Gate EG7: correct exact margins and optimal moves; repeatable whole-solve or warm-turn improvement with all preparation charged; no selective or interrupted proof promoted |
 | Phase 5.1 (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; improved fixed-depth exact regret (`selective=off`) & `Split.Test` accuracy vs the Tier 2 control; clean `Split.Mpc` tail check; `500 ms` `1,174` g (CI > `50 %`) + `2 s` `600` g + `8t` matches won; 0 warnings / `zmm = 0` |
 | Phase 5.2 (NNUE / neural eval) | Same-data comparison vs Item 1 / Tier 2 on the same search; exact `selective=off` move regret & real in-search accumulator speed measured; dedicated `Split.Mpc` refit; `500 ms` `1,174` g + `2 s` `600` g + `8t` matches + WASM transfer/init/RAM/speed gates met; 0 warnings / `zmm = 0` |
-| Phase 6 (Book `10k` `v7`, play-time, & TT hints) | `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated; margin `0` unchanged, seeded variety tests pass, offline bridge & `book_feed_hash` validated; 0 warnings / `zmm = 0` |
+| Phase 6 (Book `10k` `v7`, play-time, & TT hints) | Deviation format `v3` + deviation-aware learner (Items 4–5: `0` stale deviations, `0` searches on an unchanged book, repeated-opponent learning test, GGS hold within budget); `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated; margin `0` unchanged, seeded variety tests pass, offline bridge & `book_feed_hash` validated; 0 warnings / `zmm = 0` |
 | Phase 7 (Release `v7.0`) | Final timed `100/500/2,000 ms` (`1t`/`8t`) matches on `starts-v6.txt`, FFO `#40–59` (`1t`/`8t`/`16t`), L1/L5/L10 eval matches, `7.0.0` bump across all 5 C++ presets + `.NET` + WASM + `BookTool verify`, docs updated (`0` broken/stale links), `main` ff + `v7.0` tag + live Azure SWA check + updated snapshot doc |
 
 **Tools:**
@@ -401,5 +438,5 @@ Includes items moved from Stello 6.0 Phase 7 Item 2 plus expanding the master bo
 - `Stello.Benchmark` `mid-bench`, `solve-bench`, `mid-quality`, and `match` (`--resume`, `opt=`, `threads=`, `engine=stello-v6|stello-v5|egaroucid-cpp|edax`);
 - `Stello.BookTool` (`verify`, `stats`, `match`, `repair`, `recalc`, `calclib`, `expand`, `fill`, `exits`, `exit-repair`, `make-panel`);
 - `ctest --preset clang-release|clang-native|msvc-release|msvc-native|clang-sanitized --output-on-failure`;
-- `dotnet test Stello.Net/Stello.Net.slnx -c Release` (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`);
+- `dotnet test Stello.Net/Stello.Net.slnx -c Release` (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`, and `Stello.Ggs.Tests` after the merge);
 - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs`.
