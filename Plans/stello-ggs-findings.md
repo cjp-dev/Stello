@@ -61,7 +61,7 @@ The user guide is [Stello.Net/Stello.Ggs.App/README.md](../Stello.Net/Stello.Ggs
     - a 60 s keep-alive;
     - the accept policy;
     - one engine per game slot;
-    - thread sharing in synchro;
+    - thread split in synchro (each game always gets half the threads);
     - komi moves and explicit passes;
     - `move/eval/seconds` reporting;
     - reconnect (only after a successful login).

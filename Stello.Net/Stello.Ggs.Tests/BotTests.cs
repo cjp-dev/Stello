@@ -126,6 +126,28 @@ public class BotTests
         Assert.Equal(1, h.Engines[1].NewGames);
     }
 
+    [Theory]
+    [InlineData("8", 24, 24)]
+    [InlineData("s8", 24, 12)]
+    [InlineData("s8r16", 7, 3)]
+    [InlineData("s8", 1, 1)]
+    public async Task Each_game_of_a_synchro_match_always_gets_half_the_threads(string type, int threads, int expected)
+    {
+        await using var h = new BotHarness(settings: new GgsSettings { Threads = threads });
+        await h.LoginAsync();
+
+        // The other game is idle (Stello waits in it), yet the search still gets only half.
+        string id = type.StartsWith('s') ? ".32.1" : ".32";
+        if (type.StartsWith('s'))
+        {
+            h.Connection.Deliver(Join(".32.0", type, "ant", "stello"));
+        }
+
+        h.Connection.Deliver(Join(id, type, "stello", "ant"));
+        GgsThinkRequest request = Assert.Single(h.Engines.SelectMany(e => e.Requests));
+        Assert.Equal(expected, request.Threads);
+    }
+
     [Fact]
     public async Task Requests_are_accepted_or_declined_by_the_policy()
     {

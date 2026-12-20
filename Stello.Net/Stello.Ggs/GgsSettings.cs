@@ -19,7 +19,7 @@ public sealed class GgsSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public string Password { get; set; } = "";
 
-    /// <summary>Threads for a search (halved per game while both games of a synchro match think).</summary>
+    /// <summary>Threads for a search (each game of a synchro match gets half).</summary>
     public int Threads { get; set; } = Math.Max(1, Environment.ProcessorCount);
 
     /// <summary>Each engine's hash table: 2^HashBits buckets of 64 bytes (21 = 128 MiB).</summary>

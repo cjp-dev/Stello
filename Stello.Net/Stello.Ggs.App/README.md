@@ -34,7 +34,7 @@ Projects:
 5. **Move now** makes Stello play the best move found so far.
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
-it plays both games at once, one engine per game; the threads are shared while both games are searching.
+it plays both games at once, one engine per game, each with half the threads.
 
 ## Files
 

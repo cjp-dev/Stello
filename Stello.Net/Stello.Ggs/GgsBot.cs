@@ -829,8 +829,8 @@ public sealed class GgsBot : IAsyncDisposable
         var moveNow = new CancellationTokenSource();
         game.Thinking = (moveNumber, cancel, moveNow);
 
-        bool otherThinking = _games.Values.Any(g => g != game && g.Thinking is not null);
-        int threads = Math.Max(1, otherThinking ? _settings.Threads / 2 : _settings.Threads);
+        // The two games of a synchro match may think at the same time, so each always gets half the threads.
+        int threads = Math.Max(1, game.Type.Synchro ? _settings.Threads / 2 : _settings.Threads);
         var request = new GgsThinkRequest(
             game.Board,
             game.ToMove,

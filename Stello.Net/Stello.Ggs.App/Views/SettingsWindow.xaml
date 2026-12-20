@@ -50,7 +50,7 @@
                         <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Threads" />
-                    <TextBox Grid.Column="1" Text="{Binding Threads}" ToolTip="Search threads; both games of a synchro match share them" />
+                    <TextBox Grid.Column="1" Text="{Binding Threads}" ToolTip="Search threads; in a synchro match each game gets half" />
                     <TextBlock Grid.Row="1" Text="Hash bits (16–24)" />
                     <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding HashBits}" ToolTip="Per engine: 2^bits × 64 bytes (21 = 128 MiB)" />
                     <CheckBox Grid.Row="2" Grid.Column="1" Content="Play opening book moves" IsChecked="{Binding UseBook}" />
