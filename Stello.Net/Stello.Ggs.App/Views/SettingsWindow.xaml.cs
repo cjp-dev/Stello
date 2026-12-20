@@ -59,6 +59,8 @@ public sealed class SettingsForm(SavedSettings current)
 
     public double LearningSecondsPerMove { get => _ggs.LearningSecondsPerMove; set => _ggs.LearningSecondsPerMove = value; }
 
+    public int LearningWorkers { get => _ggs.LearningWorkers; set => _ggs.LearningWorkers = value; }
+
     public int Open { get => _ggs.Open; set => _ggs.Open = value; }
 
     public double MinMinutes { get => _ggs.MinTime.TotalMinutes; set => _ggs.MinTime = TimeSpan.FromMinutes(value); }
@@ -125,6 +127,11 @@ public sealed class SettingsForm(SavedSettings current)
         if (LearningSecondsPerMove is < 0.1 or > 600)
         {
             return "Learning seconds per position must be 0.1–600.";
+        }
+
+        if (LearningWorkers is < 1 or > 256)
+        {
+            return "Positions learned at once must be 1–256.";
         }
 
         return null;

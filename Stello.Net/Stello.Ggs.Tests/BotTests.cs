@@ -219,6 +219,52 @@ public class BotTests
     }
 
     [Fact]
+    public async Task After_a_match_with_a_game_to_learn_Stello_takes_no_new_games_until_the_book_is_updated()
+    {
+        await using var h = new BotHarness("stello", new GgsSettings { AcceptGlobalRequests = true });
+        h.Bot.HoldsForLearning = _ => true;
+        await h.LoginAsync();
+        h.Connection.Deliver("/os: + match .8 1720 stello 1800 ant 8 R");
+        h.Connection.Deliver(Join(".8", "8", "stello", "ant"));
+        h.TakeSent();
+
+        h.Connection.Deliver("/os: - match .8 1720 stello 1800 ant 8 R +12.00");
+        Assert.Single(h.Finished);
+        Assert.Equal(["tell /os open 0"], h.TakeSent());
+        Assert.NotNull(h.Bot.LearningStatus);
+
+        // A request that still reaches Stello is declined; Accept and Seek are refused; a global request waits.
+        h.Connection.Deliver("/os: +  .61 1800.0 ant      05:00//02:00        8 U 1720.0 stello");
+        Assert.Equal(["tell /os decline .61", "tell ant I'm updating my opening book; please ask again in a few minutes"], h.TakeSent());
+        h.Connection.Deliver("/os: -  .61 1800.0 ant      05:00//02:00        8 U 1720.0 stello");
+        h.Connection.Deliver("/os: +  .62 1800.0 bob      05:00//02:00        8 U *      *");
+        h.Bot.AcceptRequest(".62");
+        h.Bot.Seek("8", "05:00//02:00", "ant");
+        h.Bot.SetLearningStatus("Learning .8: 3/40 positions searched");
+        Assert.Empty(h.TakeSent());
+
+        // The updated book is in use: open again, resume stored games and take the global request that is still open.
+        h.Bot.SetLearningStatus(null);
+        Assert.Null(h.Bot.LearningStatus);
+        Assert.Equal(["tell /os open 2", "tell /os continue", "tell /os accept .62"], h.TakeSent());
+    }
+
+    [Fact]
+    public async Task Without_learning_a_finished_match_opens_again_at_once()
+    {
+        await using var h = new BotHarness("stello", new GgsSettings { LearnFromGames = false });
+        h.Bot.HoldsForLearning = _ => true;
+        await h.LoginAsync();
+        h.Connection.Deliver("/os: + match .9 1720 stello 1800 ant 8 R");
+        h.Connection.Deliver(Join(".9", "8", "stello", "ant"));
+        h.TakeSent();
+
+        h.Connection.Deliver("/os: - match .9 1720 stello 1800 ant 8 R +12.00");
+        Assert.Equal(["tell /os open 2"], h.TakeSent());
+        Assert.Null(h.Bot.LearningStatus);
+    }
+
+    [Fact]
     public async Task Replaying_a_captured_synchro_match_plays_the_same_moves()
     {
         // The asker side of a captured s8 and s8r16 match: feed what GGS sent, let the bot answer with the moves the

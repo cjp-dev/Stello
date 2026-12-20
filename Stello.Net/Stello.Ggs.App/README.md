@@ -51,14 +51,28 @@ Everything lives in `%AppData%\Stello GGS`:
 ## Book learning
 
 When **Learn finished games** is on, every complete game from the standard start position (8×8, not anti, not
-random) is learned **between matches**. This works like the desktop app's *Book → Evaluate Book*:
+random) is learned **as soon as its match ends**. Until the updated book is in use, Stello takes no new games: it
+tells GGS `open 0`, does not resume stored games, declines requests that still reach it, and refuses Accept and Seek.
+The status line shows how far learning has come. Typing commands in the console still works.
 
-1. On a copy of the book, the game's moves are added.
-2. Every new position is searched (*Learning seconds per position*), and the best move not yet in the book is added.
+Learning works like the desktop app's *Book → Evaluate Book*, with the searches made the way the master book was made
+(the book tool's `recalc`):
+
+1. On a copy of the book, the game's moves are added (up to move 56).
+2. The positions the game added are searched: the last one (the leaf), and in each new position the best move that
+   is not in the book, which is added. Each search gets **60 s and one thread** (*Learning seconds per position*);
+   **several positions are searched at once** (*Positions learned at once*, default half the logical processors,
+   each engine with a 32 MiB hash table).
 3. The values are backed up and each position's replies are sorted best first.
-4. The copy is saved to `book.bin` and Stello plays from it.
+4. The copy is saved to `book.bin`, Stello plays from it, and it takes games again.
 
-A match that starts during learning pauses it. That game is learned again after the match.
+A game that leaves the book after 12 moves gives about 43 searches; with 12 at a time that is 4 rounds of at most
+60 s. Measured on a 24-thread machine: **2 minutes**, because the positions near the end are solved much faster. A
+game that stays in the book adds nothing and is done at once.
+
+Only the positions the game added are searched. The rest of the book stays as the book tool made it: its drop-out
+expansion left about 1 500 positions whose moves all lead to other book positions, and *Evaluate Book* would give each
+of them a searched alternative first (some 2 hours at 60 s).
 
 Just adding the moves without searching would make Stello replay the losing side's moves, because a book move is
 played as long as it is the first reply in its position. That is why learning searches.

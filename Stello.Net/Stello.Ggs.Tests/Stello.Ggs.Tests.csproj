@@ -25,6 +25,8 @@
   <ItemGroup>
     <!-- Sessions captured on skatgame.net with temporary unregistered logins (passwords redacted). -->
     <None Update="Data\capture-*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The shipped opening book, for the learning tests. -->
+    <None Include="..\Book\opening-book.bin" Link="Data\opening-book.bin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

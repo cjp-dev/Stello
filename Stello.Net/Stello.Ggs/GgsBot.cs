@@ -59,6 +59,7 @@ public sealed class GgsBot : IAsyncDisposable
     // The clock settings of the request the current match came from, by player (a join at move 0 shows running clocks).
     private Dictionary<string, GgsClock>? _matchClocks;
     private (string Id, long Ticks)? _pendingAccept;
+    private string? _learningStatus;
     private long _lastProgressTicks;
 
     public GgsBot(GgsSettings settings, Func<IGgsConnection> connectionFactory, Func<int, IGgsEngine> engineFactory, TimeProvider? time = null)
@@ -132,6 +133,60 @@ public sealed class GgsBot : IAsyncDisposable
                 return [.. _requests.Values];
             }
         }
+    }
+
+    /// <summary>
+    /// Finished games that will be learned into the book: from the end of their match the bot takes no new games
+    /// (<c>open 0</c>, no auto-accept, no stored games, no Accept or Seek) until <see cref="SetLearningStatus"/>(null).
+    /// </summary>
+    public Predicate<GgsGameRecord>? HoldsForLearning { get; set; }
+
+    /// <summary>What the book learning that holds new games back is doing, or null when Stello takes games.</summary>
+    public string? LearningStatus
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _learningStatus;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Book learning reports its progress (Stello takes no new games), or that the updated book is in use (null:
+    /// Stello takes games again and considers the requests that are still open).
+    /// </summary>
+    public void SetLearningStatus(string? status)
+    {
+        lock (_lock)
+        {
+            bool wasHolding = _learningStatus is not null;
+            _learningStatus = status;
+            if (status is null && wasHolding)
+            {
+                Note("The opening book is updated; Stello takes new games again.");
+                if (Status == GgsStatus.Ready)
+                {
+                    Enqueue($"tell /os open {OpenValue}");
+                    if (_match is null && _settings.ResumeStoredGames && _settings.Open > 0)
+                    {
+                        Enqueue("tell /os continue");
+                    }
+
+                    foreach (GgsRequestMessage request in _requests.Values.ToList())
+                    {
+                        ConsiderRequest(request);
+                    }
+                }
+            }
+            else if (status is not null && !wasHolding && Status == GgsStatus.Ready)
+            {
+                Enqueue("tell /os open 0");
+            }
+        }
+
+        RaiseStateChanged();
     }
 
     public bool IsPlaying
@@ -232,6 +287,11 @@ public sealed class GgsBot : IAsyncDisposable
     {
         lock (_lock)
         {
+            if (RefuseWhileLearning())
+            {
+                return;
+            }
+
             Enqueue($"tell /os accept {requestId}");
             _pendingAccept = (requestId, _time.GetTimestamp());
         }
@@ -250,6 +310,11 @@ public sealed class GgsBot : IAsyncDisposable
     {
         lock (_lock)
         {
+            if (RefuseWhileLearning())
+            {
+                return;
+            }
+
             string target = string.IsNullOrWhiteSpace(opponent) ? "" : " " + opponent.Trim();
             Enqueue($"tell /os ask {type.Trim()} {clock.Trim()}{target}");
         }
@@ -556,7 +621,18 @@ public sealed class GgsBot : IAsyncDisposable
         Enqueue($"tell /os open {OpenValue}");
     }
 
-    private int OpenValue => _match is null ? Math.Max(0, _settings.Open) : 0;
+    private int OpenValue => _match is null && _learningStatus is null ? Math.Max(0, _settings.Open) : 0;
+
+    private bool RefuseWhileLearning()
+    {
+        if (_learningStatus is null)
+        {
+            return false;
+        }
+
+        Note("Stello is learning the last games into its opening book; new games wait until the book is updated.", GgsTrafficKind.Error);
+        return true;
+    }
 
     private void KeepAlive()
     {
@@ -573,7 +649,7 @@ public sealed class GgsBot : IAsyncDisposable
             }
 
             Enqueue($"tell /os open {OpenValue}");
-            if (_match is null && _settings.ResumeStoredGames && _settings.Open > 0)
+            if (_match is null && _learningStatus is null && _settings.ResumeStoredGames && _settings.Open > 0)
             {
                 Enqueue("tell /os continue");
             }
@@ -623,6 +699,12 @@ public sealed class GgsBot : IAsyncDisposable
             _matchClocks = null;
         }
 
+        if (_learningStatus is null && _settings.LearnFromGames && HoldsForLearning is { } holds && finished.Exists(holds))
+        {
+            _learningStatus = "Learning the finished games";
+            Note("Stello takes no new games until the finished games are learned into its opening book.");
+        }
+
         string score = match.Result is double r ? r.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) : "?";
         Note($"Match {match.Id} ended: {match.First.Name} {score} against {match.Second.Name}.");
         Enqueue($"tell /os open {OpenValue}");
@@ -663,21 +745,45 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         _requests[request.Id] = request;
+        ConsiderRequest(request);
+        return true;
+    }
+
+    /// <summary>Auto-accepts or declines a request to Stello by the accept policy.</summary>
+    private void ConsiderRequest(GgsRequestMessage request)
+    {
+        string me = _settings.Login;
         if (request.Challenger.Name == me || !_settings.AutoAccept)
         {
-            return true;
+            return;
         }
 
         bool direct = request.Opponent?.Name == me;
         if (!direct && !_settings.AcceptGlobalRequests)
         {
-            return true;
+            return;
         }
 
         if (_match is not null || _pendingAccept is not null)
         {
             // Busy: leave it; the server drops it, or it is still there when the match ends.
-            return true;
+            return;
+        }
+
+        if (_learningStatus is not null)
+        {
+            // GGS refuses requests to Stello while it is closed (open 0); one that came in anyway is declined.
+            if (direct)
+            {
+                Note($"Declining {request.Id} from {request.Challenger.Name}: Stello is updating its opening book.");
+                Enqueue($"tell /os decline {request.Id}");
+                if (_settings.ExplainDeclines)
+                {
+                    Enqueue($"tell {request.Challenger.Name} I'm updating my opening book; please ask again in a few minutes");
+                }
+            }
+
+            return;
         }
 
         string? reason = GgsAcceptPolicy.Check(request, _settings);
@@ -696,8 +802,6 @@ public sealed class GgsBot : IAsyncDisposable
                 Enqueue($"tell {request.Challenger.Name} {reason}");
             }
         }
-
-        return true;
     }
 
     private bool HandleBoard(GgsBoardMessage message, List<GgsGameRecord> finished)
@@ -950,10 +1054,5 @@ public sealed class GgsBot : IAsyncDisposable
     }
 
     private IGgsEngine Engine(int slot) => _engines[slot] ??= _engineFactory(slot);
-
-    /// <summary>An <see cref="IProgress{T}"/> that reports on the calling thread (System.Progress posts to a context).</summary>
-    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
-    }
 }
+

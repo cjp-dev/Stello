@@ -39,6 +39,8 @@ Origin and effort are saved in the file, so a long learning run can be stopped a
 | constructor `(book, engine, limits, random, checkpoint)` | The book to change, the engine and the limits for its searches, and a callback to save the book now and then |
 | `AddGame(moves, result)` | Adds a game |
 | `EvaluatePositions(progress, token)` | Searches leaves and adds dropout moves |
+| `EvaluatePositionsInParallel(workers, hashBits, addedOnly, progress, token)` | The same searches on several engines at once, as the book tool's `recalc` (a clean hash table per search); with `addedOnly`, dropout moves only in the positions `AddGame` added. Stello GGS learns its games this way |
+| `CountSearches(addedOnly)` | How many searches that would be |
 | `Minimax()` | Backs up values and sorts |
 | `PlayGame(token)` | One self-play game |
 | `SelfPlay(progress, token, gamePlayed)` | The self-play loop |

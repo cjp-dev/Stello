@@ -67,11 +67,22 @@ public sealed class GgsSettings
     /// <summary>Save every finished game as GGF in the games folder.</summary>
     public bool SaveGames { get; set; } = true;
 
-    /// <summary>Learn finished standard games into Stello's own copy of the opening book (between matches).</summary>
+    /// <summary>
+    /// Learn finished standard games into Stello's own copy of the opening book. Learning starts when the match ends,
+    /// and Stello takes no new games until the updated book is in use.
+    /// </summary>
     public bool LearnFromGames { get; set; } = true;
 
-    /// <summary>The search per new book position while learning.</summary>
-    public double LearningSecondsPerMove { get; set; } = 2;
+    /// <summary>The search per new book position while learning (the master book: 60 s, one thread).</summary>
+    public double LearningSecondsPerMove { get; set; } = 60;
+
+    /// <summary>Positions searched at once while learning, one thread each (the book tool's default: half the logical processors).</summary>
+    public int LearningWorkers { get; set; } = DefaultLearningWorkers;
+
+    public static int DefaultLearningWorkers => Math.Max(1, Environment.ProcessorCount / 2);
+
+    /// <summary>Hash table size of each learning engine (the book tool's default).</summary>
+    public const int LearningHashBits = 19;
 
     public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(60);
 

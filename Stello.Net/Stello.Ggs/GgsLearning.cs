@@ -12,17 +12,26 @@ public sealed class GgsBookHolder(OpeningBook? book)
     public OpeningBook? Book { get; set; } = book;
 }
 
+/// <summary>How far the learning of a game has come.</summary>
+/// <param name="Searched">Positions searched so far.</param>
+/// <param name="ToSearch">Positions to search for this game.</param>
+/// <param name="Queued">Games waiting after this one.</param>
+public sealed record GgsLearningProgress(string GameId, int Searched, int ToSearch, int Queued);
+
 /// <summary>
 /// Learns from finished standard games between matches, like the desktop app's Book → Evaluate Book: on a copy of the
-/// book it adds the game (BookLearner.AddGame), searches every new position (EvaluatePositions: the new leaves and the
-/// best move not yet in the book) and backs the values up (Minimax), then saves the copy and plays from it. Adding a game
-/// without searching would make Stello repeat the moves of the side that lost. A match pauses learning: the running
-/// game is abandoned and learned again afterwards.
+/// book it adds the game (BookLearner.AddGame), searches the positions the game added (the new leaf and, in each new
+/// position, the best move not yet in the book) and backs the values up (Minimax), then saves the copy and plays from
+/// it. The rest of the book is left as the book tool made it. Adding a game without searching
+/// would make Stello repeat the moves of the side that lost. The searches run as the master book's were made (book tool
+/// <c>recalc</c>): several positions at once, each on its own engine with one thread. The bot takes no new games while
+/// games are learned; should a match start anyway, it pauses learning, and the game is learned again afterwards.
 /// </summary>
 public sealed class GgsLearning : IAsyncDisposable
 {
     private readonly GgsBookHolder _holder;
     private readonly Func<SearchLimits> _limits;
+    private readonly Func<int> _workers;
     private readonly int _hashBits;
     private readonly Channel<GgsGameRecord> _queue = Channel.CreateUnbounded<GgsGameRecord>();
     private readonly LinkedList<GgsGameRecord> _retry = [];
@@ -33,18 +42,27 @@ public sealed class GgsLearning : IAsyncDisposable
     private CancellationTokenSource? _current;
 
     /// <param name="bookPath">Where the learned book is saved (Stello's own copy, never the shipped book).</param>
-    /// <param name="limits">The search for each new position (e.g. a few seconds per move with all threads).</param>
-    public GgsLearning(GgsBookHolder holder, string bookPath, Func<SearchLimits> limits, int hashBits)
+    /// <param name="limits">The search for each new position (the master book: 60 s, one thread).</param>
+    /// <param name="workers">How many positions are searched at once.</param>
+    /// <param name="hashBits">Hash table size of each learning engine.</param>
+    public GgsLearning(GgsBookHolder holder, string bookPath, Func<SearchLimits> limits, Func<int> workers, int hashBits)
     {
         _holder = holder;
         BookPath = bookPath;
         _limits = limits;
+        _workers = workers;
         _hashBits = hashBits;
         _worker = Task.Run(RunAsync);
     }
 
     /// <summary>Progress and results, for the console.</summary>
     public event Action<string>? Status;
+
+    /// <summary>A position has been searched (raised on a learning thread).</summary>
+    public event Action<GgsLearningProgress>? Progress;
+
+    /// <summary>Every queued game has been learned (or could not be) and the book in use is up to date.</summary>
+    public event Action? Idle;
 
     public string BookPath { get; }
 
@@ -190,6 +208,11 @@ public sealed class GgsLearning : IAsyncDisposable
 
                 cancel.Dispose();
             }
+
+            if (Pending == 0 && !_stop.IsCancellationRequested)
+            {
+                Idle?.Invoke();
+            }
         }
     }
 
@@ -231,7 +254,8 @@ public sealed class GgsLearning : IAsyncDisposable
             _ => GameResult.Draw,
         };
 
-        var learner = new BookLearner(copy, new SearchEngine(_hashBits), _limits(), new Random());
+        SearchLimits limits = _limits();
+        var learner = new BookLearner(copy, new SearchEngine(_hashBits), limits, new Random());
         learner.AddGame([.. game.Moves.Select(m => m.Move)], result);
         if (copy.NodeCount == before)
         {
@@ -239,8 +263,19 @@ public sealed class GgsLearning : IAsyncDisposable
             return;
         }
 
-        Status?.Invoke($"Book learning: {game.Id} added {copy.NodeCount - before} moves; searching the new positions…");
-        learner.EvaluatePositions(null, cancellationToken);
+        int toSearch = learner.CountSearches(addedOnly: true);
+        int workers = Math.Max(1, _workers());
+        int rounds = (toSearch + workers - 1) / Math.Max(1, workers);
+        string estimate = limits.Mode == TimeControlMode.TimePerMove
+            ? $", at most about {Math.Ceiling(rounds * limits.Time.TotalMinutes):0} min"
+            : "";
+        Status?.Invoke($"Book learning: {game.Id} added {copy.NodeCount - before} moves; searching {toSearch} positions, "
+            + $"{workers} at a time{estimate}. New games wait until the book is updated.");
+        int queued = _queue.Reader.Count + _retry.Count;
+        Progress?.Invoke(new GgsLearningProgress(game.Id, 0, toSearch, queued));
+        var progress = new SyncProgress<BookLearningProgress>(p =>
+            Progress?.Invoke(new GgsLearningProgress(game.Id, Math.Min(p.PositionsEvaluated, toSearch), toSearch, queued)));
+        learner.EvaluatePositionsInParallel(workers, _hashBits, addedOnly: true, progress, cancellationToken);
         learner.Minimax();
 
         string temp = BookPath + ".tmp";
@@ -254,4 +289,10 @@ public sealed class GgsLearning : IAsyncDisposable
 
         Status?.Invoke($"Book learning: learned {game.Id} ({learner.PositionsEvaluated} positions searched, {copy.NodeCount} moves in the book).");
     }
+}
+
+/// <summary>Reports on the calling thread (<see cref="Progress{T}"/> would post to the thread pool).</summary>
+internal sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+{
+    public void Report(T value) => report(value);
 }

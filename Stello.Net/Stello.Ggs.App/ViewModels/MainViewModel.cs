@@ -153,7 +153,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void Settings() => OpenSettings();
 
-    [RelayCommand(CanExecute = nameof(IsReady))]
+    [RelayCommand(CanExecute = nameof(CanSeek))]
     private void Seek()
     {
         if (!GgsMatchType.TryParse(SeekType, out _) || !GgsClock.TryParse(SeekClock, out _))
@@ -168,7 +168,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SaveSettings();
     }
 
-    private bool IsReady() => Status == GgsStatus.Ready;
+    // No new games while the book learns the last ones.
+    private bool CanSeek() => Status == GgsStatus.Ready && _session?.Bot.LearningStatus is null;
 
     [RelayCommand]
     private void MoveNow() => _session?.Bot.MoveNow();
@@ -369,7 +370,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         GgsMatchMessage? match = bot?.CurrentMatch;
         MatchText = match is null
-            ? (_session?.LearningPending > 0 ? $"No match (book learning: {_session.LearningPending} game(s) queued)" : "No match")
+            ? (bot?.LearningStatus is { } learning ? $"No match — {learning}" : "No match")
             : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "
               + $"{match.Type}{(match.Rated ? ", rated" : ", unrated")}";
 

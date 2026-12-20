@@ -22,12 +22,17 @@ public sealed class GgsSession : IAsyncDisposable
     /// <param name="shippedBookPath">The program's opening book, used until Stello has learned its own copy.</param>
     /// <param name="connectionFactory">Null for TCP connections to GGS.</param>
     /// <param name="engineFactory">Null for Stello's engine (one per game of a synchro match).</param>
+    /// <param name="learningLimits">
+    /// The search per position when learning; null for the settings. With an <paramref name="engineFactory"/>, games
+    /// are learned only if this is given.
+    /// </param>
     public GgsSession(
         GgsSettings settings,
         string dataFolder,
         string? shippedBookPath,
         Func<IGgsConnection>? connectionFactory = null,
-        Func<int, IGgsEngine>? engineFactory = null)
+        Func<int, IGgsEngine>? engineFactory = null,
+        Func<SearchLimits>? learningLimits = null)
     {
         DataFolder = dataFolder;
         Directory.CreateDirectory(dataFolder);
@@ -54,19 +59,37 @@ public sealed class GgsSession : IAsyncDisposable
         Bot.Traffic += OnTraffic;
         Bot.GameFinished += OnGameFinished;
 
-        if (settings.LearnFromGames && Books.Book is not null && engineFactory is null)
+        if (settings.LearnFromGames && Books.Book is not null && (engineFactory is null || learningLimits is not null))
         {
-            _learning = new GgsLearning(Books, Path.Combine(dataFolder, LearnedBookFile), LearningLimits, hashBits);
-            _learning.Status += text => Note(text);
+            var learning = new GgsLearning(
+                Books,
+                Path.Combine(dataFolder, LearnedBookFile),
+                learningLimits ?? LearningLimits,
+                () => Bot.Settings.LearningWorkers,
+                GgsSettings.LearningHashBits);
+            _learning = learning;
+            learning.Status += text => Note(text);
+            learning.Progress += p => Bot.SetLearningStatus(
+                $"Learning {p.GameId}: {p.Searched}/{p.ToSearch} positions searched"
+                + (p.Queued > 0 ? $", {p.Queued} more game(s) queued" : "")
+                + " — new games wait until the book is updated");
+            learning.Idle += () =>
+            {
+                if (learning.Pending == 0)
+                {
+                    Bot.SetLearningStatus(null);
+                }
+            };
+            Bot.HoldsForLearning = GgsLearning.CanLearn;
             Bot.PlayingChanged += playing =>
             {
                 if (playing)
                 {
-                    _learning.Pause();
+                    learning.Pause();
                 }
                 else
                 {
-                    _learning.Resume();
+                    learning.Resume();
                 }
             };
         }
@@ -103,14 +126,11 @@ public sealed class GgsSession : IAsyncDisposable
         }
     }
 
+    // As the master book was made: a time per position, one thread per engine (several positions at once).
     private SearchLimits LearningLimits()
     {
-        GgsSettings settings = Bot.Settings;
-        TimeSpan time = TimeSpan.FromSeconds(Math.Clamp(settings.LearningSecondsPerMove, 0.1, 600));
-        return SearchLimits.TimePerMove(time, useOpeningBook: false, settings.HashBits) with
-        {
-            Threads = Math.Clamp(settings.Threads, 1, SearchLimits.MaxThreads),
-        };
+        TimeSpan time = TimeSpan.FromSeconds(Math.Clamp(Bot.Settings.LearningSecondsPerMove, 0.1, 600));
+        return SearchLimits.TimePerMove(time, useOpeningBook: false, GgsSettings.LearningHashBits);
     }
 
     private static OpeningBook? LoadBook(string learnedPath, string? shippedPath, out string note)
@@ -149,9 +169,30 @@ public sealed class GgsSession : IAsyncDisposable
             Note(error is null ? $"Saved {path}." : $"Could not save game {game.Id}: {error}", error is null ? GgsTrafficKind.Note : GgsTrafficKind.Error);
         }
 
-        if (_learning is not null && settings.LearnFromGames && _learning.Enqueue(game))
+        if (_learning is null)
         {
-            Note($"Game {game.Id} queued for book learning.");
+            return;
+        }
+
+        if (settings.LearnFromGames && GgsLearning.CanLearn(game))
+        {
+            // The bot holds new games back from the end of the match; this covers a game that comes after learning
+            // of an earlier one has already finished. The hold comes first, so a game learned at once releases it.
+            if (Bot.LearningStatus is null)
+            {
+                Bot.SetLearningStatus("Learning the finished games");
+            }
+
+            if (_learning.Enqueue(game))
+            {
+                Note($"Game {game.Id} queued for book learning.");
+            }
+        }
+
+        if (_learning.Pending == 0)
+        {
+            // Nothing (more) to learn: take games again.
+            Bot.SetLearningStatus(null);
         }
     }
 

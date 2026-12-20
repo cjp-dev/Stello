@@ -1,3 +1,4 @@
+using Stello.Engine;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -82,6 +83,87 @@ public class ConnectionTests
 
 public class SessionTests
 {
+    [Fact]
+    public async Task Learning_holds_new_games_back_until_the_book_is_in_use_even_when_a_game_adds_nothing()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "stello-ggs-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var connection = new FakeConnection();
+            var sent = new List<string>();
+            var settings = new GgsSettings { Login = "stlcap1", Password = "x", AutoAccept = false, SaveGames = false, LearningWorkers = 4 };
+            string shipped = Path.Combine(AppContext.BaseDirectory, "Data", "opening-book.bin");
+            await using (var session = new GgsSession(
+                settings, folder, shipped, () => connection, _ => new FakeEngine(), () => SearchLimits.FixedDepth(2, useOpeningBook: false)))
+            {
+                session.Bot.ThinkRunner = action =>
+                {
+                    action();
+                    return Task.CompletedTask;
+                };
+                session.Bot.Traffic += t =>
+                {
+                    if (t.Kind == GgsTrafficKind.Sent && t.Text.StartsWith("tell /os open", StringComparison.Ordinal))
+                    {
+                        lock (sent)
+                        {
+                            sent.Add(t.Text);
+                        }
+                    }
+                };
+                await session.Bot.ConnectAsync();
+                List<GgsMessage> messages = Capture.Load("capture-8-8k.txt").Messages().ToList();
+                List<GgsMessage> matches = messages.SkipWhile(m => !m.Header.Contains("+ match .26", StringComparison.Ordinal)).ToList();
+
+                // Both games are learned (the second match came in during learning, as in the capture).
+                foreach (GgsMessage message in messages)
+                {
+                    connection.Deliver(message);
+                }
+
+                await WaitFor(() => session.Bot.LearningStatus is null && session.LearningPending == 0);
+                Assert.True(File.Exists(Path.Combine(folder, GgsSession.LearnedBookFile)));
+                lock (sent)
+                {
+                    Assert.Contains("tell /os open 0", sent);
+                    Assert.Equal("tell /os open 2", sent[^1]);
+                    sent.Clear();
+                }
+
+                // The same games again add nothing: learning ends at once and Stello takes games again.
+                foreach (GgsMessage message in matches)
+                {
+                    connection.Deliver(message);
+                }
+
+                await WaitFor(() => session.Bot.LearningStatus is null && session.LearningPending == 0);
+                await Task.Delay(200);
+                Assert.Null(session.Bot.LearningStatus);
+                lock (sent)
+                {
+                    Assert.Equal("tell /os open 2", sent[^1]);
+                }
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        for (int i = 0; i < 600 && !condition(); i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.True(condition());
+    }
+
     [Fact]
     public async Task A_finished_game_is_saved_as_ggf_and_logged()
     {

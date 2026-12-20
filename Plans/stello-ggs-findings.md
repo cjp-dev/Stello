@@ -73,6 +73,8 @@ The user guide is [Stello.Net/Stello.Ggs.App/README.md](../Stello.Net/Stello.Ggs
   1. `AddGame`, then `EvaluatePositions`, then `Minimax`, all on a copy of the book;
   2. an atomic swap and save to `%AppData%\Stello GGS\book.bin`;
   3. only between matches: a match pauses learning, and the game is learned again afterwards.
+
+  Changed after the first review; see *Learning like the master book* below.
 - **`Stello.Ggs.App` (`StelloGGS.exe`, WPF).**
   - Toolbar: connect, auto-accept, seek, move now, settings.
   - One or two boards with clocks counting down, the move list and the search info.
@@ -113,6 +115,47 @@ The user guide is [Stello.Net/Stello.Ggs.App/README.md](../Stello.Net/Stello.Ggs
   - the WPF window itself (it compiles, but cannot run on Linux);
   - DPAPI;
   - book learning with real searches.
+
+## Learning like the master book (2026-12-20)
+
+The user asked for learning with the master book's settings, started at once after a game, with no new games until
+the updated book is in use.
+
+- **The master book's settings.** The book tool's `recalc` searched every leaf for **60 s with one thread**, on
+  several engines at once (`--workers`, default half the logical processors, 2^19 hash entries each, the hash table
+  cleared before every search). The GGS defaults are now the same: *Learning seconds per position* 60 and
+  *Positions learned at once* `ProcessorCount / 2`. The new `BookLearner.EvaluatePositionsInParallel` runs
+  `EvaluatePositions`' searches that way; the book is changed only when all have finished, then `Minimax`.
+- **Only the game's own positions.** The shipped book has **1 513** positions whose moves are all `BackedUp` (most
+  have two; the Lincke drop-out expansion made them). `EvaluatePositions` (C++ minmaxlib) gives every position
+  without a searched move a dropout move, so the first learned game would also have searched **1 499** other
+  positions: about 2 hours at 60 s with 12 at a time. The old 2 s setting had the same problem, at about 50 minutes.
+  GGS learning now uses `addedOnly`: dropout moves only in the positions `AddGame` added, plus the new leaf. The
+  desktop app's *Evaluate Book* is unchanged.
+- **No new games while learning.** At the end of a match with a game to learn, the bot sends `open 0` instead of
+  `open N`. Until the updated book is in use, it doesn't send `continue`, declines direct requests that still arrive
+  (with a message), and refuses Accept and Seek. The Seek button is greyed out. The status line shows the progress
+  (`Learning .26: 12/43 positions searched`). When the book is in use, it sends `open N` and `continue`, then applies
+  the accept policy to the requests that are still open. Console commands still go through.
+- **Measured** (Linux sandbox, 24 threads, the 7.0 engine at 60 s, 12 at a time): a game that follows the book for
+  12 moves added 44 moves and needed **43 searches, done in 2 min 1 s**. The midgame rounds took the full 60 s; the
+  positions near move 56 were solved much faster. The book grew from 12 787 to 12 873 moves (44 game moves plus
+  42 dropout moves).
+- **Tests.**
+  - `Stello.Ggs.Tests`, 76/76. New: the bot's hold and reopen, no hold without learning, learning with the real
+    engine (the shipped book needs 0 `addedOnly` searches; parallel and sequential find the same positions; a learned
+    game is saved and put in use, with the expected number of moves), and a session replaying the captured `8`/`8k`
+    matches twice: the first time both games are learned, the second time they add nothing, and both times the
+    session ends with `open 2`.
+  - `Stello.Engine.Tests`, `Book` filter, 113/113. New: parallel learning gives the same book text as sequential
+    learning; `addedOnly` leaves an all-backed-up position alone.
+- **Native engine on Linux.** For the first time in this work the real engine ran in the sandbox (clang 21,
+  libstdc++ 15). The 7.0 C++ code needed two local workarounds, applied in a scratch build directory only:
+  - `-include cstddef`, because `src/endgame/bits.hpp` uses `size_t` without including `<cstddef>`;
+  - `-fconstexpr-steps=200000000`, because `BMI2_LAST_TABLE` in `src/endgame/bits_avx2.hpp` exceeds clang's default
+    constexpr step limit with libstdc++'s checked `std::array`.
+  
+  Neither is fixed in the source, since SP05 is being worked on elsewhere.
 
 ## Next
 
