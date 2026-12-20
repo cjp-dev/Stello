@@ -1,0 +1,147 @@
+namespace Stello.Ggs;
+
+/// <summary>How the bot connects, plays and which requests it accepts. The app saves it (the password apart, encrypted).</summary>
+public sealed class GgsSettings
+{
+    public const string DefaultHost = "skatgame.net";
+    public const int DefaultPort = 5000;
+
+    /// <summary>GGS logins have at most 8 characters.</summary>
+    public const int MaxLoginLength = 8;
+
+    public string Host { get; set; } = DefaultHost;
+
+    public int Port { get; set; } = DefaultPort;
+
+    public string Login { get; set; } = "";
+
+    /// <summary>Not saved in plain text; the app stores it encrypted.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Password { get; set; } = "";
+
+    /// <summary>Threads for a search (halved per game while both games of a synchro match think).</summary>
+    public int Threads { get; set; } = Math.Max(1, Environment.ProcessorCount);
+
+    /// <summary>Each engine's hash table: 2^HashBits buckets of 64 bytes (21 = 128 MiB).</summary>
+    public int HashBits { get; set; } = 21;
+
+    /// <summary>Play book moves in games from the standard start position.</summary>
+    public bool UseBook { get; set; } = true;
+
+    /// <summary>Accept match requests that fit the rules below without asking.</summary>
+    public bool AutoAccept { get; set; } = true;
+
+    /// <summary>Also accept global requests (to anyone with <c>request +</c>), not only those addressed to us.</summary>
+    public bool AcceptGlobalRequests { get; set; }
+
+    /// <summary>The <c>open</c> value while not playing: how many games others may ask for (0 = no requests).</summary>
+    public int Open { get; set; } = 2;
+
+    public bool AcceptRated { get; set; } = true;
+
+    public bool AcceptUnrated { get; set; } = true;
+
+    public bool AcceptSynchro { get; set; } = true;
+
+    public bool AcceptKomi { get; set; } = true;
+
+    public bool AcceptRandom { get; set; } = true;
+
+    /// <summary>Continue adjourned (stored) games when asked, and ask to continue them (<c>tell /os continue</c>).</summary>
+    public bool ResumeStoredGames { get; set; } = true;
+
+    /// <summary>Stello's initial time must be at least this…</summary>
+    public TimeSpan MinTime { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>…and at most this.</summary>
+    public TimeSpan MaxTime { get; set; } = TimeSpan.FromMinutes(60);
+
+    /// <summary>Decline requests where the opponent gets more time than Stello.</summary>
+    public bool RequireEqualClocks { get; set; } = true;
+
+    /// <summary>Tell the challenger why a request was declined.</summary>
+    public bool ExplainDeclines { get; set; } = true;
+
+    public bool AutoReconnect { get; set; } = true;
+
+    /// <summary>Save every finished game as GGF in the games folder.</summary>
+    public bool SaveGames { get; set; } = true;
+
+    /// <summary>Learn finished standard games into Stello's own copy of the opening book (between matches).</summary>
+    public bool LearnFromGames { get; set; } = true;
+
+    /// <summary>The search per new book position while learning.</summary>
+    public double LearningSecondsPerMove { get; set; } = 2;
+
+    public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Default game type and clock for the Seek button.</summary>
+    public string SeekType { get; set; } = "8";
+
+    public string SeekClock { get; set; } = "05:00//02:00";
+
+    public GgsSettings Clone() => (GgsSettings)MemberwiseClone();
+}
+
+/// <summary>Decides which match requests the bot accepts.</summary>
+public static class GgsAcceptPolicy
+{
+    /// <summary>Null if the request is acceptable, otherwise the reason (as told to the challenger).</summary>
+    public static string? Check(GgsRequestMessage request, GgsSettings settings)
+    {
+        GgsMatchType type = request.Type;
+        if (request.IsStored)
+        {
+            return settings.ResumeStoredGames ? null : "I don't continue stored games";
+        }
+
+        if (!type.IsEightByEight)
+        {
+            return "I only play on an 8x8 board";
+        }
+
+        if (type.Anti)
+        {
+            return "I don't play anti games";
+        }
+
+        if (type.Synchro && !settings.AcceptSynchro)
+        {
+            return "I don't play synchro games";
+        }
+
+        if (type.Komi && !settings.AcceptKomi)
+        {
+            return "I don't play komi games";
+        }
+
+        if (type.Random && !settings.AcceptRandom)
+        {
+            return "I don't play rand games";
+        }
+
+        if (request.Rated ? !settings.AcceptRated : !settings.AcceptUnrated)
+        {
+            return request.Rated ? "I only play unrated games" : "I only play rated games";
+        }
+
+        // The challenged player's clock is the second one.
+        TimeSpan mine = request.OpponentClock.Main;
+        if (mine < settings.MinTime)
+        {
+            return $"My clock must be at least {GgsTime.Format(settings.MinTime)}";
+        }
+
+        if (mine > settings.MaxTime)
+        {
+            return $"My clock can be at most {GgsTime.Format(settings.MaxTime)}";
+        }
+
+        if (settings.RequireEqualClocks && request.ChallengerClock.Main > mine)
+        {
+            return "I only play games with equal clocks";
+        }
+
+        return null;
+    }
+}

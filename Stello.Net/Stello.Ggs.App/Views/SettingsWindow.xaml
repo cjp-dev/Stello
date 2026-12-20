@@ -1,0 +1,104 @@
+<Window x:Class="Stello.Ggs.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Stello GGS settings" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,3,8,3" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3" />
+            <Setter Property="MinWidth" Value="160" />
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Margin" Value="0,3" />
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="12">
+        <StackPanel Orientation="Horizontal">
+            <GroupBox Header="Server and account" Padding="6" Margin="0,0,8,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Host" />
+                    <TextBox Grid.Column="1" Text="{Binding Host}" />
+                    <TextBlock Grid.Row="1" Text="Port" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Port}" />
+                    <TextBlock Grid.Row="2" Text="Login (≤ 8 characters)" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Login}" MaxLength="8" />
+                    <TextBlock Grid.Row="3" Text="Password" />
+                    <PasswordBox x:Name="Password" Grid.Row="3" Grid.Column="1" Margin="0,3" />
+                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Remember the password (encrypted for this Windows user)" IsChecked="{Binding RememberPassword}" />
+                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Reconnect when the connection is lost" IsChecked="{Binding AutoReconnect}" />
+                </Grid>
+            </GroupBox>
+
+            <GroupBox Header="Engine" Padding="6">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Threads" />
+                    <TextBox Grid.Column="1" Text="{Binding Threads}" ToolTip="Search threads; both games of a synchro match share them" />
+                    <TextBlock Grid.Row="1" Text="Hash bits (16–24)" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding HashBits}" ToolTip="Per engine: 2^bits × 64 bytes (21 = 128 MiB)" />
+                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Play opening book moves" IsChecked="{Binding UseBook}" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Save finished games (GGF)" IsChecked="{Binding SaveGames}" />
+                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Learn finished games into Stello's own book" IsChecked="{Binding LearnFromGames}" />
+                    <TextBlock Grid.Row="5" Text="Learning seconds per position" />
+                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding LearningSecondsPerMove}" />
+                </Grid>
+            </GroupBox>
+        </StackPanel>
+
+        <GroupBox Header="Match requests" Padding="6" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Open for (games, 0 = none)" />
+                <TextBox Grid.Column="1" Text="{Binding Open}" />
+                <TextBlock Grid.Row="1" Text="Stello's clock, minimum (minutes)" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MinMinutes}" />
+                <TextBlock Grid.Row="2" Text="Stello's clock, maximum (minutes)" />
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding MaxMinutes}" />
+                <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="Only equal clocks" IsChecked="{Binding RequireEqualClocks}" />
+                <CheckBox Grid.Row="4" Grid.ColumnSpan="2" Content="Tell the challenger why a request is declined" IsChecked="{Binding ExplainDeclines}" />
+
+                <StackPanel Grid.Column="3" Grid.RowSpan="5">
+                    <CheckBox Content="Accept requests automatically" IsChecked="{Binding AutoAccept}" FontWeight="Bold" />
+                    <CheckBox Content="Also global requests (to anyone)" IsChecked="{Binding AcceptGlobalRequests}" />
+                    <CheckBox Content="Rated games" IsChecked="{Binding AcceptRated}" />
+                    <CheckBox Content="Unrated games" IsChecked="{Binding AcceptUnrated}" />
+                    <CheckBox Content="Synchro games (two at once)" IsChecked="{Binding AcceptSynchro}" />
+                    <CheckBox Content="Komi games" IsChecked="{Binding AcceptKomi}" />
+                    <CheckBox Content="Random-start games" IsChecked="{Binding AcceptRandom}" />
+                    <CheckBox Content="Continue stored (adjourned) games" IsChecked="{Binding ResumeStoredGames}" />
+                    <TextBlock Text="8×8 only; anti games are always declined." Foreground="Gray" />
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="OK" IsDefault="True" Width="80" Click="OnOk" />
+            <Button Content="Cancel" IsCancel="True" Width="80" Margin="8,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- "Stello GGS": Stello plays Othello on the Generic Game Server, showing the games and the server traffic. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>StelloGGS</AssemblyName>
+    <RootNamespace>Stello.Ggs.App</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Stello.Ggs\Stello.Ggs.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The shipped opening book, as in the desktop app; Stello GGS learns into its own copy in %AppData%\Stello GGS. -->
+    <None Include="..\Book\opening-book.bin" Link="Data\OPENING" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

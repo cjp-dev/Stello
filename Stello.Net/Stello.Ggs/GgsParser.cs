@@ -1,0 +1,325 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Stello.Engine;
+
+namespace Stello.Ggs;
+
+/// <summary>
+/// Parses GGS messages (verbose mode, <c>tell /os client -</c>). The formats follow the GGS server source (GameLib
+/// Game.C, Match.C, VC_Request.C, Othello Board::write) and sessions captured from skatgame.net.
+/// </summary>
+public static partial class GgsParser
+{
+    /// <summary>Returns the parsed message: one of the Ggs*Message records or a <see cref="GgsPrompt"/>; null if unknown.</summary>
+    public static object? Parse(GgsMessage message)
+    {
+        string header = message.Header;
+        if (header.StartsWith(": Enter login", StringComparison.Ordinal))
+        {
+            return GgsPrompt.Login;
+        }
+
+        if (header.StartsWith(": Enter your password", StringComparison.Ordinal))
+        {
+            return GgsPrompt.Password;
+        }
+
+        switch (header)
+        {
+            case "READY":
+                return GgsPrompt.Ready;
+            case "ALERT":
+                return GgsPrompt.Alert;
+            case ": + /os 1":
+                return GgsPrompt.OthelloOn;
+            case ": - /os 1":
+                return GgsPrompt.OthelloOff;
+        }
+
+        if (header.StartsWith(": ERR", StringComparison.Ordinal))
+        {
+            return new GgsErrorMessage(header[2..].Trim());
+        }
+
+        if (!message.IsFromOthelloService)
+        {
+            return null;
+        }
+
+        string body = header[4..].Trim();
+        if (body.StartsWith("ERR", StringComparison.Ordinal))
+        {
+            return new GgsErrorMessage(body);
+        }
+
+        if (body.StartsWith("join ", StringComparison.Ordinal) || body.StartsWith("update ", StringComparison.Ordinal))
+        {
+            return TryParseBoard(message, out GgsBoardMessage? board) ? board : null;
+        }
+
+        if (body.StartsWith("+ match ", StringComparison.Ordinal) || body.StartsWith("- match ", StringComparison.Ordinal))
+        {
+            return ParseMatch(body);
+        }
+
+        if (body.StartsWith("+ ", StringComparison.Ordinal) || body.StartsWith("- ", StringComparison.Ordinal))
+        {
+            return ParseRequest(body);
+        }
+
+        if (body.StartsWith("end ", StringComparison.Ordinal))
+        {
+            Match m = EndRegex().Match(body);
+            return m.Success && TryParseDouble(m.Groups[4].Value, out double result)
+                ? new GgsGameEndMessage(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, result)
+                : null;
+        }
+
+        if (body.StartsWith("timeout ", StringComparison.Ordinal) || body.StartsWith("fatal-timeout ", StringComparison.Ordinal))
+        {
+            string[] words = Words(body);
+            return words.Length >= 3 ? new GgsTimeoutMessage(words[1], words[2], words[0] == "fatal-timeout") : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>The match id of a game id: <c>.31.0</c> → <c>.31</c>; <c>.26</c> → <c>.26</c>.</summary>
+    public static string MatchIdOf(string gameId)
+    {
+        int second = gameId.IndexOf('.', 1);
+        return second > 0 ? gameId[..second] : gameId;
+    }
+
+    internal static bool TryParseDouble(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+    private static string[] Words(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.stored]
+    private static GgsMatchMessage? ParseMatch(string body)
+    {
+        string[] w = Words(body);
+        if (w.Length < 8
+            || !TryParseDouble(w[3], out double r1)
+            || !TryParseDouble(w[5], out double r2)
+            || !GgsMatchType.TryParse(w[7], out GgsMatchType type))
+        {
+            return null;
+        }
+
+        bool started = w[0] == "+";
+        bool rated = w.Length > 8 && w[8] is "R" or "T";
+        double? result = !started && w.Length > 9 && TryParseDouble(w[9], out double r) ? r : null;
+        return new GgsMatchMessage(started, w[2], new GgsPlayer(w[4], r1), new GgsPlayer(w[6], r2), type, rated, result);
+    }
+
+    // +  .32 1720.0 stlcap1  02:00//02:00       s8 U 1720.0 stlcap2 [02:00//02:00]
+    // +  .40 1720.0 stlcap1  02:00//02:00        8 U *      *
+    private static GgsRequestMessage? ParseRequest(string body)
+    {
+        string[] w = Words(body);
+        if (w.Length < 8
+            || !w[1].StartsWith('.')
+            || !TryParseDouble(w[2], out double r1)
+            || !GgsClock.TryParse(w[4], out GgsClock clock1)
+            || !GgsMatchType.TryParse(w[5], out GgsMatchType type)
+            || w[6].Length != 1)
+        {
+            return null;
+        }
+
+        GgsPlayer? opponent = null;
+        int next = 9;
+        if (w[7] == "*")
+        {
+            // A global request: "*      *".
+            next = w.Length > 8 && w[8] == "*" ? 9 : 8;
+        }
+        else if (w.Length >= 9 && TryParseDouble(w[7], out double r2))
+        {
+            opponent = new GgsPlayer(w[8], r2);
+        }
+        else
+        {
+            return null;
+        }
+
+        GgsClock clock2 = clock1;
+        if (w.Length > next && GgsClock.TryParse(w[next], out GgsClock c2))
+        {
+            clock2 = c2;
+        }
+
+        return new GgsRequestMessage(w[0] == "+", w[1], new GgsPlayer(w[3], r1), clock1, type, w[6][0], opponent, clock2);
+    }
+
+    /// <summary>
+    /// A join/update message. The layout (Game::mssg_join, Game::write_update, Board::write):
+    /// <code>
+    /// /os: join .26 8 K?                 /os: update .26 8 K?
+    /// |0 move(s)                         |  1: E6
+    /// |  0: PASS                         |stlcap1  (1720.0 *) 02:00,1:0//02:00,1:0
+    /// |stlcap1  (1720.0 *) 01:59,0:0//02:00,0:0
+    /// |stlcap1  (1720.0 O) 02:00,0:0//02:00,0:0
+    /// |
+    /// |   A B C D E F G H
+    /// | 1 - - - - - - - - 1
+    /// …  (8 rows)
+    /// |   A B C D E F G H
+    /// |
+    /// |* to move
+    /// </code>
+    /// A join after moves has "N move(s)", the clock settings, the start position, moves 1..N-1, then the update part
+    /// (move N, the running clocks and the current position).
+    /// </summary>
+    public static bool TryParseBoard(GgsMessage message, out GgsBoardMessage? board)
+    {
+        board = null;
+        Match head = BoardHeaderRegex().Match(message.Header);
+        if (!head.Success || !GgsMatchType.TryParse(head.Groups[3].Value, out GgsMatchType type))
+        {
+            return false;
+        }
+
+        bool isJoin = head.Groups[1].Value == "join";
+        double? komi = head.Groups[4].Value != "?" && TryParseDouble(head.Groups[4].Value, out double k) ? k : null;
+
+        var sections = new List<(List<GgsSide> Sides, Board Board, Player ToMove)>();
+        var moves = new List<(int Number, GgsMove Move)>();
+        var sides = new List<GgsSide>();
+        var rows = new List<string>();
+        int? declaredMoves = null;
+
+        foreach (string line in message.Lines)
+        {
+            Match m;
+            if ((m = MoveCountRegex().Match(line)).Success)
+            {
+                declaredMoves = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            }
+            else if ((m = MoveLineRegex().Match(line)).Success)
+            {
+                int number = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                if (number > 0)
+                {
+                    if (!GgsMove.TryParse(m.Groups[2].Value, out GgsMove move))
+                    {
+                        return false;
+                    }
+
+                    moves.Add((number, move));
+                }
+            }
+            else if ((m = SideRegex().Match(line)).Success)
+            {
+                if (!TryParseDouble(m.Groups[2].Value, out double rating) || !GgsClock.TryParse(m.Groups[4].Value, out GgsClock clock))
+                {
+                    return false;
+                }
+
+                Player? color = m.Groups[3].Value switch { "*" => Player.Black, "O" => Player.White, _ => null };
+                sides.Add(new GgsSide(new GgsPlayer(m.Groups[1].Value, rating), color, clock));
+            }
+            else if ((m = RowRegex().Match(line)).Success)
+            {
+                rows.Add(m.Groups[2].Value);
+            }
+            else if ((m = ToMoveRegex().Match(line)).Success)
+            {
+                if (rows.Count != 8 || sides.Count != 2)
+                {
+                    return false;
+                }
+
+                sections.Add(([.. sides], ToBoard(rows), m.Groups[1].Value == "*" ? Player.Black : Player.White));
+                sides.Clear();
+                rows.Clear();
+            }
+        }
+
+        if (sections.Count == 0 || (isJoin && declaredMoves is null))
+        {
+            return false;
+        }
+
+        var current = sections[^1];
+        Board? startBoard = null;
+        Player? startToMove = null;
+        IReadOnlyList<GgsSide>? startSides = null;
+        if (isJoin)
+        {
+            (startBoard, startToMove) = declaredMoves > 0 && sections.Count >= 2
+                ? (sections[0].Board, sections[0].ToMove)
+                : (current.Board, current.ToMove);
+            startSides = declaredMoves > 0 && sections.Count >= 2 ? sections[0].Sides : null;
+            if (moves.Count != declaredMoves)
+            {
+                return false;
+            }
+        }
+
+        int moveNumber = moves.Count > 0 ? moves[^1].Number : 0;
+        board = new GgsBoardMessage(
+            isJoin,
+            head.Groups[2].Value,
+            type,
+            komi,
+            current.Sides,
+            current.Board,
+            current.ToMove,
+            startBoard,
+            startToMove,
+            startSides,
+            moves.Select(m => m.Move).ToList(),
+            moveNumber);
+        return true;
+    }
+
+    private static Board ToBoard(List<string> rows)
+    {
+        ulong black = 0, white = 0;
+        for (int row = 0; row < 8; row++)
+        {
+            for (int column = 0; column < 8; column++)
+            {
+                char c = rows[row][1 + 2 * column];
+                ulong bit = Square.At(column, row).Bit;
+                if (c == '*')
+                {
+                    black |= bit;
+                }
+                else if (c == 'O')
+                {
+                    white |= bit;
+                }
+            }
+        }
+
+        return new Board(black, white);
+    }
+
+    [GeneratedRegex(@"^/os: (join|update) (\S+) (\S+) K(\S+)\s*$")]
+    private static partial Regex BoardHeaderRegex();
+
+    [GeneratedRegex(@"^(\d+) move\(s\)\s*$")]
+    private static partial Regex MoveCountRegex();
+
+    [GeneratedRegex(@"^\s*(\d+): (\S+)\s*$")]
+    private static partial Regex MoveLineRegex();
+
+    // "stlcap1  (1720.0 *) 01:59,0:0//02:00,0:0" — the rating is %6.1f, so it may be padded inside the brackets.
+    [GeneratedRegex(@"^(\S+)\s+\(\s*(-?\d+(?:\.\d+)?)\s+([*O?])\)\s+(\S+)\s*$")]
+    private static partial Regex SideRegex();
+
+    // " 1 - - - O * - - - 1 " — the row number on both sides, a space before every square.
+    [GeneratedRegex(@"^\s*([1-8])((?: [-*O]){8}) +[1-8]\s*$")]
+    private static partial Regex RowRegex();
+
+    [GeneratedRegex(@"^([*O]) to move\s*$")]
+    private static partial Regex ToMoveRegex();
+
+    // end .31.0 ( stlcap1 vs. stlcap2 ) -0.00
+    [GeneratedRegex(@"^end (\S+) \( (\S+) vs\. (\S+) \) ([-+]?\d+(?:\.\d+)?)")]
+    private static partial Regex EndRegex();
+}

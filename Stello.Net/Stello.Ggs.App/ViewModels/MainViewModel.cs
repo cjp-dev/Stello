@@ -1,0 +1,444 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Stello.Ggs.App.Services;
+
+namespace Stello.Ggs.App.ViewModels;
+
+/// <summary>A line in the console.</summary>
+public sealed record ConsoleLine(string Time, GgsTrafficKind Kind, string Text, bool IsService);
+
+/// <summary>A match request in the list, with what Stello can do about it.</summary>
+public sealed record RequestItem(GgsRequestMessage Request, bool IsOurs, bool IsForUs)
+{
+    public string Id => Request.Id;
+
+    public string Text =>
+        $"{Request.Id}  {Request.Challenger.Name} ({Request.Challenger.Rating:0}) → "
+        + $"{Request.Opponent?.Name ?? "anyone"}  {Request.Type}  {Request.ChallengerClock}"
+        + (Request.OpponentClock == Request.ChallengerClock ? "" : $" / {Request.OpponentClock}")
+        + (Request.Rated ? "  rated" : Request.IsStored ? "  stored" : "");
+
+    public bool CanAnswer => !IsOurs;
+}
+
+/// <summary>The Stello GGS window: connection, settings, games, requests and the console.</summary>
+public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
+{
+    private const int MaxConsoleLines = 5000;
+
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _clock;
+    private readonly List<ConsoleLine> _allLines = [];
+    private readonly List<string> _history = [];
+    private SavedSettings _saved;
+    private GgsSession? _session;
+    private (string Login, int HashBits, bool Learn)? _sessionKey;
+    private int _historyIndex;
+    private bool _refreshQueued;
+
+    public MainViewModel(Dispatcher dispatcher)
+    {
+        _dispatcher = dispatcher;
+        _saved = SettingsStore.Load();
+        SeekType = _saved.Ggs.SeekType;
+        SeekClock = _saved.Ggs.SeekClock;
+        AutoAccept = _saved.Ggs.AutoAccept;
+        _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
+        _clock.Start();
+        AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
+            $"Stello GGS. Data folder: {AppPaths.DataFolder}. Set your GGS login in Settings, then Connect."));
+    }
+
+    public ObservableCollection<GameViewModel> Games { get; } = [];
+
+    public ObservableCollection<RequestItem> Requests { get; } = [];
+
+    public ObservableCollection<ConsoleLine> ConsoleLines { get; } = [];
+
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = "Disconnected";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(SeekCommand), nameof(SendCommand))]
+    public partial GgsStatus Status { get; set; } = GgsStatus.Disconnected;
+
+    [ObservableProperty]
+    public partial bool AutoAccept { get; set; }
+
+    [ObservableProperty]
+    public partial string SeekType { get; set; } = "8";
+
+    [ObservableProperty]
+    public partial string SeekClock { get; set; } = "05:00//02:00";
+
+    [ObservableProperty]
+    public partial string SeekOpponent { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string CommandText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool OnlyOthelloService { get; set; }
+
+    [ObservableProperty]
+    public partial string MatchText { get; set; } = "No match";
+
+    /// <summary>Raised after a console line was added (the view scrolls to it).</summary>
+    public event Action? ConsoleLineAdded;
+
+    /// <summary>Asks the view to open the settings dialog; returns the edited settings or null.</summary>
+    public Func<SavedSettings, SavedSettings?>? EditSettings { get; set; }
+
+    public SavedSettings Saved => _saved;
+
+    private bool IsOnline => Status is GgsStatus.Connecting or GgsStatus.LoggingIn or GgsStatus.Ready or GgsStatus.WaitingToReconnect;
+
+    [RelayCommand(CanExecute = nameof(CanConnect))]
+    private async Task ConnectAsync()
+    {
+        GgsSettings settings = _saved.Ggs.Clone();
+        if (settings.Login.Length is 0 or > GgsSettings.MaxLoginLength || settings.Password.Length == 0)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, "Set a login (at most 8 characters) and a password in Settings first."));
+            if (!OpenSettings())
+            {
+                return;
+            }
+
+            settings = _saved.Ggs.Clone();
+        }
+
+        var key = (settings.Login, settings.HashBits, settings.LearnFromGames);
+        if (_session is not null && _sessionKey != key)
+        {
+            await CloseSessionAsync();
+        }
+
+        if (_session is null)
+        {
+            _session = new GgsSession(settings, AppPaths.DataFolder, AppPaths.ShippedBookFile);
+            _sessionKey = key;
+            _session.Traffic += t => _dispatcher.BeginInvoke(() => AddLine(t));
+            _session.Bot.StateChanged += QueueRefresh;
+            _session.Bot.GameFinished += record => _dispatcher.BeginInvoke(() =>
+                Games.FirstOrDefault(g => g.Id == record.Id)?.Finish(record.BlackResult));
+        }
+        else
+        {
+            _session.Bot.UpdateSettings(settings);
+        }
+
+        await _session.Bot.ConnectAsync();
+        Refresh();
+    }
+
+    private bool CanConnect() => !IsOnline;
+
+    [RelayCommand(CanExecute = nameof(IsOnline))]
+    private async Task DisconnectAsync()
+    {
+        if (_session is not null)
+        {
+            await _session.Bot.DisconnectAsync();
+        }
+
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void Settings() => OpenSettings();
+
+    [RelayCommand(CanExecute = nameof(IsReady))]
+    private void Seek()
+    {
+        if (!GgsMatchType.TryParse(SeekType, out _) || !GgsClock.TryParse(SeekClock, out _))
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, "Seek: the type (e.g. 8, s8, 8k, s8r20) or the clock (e.g. 05:00//02:00) is not valid."));
+            return;
+        }
+
+        _session?.Bot.Seek(SeekType, SeekClock, SeekOpponent);
+        _saved.Ggs.SeekType = SeekType;
+        _saved.Ggs.SeekClock = SeekClock;
+        SaveSettings();
+    }
+
+    private bool IsReady() => Status == GgsStatus.Ready;
+
+    [RelayCommand]
+    private void MoveNow() => _session?.Bot.MoveNow();
+
+    [RelayCommand]
+    private void Accept(RequestItem? item)
+    {
+        if (item is not null)
+        {
+            _session?.Bot.AcceptRequest(item.Id);
+        }
+    }
+
+    [RelayCommand]
+    private void Decline(RequestItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        if (item.IsOurs)
+        {
+            _session?.Bot.SendCommand($"tell /os cancel {item.Id}");
+        }
+        else
+        {
+            _session?.Bot.DeclineRequest(item.Id);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsOnline))]
+    private void Send()
+    {
+        string line = CommandText.Trim();
+        if (line.Length == 0)
+        {
+            return;
+        }
+
+        _session?.Bot.SendCommand(line);
+        _history.Remove(line);
+        _history.Add(line);
+        _historyIndex = _history.Count;
+        CommandText = "";
+    }
+
+    /// <summary>Up/Down in the command box.</summary>
+    public void BrowseHistory(int direction)
+    {
+        if (_history.Count == 0)
+        {
+            return;
+        }
+
+        _historyIndex = Math.Clamp(_historyIndex + direction, 0, _history.Count);
+        CommandText = _historyIndex < _history.Count ? _history[_historyIndex] : "";
+    }
+
+    [RelayCommand]
+    private void OpenGamesFolder() => OpenFolder(Path.Combine(AppPaths.DataFolder, "games"));
+
+    [RelayCommand]
+    private void OpenDataFolder() => OpenFolder(AppPaths.DataFolder);
+
+    [RelayCommand]
+    private void ClearConsole()
+    {
+        _allLines.Clear();
+        ConsoleLines.Clear();
+    }
+
+    partial void OnAutoAcceptChanged(bool value)
+    {
+        _saved.Ggs.AutoAccept = value;
+        SaveSettings();
+        _session?.Bot.UpdateSettings(_saved.Ggs);
+    }
+
+    partial void OnOnlyOthelloServiceChanged(bool value)
+    {
+        ConsoleLines.Clear();
+        foreach (ConsoleLine line in _allLines.Where(Visible))
+        {
+            ConsoleLines.Add(line);
+        }
+
+        ConsoleLineAdded?.Invoke();
+    }
+
+    partial void OnStatusChanged(GgsStatus value) => DisconnectCommand.NotifyCanExecuteChanged();
+
+    /// <summary>Logs out and stops the session; safe to wait for on the UI thread (it never resumes there).</summary>
+    public async ValueTask DisposeAsync()
+    {
+        _clock.Stop();
+        if (_session is { } session)
+        {
+            await session.Bot.DisconnectAsync().ConfigureAwait(false);
+        }
+
+        await CloseSessionAsync().ConfigureAwait(false);
+    }
+
+    private bool OpenSettings()
+    {
+        SavedSettings? edited = EditSettings?.Invoke(_saved);
+        if (edited is null)
+        {
+            return false;
+        }
+
+        _saved = edited;
+        AutoAccept = _saved.Ggs.AutoAccept;
+        SeekType = _saved.Ggs.SeekType;
+        SeekClock = _saved.Ggs.SeekClock;
+        SaveSettings();
+        _session?.Bot.UpdateSettings(_saved.Ggs);
+        if (_session is not null && Status != GgsStatus.Disconnected
+            && _sessionKey != (_saved.Ggs.Login, _saved.Ggs.HashBits, _saved.Ggs.LearnFromGames))
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note, "The login, hash size and learning settings apply from the next Connect."));
+        }
+
+        return true;
+    }
+
+    private void SaveSettings()
+    {
+        if (SettingsStore.Save(_saved) is string error)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, $"Could not save the settings: {error}"));
+        }
+    }
+
+    private async Task CloseSessionAsync()
+    {
+        if (_session is { } session)
+        {
+            _session = null;
+            _sessionKey = null;
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private void OpenFolder(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, $"Could not open {folder}: {ex.Message}"));
+        }
+    }
+
+    private void QueueRefresh()
+    {
+        lock (_history)
+        {
+            if (_refreshQueued)
+            {
+                return;
+            }
+
+            _refreshQueued = true;
+        }
+
+        _dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            lock (_history)
+            {
+                _refreshQueued = false;
+            }
+
+            Refresh();
+        });
+    }
+
+    private void Refresh()
+    {
+        GgsBot? bot = _session?.Bot;
+        Status = bot?.Status ?? GgsStatus.Disconnected;
+        StatusText = Status switch
+        {
+            GgsStatus.Ready => $"Logged in as {bot!.Login} on {_saved.Ggs.Host}:{_saved.Ggs.Port}",
+            GgsStatus.Connecting => "Connecting…",
+            GgsStatus.LoggingIn => "Logging in…",
+            GgsStatus.WaitingToReconnect => "Connection lost; reconnecting soon…",
+            _ => "Disconnected",
+        };
+        SeekCommand.NotifyCanExecuteChanged();
+        ConnectCommand.NotifyCanExecuteChanged();
+        DisconnectCommand.NotifyCanExecuteChanged();
+        SendCommand.NotifyCanExecuteChanged();
+
+        GgsMatchMessage? match = bot?.CurrentMatch;
+        MatchText = match is null
+            ? (_session?.LearningPending > 0 ? $"No match (book learning: {_session.LearningPending} game(s) queued)" : "No match")
+            : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "
+              + $"{match.Type}{(match.Rated ? ", rated" : ", unrated")}";
+
+        // Finished games stay on screen (with their result) until the next match's games arrive.
+        IReadOnlyList<GgsGameView> views = bot?.Games ?? [];
+        if (views.Count > 0)
+        {
+            foreach (GameViewModel gone in Games.Where(g => views.All(v => v.Id != g.Id)).ToList())
+            {
+                Games.Remove(gone);
+            }
+        }
+
+        foreach (GgsGameView view in views)
+        {
+            GameViewModel? game = Games.FirstOrDefault(g => g.Id == view.Id);
+            if (game is null)
+            {
+                Games.Add(new GameViewModel(view));
+            }
+            else
+            {
+                game.Update(view);
+            }
+        }
+
+        string login = bot?.Login ?? "";
+        IReadOnlyList<GgsRequestMessage> requests = bot?.Requests ?? [];
+        if (!requests.SequenceEqual(Requests.Select(r => r.Request)))
+        {
+            Requests.Clear();
+            foreach (GgsRequestMessage r in requests)
+            {
+                Requests.Add(new RequestItem(r, r.Challenger.Name == login, r.Opponent?.Name == login || r.Opponent is null));
+            }
+        }
+    }
+
+    private void TickClocks()
+    {
+        DateTime now = DateTime.UtcNow;
+        foreach (GameViewModel game in Games)
+        {
+            game.Tick(now);
+        }
+    }
+
+    private void AddLine(GgsTraffic traffic)
+    {
+        string time = traffic.Time.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        var line = new ConsoleLine(time, traffic.Kind, traffic.Text, traffic.Text.StartsWith("/os:", StringComparison.Ordinal));
+        _allLines.Add(line);
+        if (_allLines.Count > MaxConsoleLines)
+        {
+            _allLines.RemoveRange(0, _allLines.Count - MaxConsoleLines);
+        }
+
+        if (Visible(line))
+        {
+            ConsoleLines.Add(line);
+            while (ConsoleLines.Count > MaxConsoleLines)
+            {
+                ConsoleLines.RemoveAt(0);
+            }
+
+            ConsoleLineAdded?.Invoke();
+        }
+    }
+
+    private bool Visible(ConsoleLine line) =>
+        !OnlyOthelloService || line.Kind != GgsTrafficKind.Received || line.IsService;
+}

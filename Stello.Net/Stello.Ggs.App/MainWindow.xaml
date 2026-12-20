@@ -1,0 +1,219 @@
+<Window x:Class="Stello.Ggs.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:Stello.Ggs.App.Views"
+        xmlns:ggs="clr-namespace:Stello.Ggs;assembly=Stello.Ggs"
+        Title="Stello GGS — Stello on the Generic Game Server" Width="1280" Height="900" MinWidth="900" MinHeight="600">
+    <DockPanel>
+        <!-- Connection, auto-accept, seek and engine controls. -->
+        <ToolBarTray DockPanel.Dock="Top">
+            <ToolBar>
+                <Button Content="Connect" Command="{Binding ConnectCommand}" Padding="8,2" />
+                <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Padding="8,2" />
+                <Separator />
+                <CheckBox Content="Accept games automatically" IsChecked="{Binding AutoAccept}" VerticalAlignment="Center" Margin="4,0" />
+                <Separator />
+                <TextBlock Text="Seek:" VerticalAlignment="Center" Margin="4,0,2,0" />
+                <TextBox Text="{Binding SeekType, UpdateSourceTrigger=PropertyChanged}" Width="55" ToolTip="Game type: 8, s8 (synchro), 8k (komi), s8r20 (random)" />
+                <TextBox Text="{Binding SeekClock, UpdateSourceTrigger=PropertyChanged}" Width="95" Margin="2,0" ToolTip="Clock: initial/increment/extension, e.g. 05:00//02:00" />
+                <TextBox Text="{Binding SeekOpponent, UpdateSourceTrigger=PropertyChanged}" Width="80" ToolTip="Opponent's login; empty for a global request" />
+                <Button Content="Seek" Command="{Binding SeekCommand}" Padding="8,2" />
+                <Separator />
+                <Button Content="Move now" Command="{Binding MoveNowCommand}" Padding="8,2" ToolTip="End Stello's searches and play the best moves found so far" />
+                <Separator />
+                <Button Content="Settings…" Command="{Binding SettingsCommand}" Padding="8,2" />
+                <Button Content="Games" Command="{Binding OpenGamesFolderCommand}" Padding="8,2" ToolTip="Open the folder with the saved GGF games" />
+                <Button Content="Data" Command="{Binding OpenDataFolderCommand}" Padding="8,2" ToolTip="Open the data folder (logs, learned book, settings)" />
+            </ToolBar>
+        </ToolBarTray>
+
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem Content="{Binding StatusText}" />
+            <Separator />
+            <StatusBarItem Content="{Binding MatchText}" />
+        </StatusBar>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="3*" MinHeight="250" />
+                <RowDefinition Height="5" />
+                <RowDefinition Height="2*" MinHeight="120" />
+            </Grid.RowDefinitions>
+
+            <!-- Games (one, or both games of a synchro match) and the requests. -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="5" />
+                    <ColumnDefinition Width="330" MinWidth="200" />
+                </Grid.ColumnDefinitions>
+
+                <Grid>
+                    <TextBlock Text="No game. Connect, then wait for a request or Seek a game."
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Games.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding Games}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <GroupBox Header="{Binding Title}" Margin="4">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Ellipse Width="12" Height="12" Fill="#111" Margin="2,2,6,2" />
+                                        <TextBlock Grid.Column="1" Text="{Binding BlackName}" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding BlackToMove}" Value="True">
+                                                            <Setter Property="FontWeight" Value="Bold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="2" Text="{Binding BlackClock}" FontFamily="Consolas" FontSize="16" />
+
+                                        <Ellipse Grid.Row="1" Width="12" Height="12" Fill="#F4F4F4" Stroke="#222" StrokeThickness="0.5" Margin="2,2,6,2" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding WhiteName}" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding WhiteToMove}" Value="True">
+                                                            <Setter Property="FontWeight" Value="Bold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding WhiteClock}" FontFamily="Consolas" FontSize="16" />
+
+                                        <views:BoardView Grid.Row="2" Grid.ColumnSpan="3" Margin="0,4" />
+
+                                        <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Score}" FontWeight="Bold" Margin="0,0,12,0" />
+                                            <TextBlock Text="{Binding Status}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding SearchInfo}" TextWrapping="Wrap" Foreground="#225" />
+                                        <TextBlock Grid.Row="5" Grid.ColumnSpan="3" Text="{Binding MoveList}" FontFamily="Consolas" TextWrapping="Wrap" Foreground="#444" />
+                                    </Grid>
+                                </GroupBox>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+
+                <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
+
+                <GroupBox Grid.Column="2" Header="Match requests" Margin="4">
+                    <ListBox ItemsSource="{Binding Requests}" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="11" />
+                                    <Button Grid.Column="1" Content="Accept" Margin="4,0,0,0" Padding="4,0"
+                                            Visibility="{Binding CanAnswer, Converter={StaticResource BoolToVisibility}}"
+                                            Command="{Binding DataContext.AcceptCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Grid.Column="2" Margin="4,0,0,0" Padding="4,0"
+                                            Command="{Binding DataContext.DeclineCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Content" Value="Decline" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsOurs}" Value="True">
+                                                        <Setter Property="Content" Value="Cancel" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </GroupBox>
+            </Grid>
+
+            <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" />
+
+            <!-- The console: everything sent and received, and the bot's notes; commands are sent to GGS as typed. -->
+            <GroupBox Grid.Row="2" Margin="4">
+                <GroupBox.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Console" VerticalAlignment="Center" />
+                        <CheckBox Content="Only /os messages" IsChecked="{Binding OnlyOthelloService}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                        <Button Content="Clear" Command="{Binding ClearConsoleCommand}" Margin="16,0,0,0" Padding="6,0" />
+                    </StackPanel>
+                </GroupBox.Header>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                        <Button DockPanel.Dock="Right" Content="Send" Command="{Binding SendCommand}" Padding="10,0" Margin="4,0,0,0" IsDefault="False" />
+                        <TextBox x:Name="CommandBox" Text="{Binding CommandText, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
+                                 ToolTip="A GGS command, e.g. tell /os who 8, tell /os match, tell /os help, finger, who. Enter sends; Up/Down for history."
+                                 PreviewKeyDown="OnCommandKeyDown" />
+                    </DockPanel>
+                    <ListBox x:Name="ConsoleList" ItemsSource="{Binding ConsoleLines}" FontFamily="Consolas" FontSize="12"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Time}" Foreground="Gray" Margin="0,0,6,0" />
+                                    <TextBlock x:Name="Mark" Text="&lt;&lt;" Width="18" Foreground="Gray" />
+                                    <TextBlock x:Name="Line" Text="{Binding Text}" />
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Kind}" Value="{x:Static ggs:GgsTrafficKind.Sent}">
+                                        <Setter TargetName="Mark" Property="Text" Value="&gt;&gt;" />
+                                        <Setter TargetName="Line" Property="Foreground" Value="#1446A0" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="{x:Static ggs:GgsTrafficKind.Note}">
+                                        <Setter TargetName="Mark" Property="Text" Value="--" />
+                                        <Setter TargetName="Line" Property="Foreground" Value="#2E7D32" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Kind}" Value="{x:Static ggs:GgsTrafficKind.Error}">
+                                        <Setter TargetName="Mark" Property="Text" Value="!!" />
+                                        <Setter TargetName="Line" Property="Foreground" Value="#C62828" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </GroupBox>
+        </Grid>
+    </DockPanel>
+</Window>

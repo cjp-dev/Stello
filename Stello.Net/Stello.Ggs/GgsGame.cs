@@ -1,0 +1,137 @@
+using Stello.Engine;
+
+namespace Stello.Ggs;
+
+/// <summary>Stello's latest search in a game, for the display.</summary>
+public sealed record GgsSearchStatus(bool Thinking, Move? Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed);
+
+/// <summary>A game Stello plays, as the bot knows it from the last join/update (a snapshot for the display).</summary>
+public sealed record GgsGameView(
+    string Id,
+    GgsMatchType Type,
+    double? Komi,
+    IReadOnlyList<GgsSide> Sides,
+    Board Board,
+    Player ToMove,
+    Player? OurColor,
+    IReadOnlyList<GgsMove> Moves,
+    Move? LastMove,
+    DateTime ClocksReceivedUtc,
+    bool IsOver,
+    double? BlackResult,
+    GgsSearchStatus? Search);
+
+/// <summary>A finished game for the archive and book learning.</summary>
+/// <param name="Complete">The move list is the whole game from <see cref="StartBoard"/> (no missed updates).</param>
+/// <param name="BlackResult">Black's disc difference as GGS scored it (after a timeout or resignation too).</param>
+public sealed record GgsGameRecord(
+    string Id,
+    GgsMatchType Type,
+    double? Komi,
+    GgsPlayer Black,
+    GgsPlayer White,
+    GgsClock? BlackClock,
+    GgsClock? WhiteClock,
+    Board StartBoard,
+    Player StartToMove,
+    IReadOnlyList<GgsMove> Moves,
+    double? BlackResult,
+    bool Rated,
+    bool Complete,
+    DateTime StartedUtc,
+    string? StelloColorName)
+{
+    /// <summary>Started from the standard position with Black to move: the opening book applies.</summary>
+    public bool FromStandardStart => StartBoard == Board.Initial && StartToMove == Player.Black;
+}
+
+/// <summary>The bot's state of one game.</summary>
+internal sealed class GgsGame(string id, int slot)
+{
+    public string Id { get; } = id;
+
+    /// <summary>Which engine plays it: 0 for a single game and the first synchro game, 1 for the second.</summary>
+    public int Slot { get; } = slot;
+
+    public GgsMatchType Type { get; set; } = null!;
+
+    public double? Komi { get; set; }
+
+    public IReadOnlyList<GgsSide> Sides { get; set; } = [];
+
+    public Board Board { get; set; }
+
+    public Player ToMove { get; set; }
+
+    public Board StartBoard { get; set; }
+
+    public Player StartToMove { get; set; }
+
+    public List<GgsMove> Moves { get; } = [];
+
+    public int MoveNumber { get; set; }
+
+    public bool Complete { get; set; } = true;
+
+    public bool IsOver { get; set; }
+
+    public double? BlackResult { get; set; }
+
+    /// <summary>When the clocks of the last join/update arrived (the display counts down from there).</summary>
+    public DateTime ClocksReceivedUtc { get; set; }
+
+    public long ReceivedTicks { get; set; }
+
+    public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>The clock settings from the join's start (when the join carried them).</summary>
+    public (GgsClock? Black, GgsClock? White) StartClocks { get; set; }
+
+    /// <summary>A komi move was sent for this join (komi games before the komi is set).</summary>
+    public bool KomiMoveSent { get; set; }
+
+    public GgsSearchStatus? Search { get; set; }
+
+    /// <summary>The search running for this game: the move number it answers and its cancellation.</summary>
+    public (int MoveNumber, CancellationTokenSource Cancel, CancellationTokenSource MoveNow)? Thinking { get; set; }
+
+    public Player? ColorOf(string login) => Sides.FirstOrDefault(s => s.Player.Name == login)?.Color;
+
+    public GgsGameView View(string login) => new(
+        Id,
+        Type,
+        Komi,
+        Sides,
+        Board,
+        ToMove,
+        ColorOf(login),
+        [.. Moves],
+        Moves.Count > 0 ? Moves[^1].Move : null,
+        ClocksReceivedUtc,
+        IsOver,
+        BlackResult,
+        Search);
+
+    public GgsGameRecord Record(bool rated, string login)
+    {
+        GgsSide? black = Sides.FirstOrDefault(s => s.Color == Player.Black) ?? Sides.ElementAtOrDefault(0);
+        GgsSide? white = Sides.FirstOrDefault(s => s.Color == Player.White) ?? Sides.ElementAtOrDefault(1);
+        string? stello = ColorOf(login) switch { Player.Black => "Black", Player.White => "White", _ => null };
+        return new GgsGameRecord(
+            Id,
+            Type,
+            Komi,
+            black?.Player ?? new GgsPlayer("?", 0),
+            white?.Player ?? new GgsPlayer("?", 0),
+            StartClocks.Black,
+            StartClocks.White,
+            StartBoard,
+            StartToMove,
+            [.. Moves],
+            BlackResult ?? (Board.IsGameOver ? Board.Count(Player.Black) - Board.Count(Player.White) : null),
+            rated,
+            Complete,
+            StartedUtc,
+            stello);
+    }
+}
