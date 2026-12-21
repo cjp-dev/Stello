@@ -15,9 +15,9 @@ Projects:
 ## Getting started
 
 1. **Account.** Pick a login (at most 8 characters) and a password. GGS creates an unregistered account the first time
-   you log in. Unregistered accounts can only play **unrated** games. To play rated games, ask a GGS admin to register
-   the account (type `group _admin` in the console to see who the admins are, then e.g. `tell <admin> Hi, please
-   register my Othello program <login>`).
+   you log in; if the login is taken, the password won't match and the login fails. Unregistered accounts can play
+   everything **unrated** (`/os` answers `ERR you are not registered` to `rated +` at login, which is harmless). See
+   [Registering the account](#registering-the-account) for rated games.
 2. **Settings…**: enter the login and password. The password is stored encrypted for your Windows user. Set the
    threads and the hash size.
 3. **Connect.** Stello logs in, sets up the Othello service (`trust +`, `client -`, `rated ±`, `request ±`,
@@ -35,6 +35,21 @@ Projects:
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
 it plays both games at once, one engine per game, each with half the threads.
+
+## Registering the account
+
+Only registered accounts can play **rated** games and get a rating. There is no sign-up form: an admin registers the
+login with your real name and email address, and the account keeps the password you logged in with.
+
+- The GGS admin is Michael Buro (login `mic`, group `_admin`). `group _admin` lists only admins who are online, so it
+  often shows `0` members; `finger mic` shows when he was last on.
+- **If he is online:** `tell mic Hi, I would like my Othello program <login> registered`. He then asks for your name
+  and email address.
+- **Otherwise, email him.** The addresses are on his contact page, <https://skatgame.net/mburo/contact.html>. Give
+  the login, your real name and email address, and say that it is an Othello program (Stello) playing on `/os`.
+
+The GGS how-to (<https://skatgame.net/mburo/ggs/ggs-howto>, 2001–2006) still names `mic` and `igor` as admins, and the
+server's login news still says "give your name & email to an admin (type: group _admin)".
 
 ## Files
 
