@@ -40,6 +40,7 @@ public sealed class GgsLearning : IAsyncDisposable
     private readonly Task _worker;
     private TaskCompletionSource _resumed = NewResumed(completed: true);
     private CancellationTokenSource? _current;
+    private int _pendingGames;
 
     /// <param name="bookPath">Where the learned book is saved (Stello's own copy, never the shipped book).</param>
     /// <param name="limits">The search for each new position (the master book: 60 s, one thread).</param>
@@ -66,13 +67,14 @@ public sealed class GgsLearning : IAsyncDisposable
 
     public string BookPath { get; }
 
+    /// <summary>Games queued or being learned: counted from <see cref="Enqueue"/> until their learning ends.</summary>
     public int Pending
     {
         get
         {
             lock (_lock)
             {
-                return _queue.Reader.Count + _retry.Count + (_current is null ? 0 : 1);
+                return _pendingGames;
             }
         }
     }
@@ -88,7 +90,26 @@ public sealed class GgsLearning : IAsyncDisposable
         && game.Moves.Count >= 2;
 
     /// <summary>Queues the game if it can be learned; returns whether it was queued.</summary>
-    public bool Enqueue(GgsGameRecord game) => CanLearn(game) && _queue.Writer.TryWrite(game);
+    public bool Enqueue(GgsGameRecord game)
+    {
+        if (!CanLearn(game))
+        {
+            return false;
+        }
+
+        // Counted from here until its learning ends, so Pending never reads 0 while the worker is taking it off the queue.
+        lock (_lock)
+        {
+            if (!_queue.Writer.TryWrite(game))
+            {
+                return false;
+            }
+
+            _pendingGames++;
+        }
+
+        return true;
+    }
 
     /// <summary>A match starts: stop searching (the game is learned again after <see cref="Resume"/>).</summary>
     public void Pause()
@@ -178,12 +199,14 @@ public sealed class GgsLearning : IAsyncDisposable
                 _current = cancel;
             }
 
+            bool done = true;
             try
             {
                 await Task.Run(() => Learn(game, cancel.Token), CancellationToken.None).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!_stop.IsCancellationRequested)
             {
+                done = false;
                 lock (_lock)
                 {
                     _retry.AddFirst(game);
@@ -204,6 +227,10 @@ public sealed class GgsLearning : IAsyncDisposable
                 lock (_lock)
                 {
                     _current = null;
+                    if (done)
+                    {
+                        _pendingGames--;
+                    }
                 }
 
                 cancel.Dispose();

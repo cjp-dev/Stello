@@ -53,6 +53,52 @@ public class LearningTests
     }
 
     [Fact]
+    public async Task Pending_counts_a_game_from_Enqueue_until_its_learned_book_is_in_use()
+    {
+        // The session releases its hold on new games when Pending is 0. Pending used to read 0 for a moment while the
+        // worker took the game off the queue, which opened Stello for games before learning had started.
+        string folder = Path.Combine(Path.GetTempPath(), "stello-ggs-learn-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            OpeningBook shipped = OpeningBook.Load(ShippedBook);
+            var holder = new GgsBookHolder(shipped);
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var learning = new GgsLearning(holder, Path.Combine(folder, "book.bin"), () => SearchLimits.FixedDepth(4, useOpeningBook: false), () => 4, 16);
+            learning.Idle += () => idle.TrySetResult();
+
+            Assert.True(learning.Enqueue(Record(".41")));
+            long checks = 0, zeroBeforeLearned = 0;
+            while (!idle.Task.IsCompleted)
+            {
+                // Pending first: it drops only after the learned book is in use.
+                bool none = learning.Pending == 0;
+                bool learned;
+                lock (holder.Lock)
+                {
+                    learned = !ReferenceEquals(holder.Book, shipped);
+                }
+
+                checks++;
+                if (none && !learned)
+                {
+                    zeroBeforeLearned++;
+                }
+            }
+
+            Assert.True(checks > 0);
+            Assert.Equal(0, zeroBeforeLearned);
+            Assert.Equal(0, learning.Pending);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_learned_game_is_saved_and_put_in_use_when_every_position_is_searched()
     {
         string folder = Path.Combine(Path.GetTempPath(), "stello-ggs-learn-" + Guid.NewGuid().ToString("N"));
