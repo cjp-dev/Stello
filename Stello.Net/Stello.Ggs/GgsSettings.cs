@@ -97,6 +97,20 @@ public sealed class GgsSettings
 /// <summary>Decides which match requests the bot accepts.</summary>
 public static class GgsAcceptPolicy
 {
+    /// <summary>
+    /// Null if Stello can play this game type at all, otherwise the reason: the engine plays only 8×8 Othello and
+    /// always tries to win discs, so other board sizes and anti games are never played (not even when asked for).
+    /// </summary>
+    public static string? CheckType(GgsMatchType type)
+    {
+        if (!type.IsEightByEight)
+        {
+            return "I only play on an 8x8 board";
+        }
+
+        return type.Anti ? "I don't play anti games" : null;
+    }
+
     /// <summary>Null if the request is acceptable, otherwise the reason (as told to the challenger).</summary>
     public static string? Check(GgsRequestMessage request, GgsSettings settings)
     {
@@ -106,14 +120,9 @@ public static class GgsAcceptPolicy
             return settings.ResumeStoredGames ? null : "I don't continue stored games";
         }
 
-        if (!type.IsEightByEight)
+        if (CheckType(type) is { } unplayable)
         {
-            return "I only play on an 8x8 board";
-        }
-
-        if (type.Anti)
-        {
-            return "I don't play anti games";
+            return unplayable;
         }
 
         if (type.Synchro && !settings.AcceptSynchro)

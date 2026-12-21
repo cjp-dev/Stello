@@ -292,6 +292,12 @@ public sealed class GgsBot : IAsyncDisposable
                 return;
             }
 
+            if (_requests.TryGetValue(requestId, out GgsRequestMessage? request) && GgsAcceptPolicy.CheckType(request.Type) is { } reason)
+            {
+                Note($"Not accepted: {request.Type} is a game Stello can't play ({reason}).", GgsTrafficKind.Error);
+                return;
+            }
+
             Enqueue($"tell /os accept {requestId}");
             _pendingAccept = (requestId, _time.GetTimestamp());
         }
@@ -312,6 +318,18 @@ public sealed class GgsBot : IAsyncDisposable
         {
             if (RefuseWhileLearning())
             {
+                return;
+            }
+
+            if (!GgsMatchType.TryParse(type, out GgsMatchType parsed))
+            {
+                Note($"Seek: '{type}' is not a game type (e.g. 8, s8, 8k, s8r20).", GgsTrafficKind.Error);
+                return;
+            }
+
+            if (GgsAcceptPolicy.CheckType(parsed) is { } reason)
+            {
+                Note($"Seek: {parsed} is a game Stello can't play ({reason}).", GgsTrafficKind.Error);
                 return;
             }
 

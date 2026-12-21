@@ -30,7 +30,8 @@ Projects:
    - With it off, requests are only listed; use **Accept** / **Decline**.
    - **Seek** asks for a game, either with a named player or, if the opponent field is empty, globally. Type is e.g.
      `8`, `s8` (synchro), `8k` (komi) or `s8r20` (synchro, random start with 20 discs). Clock is
-     `initial/increment/extension`, e.g. `05:00//02:00`.
+     `initial/increment/extension`, e.g. `05:00//02:00`. Seek and **Accept** refuse other board sizes and anti games
+     (Stello only plays 8×8 and always tries to win discs) and say so in the console.
 5. **Move now** makes Stello play the best move found so far.
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches

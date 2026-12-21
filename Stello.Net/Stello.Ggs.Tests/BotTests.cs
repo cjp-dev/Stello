@@ -249,6 +249,52 @@ public class BotTests
         Assert.Equal(["tell /os open 2", "tell /os continue", "tell /os accept .62"], h.TakeSent());
     }
 
+    [Theory]
+    [InlineData("8", "", true)]
+    [InlineData("s8r20", "ant", true)]
+    [InlineData("8k", "", true)]
+    [InlineData("10", "", false)]
+    [InlineData("s88", "ant", false)]
+    [InlineData("8a", "", false)]
+    [InlineData("s8ka", "ant", false)]
+    [InlineData("8x", "", false)]
+    public async Task Seek_asks_only_for_games_Stello_can_play(string type, string opponent, bool asked)
+    {
+        await using var h = new BotHarness();
+        var errors = new List<string>();
+        h.Bot.Traffic += t => { if (t.Kind == GgsTrafficKind.Error) errors.Add(t.Text); };
+        await h.LoginAsync();
+        h.TakeSent();
+
+        h.Bot.Seek(type, "05:00//02:00", opponent);
+
+        string target = opponent.Length == 0 ? "" : " " + opponent;
+        string[] expected = asked ? [$"tell /os ask {type} 05:00//02:00{target}"] : [];
+        Assert.Equal(expected, h.TakeSent());
+        Assert.Equal(asked ? 0 : 1, errors.Count);
+    }
+
+    [Fact]
+    public async Task Accepting_by_hand_refuses_other_board_sizes_and_anti_games()
+    {
+        await using var h = new BotHarness("stello", new GgsSettings { AutoAccept = false });
+        var errors = new List<string>();
+        h.Bot.Traffic += t => { if (t.Kind == GgsTrafficKind.Error) errors.Add(t.Text); };
+        await h.LoginAsync();
+        h.Connection.Deliver("/os: +  .70 1800.0 bob      05:00//02:00       10 U *      *");
+        h.Connection.Deliver("/os: +  .71 1800.0 bob      05:00//02:00       8a U *      *");
+        h.Connection.Deliver("/os: +  .72 1800.0 bob      05:00//02:00        8 U *      *");
+        h.TakeSent();
+
+        h.Bot.AcceptRequest(".70");
+        h.Bot.AcceptRequest(".71");
+        Assert.Empty(h.TakeSent());
+        Assert.Equal(2, errors.Count);
+
+        h.Bot.AcceptRequest(".72");
+        Assert.Equal(["tell /os accept .72"], h.TakeSent());
+    }
+
     [Fact]
     public async Task Without_learning_a_finished_match_opens_again_at_once()
     {
