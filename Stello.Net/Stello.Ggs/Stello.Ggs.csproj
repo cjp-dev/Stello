@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Plays Othello on the Generic Game Server (GGS, skatgame.net:5000, service /os) with the Stello engine.
+    UI-free: the WPF app Stello.Ggs.App shows it, Stello.Ggs.Tests tests it with a fake engine and connection.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Stello.Ggs.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Stello.Engine\Stello.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

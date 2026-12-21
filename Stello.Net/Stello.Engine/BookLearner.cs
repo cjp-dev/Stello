@@ -37,6 +37,7 @@ public sealed class BookLearner
     private readonly SearchLimits _limits;
     private readonly Random _random;
     private readonly Action<OpeningBook>? _checkpoint;
+    private readonly HashSet<BookKey> _added = [];
     private IProgress<BookLearningProgress>? _progress;
     private BookLearningStage _stage;
     private CancellationToken _cancel;
@@ -84,6 +85,11 @@ public sealed class BookLearner
             Board next = Apply(board, player, move);
 
             // A position reached by another move order or another first move is the same book position.
+            if (!_book.Contains(board, player))
+            {
+                _added.Add(OpeningBook.Canonical(board, player).Key);
+            }
+
             List<BookEntry> replies = _book.GetOrAddReplies(board, player, out OpeningBook.Symmetry symmetry);
             Move canonical = OpeningBook.Transform(move, symmetry);
             if (!replies.Exists(entry => entry.Move == canonical))
@@ -108,6 +114,95 @@ public sealed class BookLearner
         if (_book.Contains(OpeningBook.RootBoard, OpeningBook.RootPlayer))
         {
             EvaluateReplies(OpeningBook.RootBoard, OpeningBook.RootPlayer, []);
+        }
+    }
+
+    /// <summary>The number of searches <see cref="EvaluatePositionsInParallel"/> would run now.</summary>
+    /// <param name="addedOnly">See <see cref="EvaluatePositionsInParallel"/>.</param>
+    public int CountSearches(bool addedOnly = false) => CollectSearches(addedOnly).Count;
+
+    /// <summary>
+    /// Like <see cref="EvaluatePositions(IProgress{BookLearningProgress}?, CancellationToken)"/>, but runs the searches on
+    /// <paramref name="workers"/> engines at once, as the book tool's <c>recalc</c> does: each engine has its own hash
+    /// table, cleared before every search, and uses the threads of the limits (the master book: one each, 60 s). The
+    /// book is changed only when every search has finished; <see cref="Minimax"/> then backs the values up.
+    /// </summary>
+    /// <param name="hashBits">Hash table size of each engine (see <see cref="SearchEngine"/>).</param>
+    /// <param name="addedOnly">
+    /// Dropout moves only for the positions that <see cref="AddGame"/> added, not for the rest of the book. The master
+    /// book has positions whose moves are all backed up (its drop-out expansion made them so); without this, the first
+    /// learned game would give every one of them a dropout move (about 1 500 searches).
+    /// </param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the book is unchanged.</exception>
+    public void EvaluatePositionsInParallel(
+        int workers,
+        int hashBits,
+        bool addedOnly = false,
+        IProgress<BookLearningProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(workers, 1);
+        _progress = progress;
+        _cancel = cancellationToken;
+        _stage = BookLearningStage.EvaluatingPositions;
+
+        List<PendingSearch> searches = CollectSearches(addedOnly);
+        var results = new (int Value, BookOrigin Origin, BookEffort Effort, Square? Move)[searches.Count];
+        int next = -1;
+        var gate = new Lock();
+
+        void Work()
+        {
+            var engine = new SearchEngine(hashBits);
+            int index;
+            while ((index = Interlocked.Increment(ref next)) < searches.Count)
+            {
+                PendingSearch search = searches[index];
+
+                // A clean hash table makes the value independent of the order and the number of workers.
+                engine.ClearHash();
+                if (search.Dropout is ulong moves)
+                {
+                    (int value, BookOrigin origin, BookEffort effort, Square square) =
+                        BookSearch.Search(engine, search.Board, search.Player, moves, _limits, cancellationToken);
+                    results[index] = (value, origin, effort, square);
+                }
+                else
+                {
+                    (int value, BookOrigin origin, BookEffort effort) =
+                        BookSearch.PositionValue(engine, search.Board, search.Player, _limits, cancellationToken);
+                    results[index] = (value, origin, effort, null);
+                }
+
+                lock (gate)
+                {
+                    PositionsEvaluated++;
+                    Report();
+                }
+            }
+        }
+
+        if (searches.Count > 0)
+        {
+            ParallelWork.Run(Math.Min(workers, searches.Count), Work, cancellationToken);
+        }
+
+        for (int i = 0; i < searches.Count; i++)
+        {
+            PendingSearch search = searches[i];
+            (int value, BookOrigin origin, BookEffort effort, Square? move) = results[i];
+            if (move is Square square)
+            {
+                search.Replies.Add(new BookEntry(
+                    OpeningBook.Transform(new Move(square), search.Symmetry), BookMinimax.Clamp(value), origin, effort));
+            }
+            else
+            {
+                foreach (BookEntry entry in search.Entries)
+                {
+                    entry.Set(BookMinimax.Clamp(-value), origin, effort);
+                }
+            }
         }
     }
 
@@ -229,6 +324,70 @@ public sealed class BookLearner
 
         evaluated[key] = best;
         return best;
+    }
+
+    // The searches EvaluateReplies would run, found the same way: an unsearched book move whose position is not in the
+    // book (one search for all the moves that lead to the same position), and the best move not in the book where no
+    // reply has been searched.
+    private List<PendingSearch> CollectSearches(bool addedOnly)
+    {
+        var searches = new List<PendingSearch>();
+        if (_book.Contains(OpeningBook.RootBoard, OpeningBook.RootPlayer))
+        {
+            CollectSearches(OpeningBook.RootBoard, OpeningBook.RootPlayer, addedOnly, [], [], searches);
+        }
+
+        return searches;
+    }
+
+    private void CollectSearches(
+        Board board, Player player, bool addedOnly, HashSet<BookKey> visited, Dictionary<BookKey, PendingSearch> leaves, List<PendingSearch> searches)
+    {
+        (BookKey key, OpeningBook.Symmetry symmetry) = OpeningBook.Canonical(board, player);
+        if (!visited.Add(key))
+        {
+            return;
+        }
+
+        _book.TryGetReplies(key, out List<BookEntry>? replies);
+        bool mustAdd = !replies!.Exists(entry => entry.IsSearched);
+        ulong inBook = 0;
+
+        foreach (BookEntry entry in replies)
+        {
+            Move move = OpeningBook.Transform(entry.Move, symmetry);
+            inBook |= move.Square?.Bit ?? 0;
+            (Board child, Player opponent) = OpeningBook.Play(board, player, move);
+            if (_book.Contains(child, opponent))
+            {
+                CollectSearches(child, opponent, addedOnly, visited, leaves, searches);
+            }
+            else if (!entry.IsSearched)
+            {
+                BookKey childKey = OpeningBook.Canonical(child, opponent).Key;
+                if (!leaves.TryGetValue(childKey, out PendingSearch? leaf))
+                {
+                    leaf = new PendingSearch(child, opponent, null, replies, symmetry);
+                    leaves.Add(childKey, leaf);
+                    searches.Add(leaf);
+                }
+
+                leaf.Entries.Add(entry);
+            }
+        }
+
+        ulong others = board.LegalMoves(player) & ~inBook;
+        if (mustAdd && others != 0 && (!addedOnly || _added.Contains(key)))
+        {
+            searches.Add(new PendingSearch(board, player, others, replies, symmetry));
+        }
+    }
+
+    // A leaf search (Dropout null: the value of the position after Entries) or a dropout search among Dropout's moves,
+    // whose best move is added to Replies.
+    private sealed record PendingSearch(Board Board, Player Player, ulong? Dropout, List<BookEntry> Replies, OpeningBook.Symmetry Symmetry)
+    {
+        public List<BookEntry> Entries { get; } = [];
     }
 
     private void Searched()

@@ -1,0 +1,86 @@
+using Stello.Engine;
+
+namespace Stello.Ggs;
+
+/// <summary>What the bot asks the engine for one move.</summary>
+/// <param name="TimeLeft">The time the engine may share over the rest of the game (already reduced by safety margins).</param>
+/// <param name="UseBook">Whether the opening book may be used (games from the standard start position).</param>
+public sealed record GgsThinkRequest(Board Board, Player ToMove, TimeSpan TimeLeft, int Threads, bool UseBook);
+
+/// <summary>The engine's move with its evaluation in discs, from the mover's view.</summary>
+public sealed record GgsThinkResult(Move Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed);
+
+/// <summary>Plays the moves of one game at a time; the bot uses one per game of a synchro match. Faked in tests.</summary>
+public interface IGgsEngine : IDisposable
+{
+    /// <summary>A new game starts (the book may be consulted again).</summary>
+    void NewGame();
+
+    /// <param name="cancellationToken">Abandons the search (throws <see cref="OperationCanceledException"/>).</param>
+    /// <param name="moveNowToken">Ends the search with the best move found so far.</param>
+    GgsThinkResult Think(GgsThinkRequest request, IProgress<SearchInfo>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken);
+}
+
+/// <summary>
+/// The Stello engine: the opening book first (as <see cref="ComputerPlayer"/>: until three lookups in a row miss), then
+/// the C++ search with the time left for the game. The book comes from a <see cref="GgsBookHolder"/>, which book
+/// learning may replace between games.
+/// </summary>
+public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEngine
+{
+    private readonly SearchEngine _engine = new(hashBits);
+    private readonly BookTracker _tracker = new();
+    private readonly Random _random = new();
+
+    public void NewGame() => _tracker.Reset();
+
+    public GgsThinkResult Think(GgsThinkRequest request, IProgress<SearchInfo>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
+    {
+        if (request.UseBook && _tracker.ShouldConsult && request.Board.HasLegalMove(request.ToMove))
+        {
+            bool found;
+            BookMove move = default;
+            lock (books.Lock)
+            {
+                found = books.Book?.TryGetMove(request.Board, request.ToMove, _random, out move) == true;
+            }
+
+            found = found && request.Board.IsLegal(request.ToMove, move.Square);
+            _tracker.Record(found);
+            if (found)
+            {
+                return new GgsThinkResult(new Move(move.Square), GgsScore.ToDiscs(move.Value, ScoreKind.Book), ScoreKind.Book, 0, 0, TimeSpan.Zero);
+            }
+        }
+
+        SearchLimits limits = SearchLimits.TimePerGame(request.TimeLeft, useOpeningBook: false, _engine.HashBits) with
+        {
+            Threads = Math.Clamp(request.Threads, 1, SearchLimits.MaxThreads),
+        };
+
+        SearchResult result = _engine.Search(request.Board, request.ToMove, limits, progress, cancellationToken, moveNowToken);
+        return new GgsThinkResult(result.Move, GgsScore.ToDiscs(result.Score, result.Kind), result.Kind, result.Depth, result.Nodes, result.Elapsed);
+    }
+
+    public void Dispose()
+    {
+    }
+}
+
+/// <summary>Converts engine scores to discs for GGS's move evals.</summary>
+public static class GgsScore
+{
+    // SearchEngine.WinScore: a finished game in the midgame search scores this plus the disc difference.
+    private const int WinScore = 32600;
+
+    public static double ToDiscs(int score, ScoreKind kind) => kind switch
+    {
+        ScoreKind.None => 0,
+        ScoreKind.Exact => score,
+        ScoreKind.WinLossDraw => Math.Sign(score) * 2,
+        _ when score > WinScore => score - WinScore,
+        _ when score < -WinScore => score + WinScore,
+        // Heuristic and book values are in 1/100 disc.
+        _ => Math.Round(score / 100.0, 2),
+    };
+}

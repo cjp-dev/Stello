@@ -1,0 +1,145 @@
+   0.579 << Generic Game Server (GGS) 
+   0.579 << located at the University of Alberta, Edmonton, Canada
+   0.579 << ------------------------------------------------------
+   0.579 << Multiplexors on:
+   0.579 << opal.cs.ualberta.ca (129.128.4.58) @ 5000/1/2, 4000/1/2, SSL: 5006
+   0.579 << ftp.nj.nec.com      (138.15.10.2)  @ 4000/1/2, 5000/1/2, SSL: 5006
+   0.579 << (C) Igor Durdanovic igord@research.nj.nec.com 
+   0.579 <<                     http://ftp.nj.nec.com/homepages/igord/
+   0.579 << (C) Michael Buro    mburo@cs.ualberta.ca 
+   0.579 <<                     http://www.cs.ualberta.ca/~mburo/
+   0.579 << : Enter login (yours, or one you'd like to use).
+   0.730 >> stlcap1
+   0.895 << : Enter your password.
+   1.046 >> <password>
+   1.211 << READY
+   1.211 << : help faq
+   1.211 << Frequently Asked Questions
+   1.211 << --------------------------
+   1.211 << 1) Why is my graphical client no longer working?
+   1.211 <<  = This is not IOS anymore .. different protocols.
+   1.211 << 2) Where can I get a (new) graphical client?
+   1.211 <<  = GGS Applet: http://www.neci.nj.nec.com/homepages/mic/ggsa
+   1.211 << 3) I don't have Java .. what can I do, it seems like lots of typing?
+   1.211 <<  = Yes and No. It will take you some time to grasp the power of
+   1.211 <<    aliases, but once you have mastered system aliases (type: help alias)
+   1.211 <<    your life here will become much easier. You can even write your own
+   1.211 <<    aliases!
+   1.211 << 4) I just want to play Othello, how do I do it? 
+   1.211 <<  = You have to talk to Othello Service Server .. (type: tell /os help)
+   1.211 <<    If you haven't mastered (system) aliases yet go back to (3).
+   1.211 << 5) I want to se Othello top list, I type tell /os top and get error?
+   1.211 <<  = /os implements all kinds of variants of Othello, you have to tell it
+   1.211 <<    what variant you are interested in (type: tell /os top 8)
+   1.211 << 6) What other games are available?
+   1.211 <<  = /os = Othello, /ams = Amazons, /cks = Checkers.
+   1.211 << 7) What other documentation is available?
+   1.211 <<  = Read the help files .. (type: help) they are pretty long .. or read
+   1.211 <<    them on the web: http://external.nj.nec.com/homepages/igord/gsa-ggs.htm
+   1.211 <<    For service specific help files request them from service!
+   1.211 <<    for example type: tell /ams help.    
+   1.211 << READY
+   1.211 << : help help
+   1.211 << Generic Game Server help files
+   1.211 << -------------+----------------------------------------
+   1.211 << file         | description
+   1.211 << -------------+----------------------------------------
+   1.211 << alias          Introduction to system aliases
+   1.211 << cmds           A list of all commands
+   1.211 << faq            Frequently Asked Questions
+   1.211 << format         Format of messages, parsing specification (outdated)
+   1.211 << ghost          Ghost player concept for tournaments
+   1.211 << gui            List of Graphical and other clients for GGS
+   1.211 << help           This file
+   1.211 << news           Latest news
+   1.211 << old.news       Archived news
+   1.211 << ssl            How to connect to GGS using encrypted channel
+   1.211 << Full Docs: http://external.nj.nec.com/homepages/igord/gsa-ggs.htm
+   1.211 << Mic's GGSApplet: http://www.neci.nj.nec.com/homepages/mic/ggsa
+   1.211 <<  
+   1.211 << READY
+   1.211 << : help news
+   1.211 << GGS News ( also "help old.news" )
+   1.211 << 25/Apr/2004    New GGSA version (thanks Daniel). See http://www.cs.ualberta.ca/~mburo/ggsa
+   1.211 << 25/June/2007   GGS has moved to bodo1.cs.ualberta.ca .
+   1.211 << 5/July/2010    GGS has moved to skatgame.net, ports 4000 & 5000
+   1.211 << ** To REGISTER: give your name & email to an admin (type: group _admin)
+   1.211 << ** GUIs & Clients (help gui), Secure Socket Layer (help ssl)
+   1.211 << ** Source and game-archives: http://www.cs.ualberta.ca/~mburo/GGS
+   1.211 << READY
+   3.364 >> vt100 -
+   3.530 << : +ack:  vt100 - => vt100 -
+   3.530 << READY
+   3.681 >> bell -t -tc -tg -n -nc -ng -ni -nn
+   3.846 << : +ack:  bell -t -tc -tg -n -nc -ng -ni -nn => bell -t -tc -tg -n -nc -ng -ni -nn
+   3.846 << READY
+   3.997 >> verbose -news -faq -help -ack
+   4.160 << READY
+   4.311 >> tell /os trust +
+   4.473 << READY
+   4.624 >> tell /os client -
+   4.787 << READY
+   4.938 >> tell /os open 2
+   5.101 << READY
+   5.252 >> tell /os rated -
+   5.416 << READY
+   5.566 >> tell /os finger stlcap1
+   5.620 << /os: ERR you are not registered.
+   5.620 << READY
+   5.770 >> tell /os ask 8 02:00 stlcap1
+   5.837 << READY
+   5.837 << /os: finger stlcap1
+   5.837 << |login  : stlcap1
+   5.837 << |dblen  :   0.0 = 0 / 0
+   5.837 << |level  : 0
+   5.837 << |open   : 2
+   5.837 << |client : -
+   5.837 << |trust  : +
+   5.837 << |rated  : -
+   5.837 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   5.837 << |vt100  : -
+   5.837 << |hear   : +
+   5.837 << |play   : 
+   5.837 << |stored (-) : 0
+   5.837 << |notify (-) : 
+   5.837 << |track  (-) : 
+   5.837 << |ignore (-) : 
+   5.837 << |request(-) :  : 
+   5.837 << |watch  (-) : 
+   5.837 << |accept : 
+   5.837 << |decline: 
+   5.837 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   5.837 << READY
+   6.040 << READY
+   6.040 << /os: + match .21 1720 stlcap1 1720 stlcap1 8 U
+   6.040 << READY
+   6.040 << /os: join .21 8 K?
+   6.040 << |0 move(s)
+   6.040 << |  0: PASS
+   6.040 << |stlcap1  (1720.0 *) 01:59,0:0//02:00,0:0
+   6.040 << |stlcap1  (1720.0 O) 02:00,0:0//02:00,0:0
+   6.040 << |
+   6.040 << |   A B C D E F G H
+   6.040 << | 1 - - - - - - - - 1 
+   6.040 << | 2 - - - - - - - - 2 
+   6.040 << | 3 - - - - - - - - 3 
+   6.040 << | 4 - - - O * - - - 4 
+   6.040 << | 5 - - - * O - - - 5 
+   6.040 << | 6 - - - - - - - - 6 
+   6.040 << | 7 - - - - - - - - 7 
+   6.040 << | 8 - - - - - - - - 8 
+   6.040 << |   A B C D E F G H
+   6.040 << |
+   6.040 << |* to move
+   6.040 << READY
+ 130.538 << /os: timeout .21 stlcap1 (*)
+ 130.538 << READY
+ 250.693 << /os: fatal-timeout .21 stlcap1 (*)
+ 250.693 << READY
+ 250.693 << /os: - match .21 1720 stlcap1 1720 stlcap1 8 U -64.00
+ 250.693 << READY
+ 251.844 >> tell /os history stlcap1
+ 252.008 << READY
+ 252.159 >> quit
+ 252.219 << /os: history 0 stlcap1
+ 252.219 << READY

@@ -1,0 +1,1058 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Threading.Channels;
+using Stello.Engine;
+
+namespace Stello.Ggs;
+
+public enum GgsStatus
+{
+    Disconnected,
+    Connecting,
+    LoggingIn,
+    Ready,
+    WaitingToReconnect,
+}
+
+public enum GgsTrafficKind
+{
+    Received,
+    Sent,
+    Note,
+    Error,
+}
+
+/// <summary>A line for the console: what GGS sent, what Stello sent, or a note from the bot.</summary>
+public sealed record GgsTraffic(DateTime Time, GgsTrafficKind Kind, string Text);
+
+/// <summary>
+/// Plays Othello on GGS with Stello: logs in, sets up the Othello service, accepts the match requests the settings allow,
+/// plays every game Stello is in (both games of a synchro match at once) and reports finished games. Follows the
+/// behaviour of Edax's GGS client (ggs.c) and the GGS server source. Thread-safe; events are raised on worker threads.
+/// </summary>
+public sealed class GgsBot : IAsyncDisposable
+{
+    private static readonly TimeSpan[] ReconnectDelays =
+        [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
+
+    private static readonly TimeSpan PendingAcceptTimeout = TimeSpan.FromSeconds(20);
+
+    private readonly Func<IGgsConnection> _connectionFactory;
+    private readonly Func<int, IGgsEngine> _engineFactory;
+    private readonly TimeProvider _time;
+    private readonly Lock _lock = new();
+    private readonly Dictionary<string, GgsGame> _games = [];
+    private readonly Dictionary<string, GgsRequestMessage> _requests = [];
+    private readonly IGgsEngine?[] _engines = new IGgsEngine?[2];
+
+    private GgsSettings _settings;
+    private IGgsConnection? _connection;
+    private Channel<string>? _outbox;
+    private ITimer? _keepAlive;
+    private ITimer? _reconnect;
+    private int _reconnectAttempt;
+    private bool _userDisconnected;
+    private bool _passwordSent;
+    private bool _wasLoggedIn;
+    private GgsMatchMessage? _match;
+
+    // The clock settings of the request the current match came from, by player (a join at move 0 shows running clocks).
+    private Dictionary<string, GgsClock>? _matchClocks;
+    private (string Id, long Ticks)? _pendingAccept;
+    private string? _learningStatus;
+    private long _lastProgressTicks;
+
+    public GgsBot(GgsSettings settings, Func<IGgsConnection> connectionFactory, Func<int, IGgsEngine> engineFactory, TimeProvider? time = null)
+    {
+        _settings = settings.Clone();
+        _connectionFactory = connectionFactory;
+        _engineFactory = engineFactory;
+        _time = time ?? TimeProvider.System;
+    }
+
+    /// <summary>A line for the console.</summary>
+    public event Action<GgsTraffic>? Traffic;
+
+    /// <summary>Runs a search; tests run it inline to replay sessions deterministically.</summary>
+    internal Func<Action, Task> ThinkRunner { get; set; } = action => Task.Run(action);
+
+    /// <summary>The status, games or requests changed (throttled while searching).</summary>
+    public event Action? StateChanged;
+
+    /// <summary>A game Stello played has ended (raised once per game; both games of a synchro match).</summary>
+    public event Action<GgsGameRecord>? GameFinished;
+
+    /// <summary>A match with Stello started (true) or ended (false).</summary>
+    public event Action<bool>? PlayingChanged;
+
+    public GgsStatus Status { get; private set; }
+
+    public string Login => _settings.Login;
+
+    public GgsSettings Settings
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _settings.Clone();
+            }
+        }
+    }
+
+    /// <summary>The match Stello plays, if any.</summary>
+    public GgsMatchMessage? CurrentMatch
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _match;
+            }
+        }
+    }
+
+    public IReadOnlyList<GgsGameView> Games
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _games.Values.OrderBy(g => g.Id, StringComparer.Ordinal).Select(g => g.View(_settings.Login))];
+            }
+        }
+    }
+
+    /// <summary>Open match requests to or from Stello (and global ones).</summary>
+    public IReadOnlyList<GgsRequestMessage> Requests
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _requests.Values];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finished games that will be learned into the book: from the end of their match the bot takes no new games
+    /// (<c>open 0</c>, no auto-accept, no stored games, no Accept or Seek) until <see cref="SetLearningStatus"/>(null).
+    /// </summary>
+    public Predicate<GgsGameRecord>? HoldsForLearning { get; set; }
+
+    /// <summary>What the book learning that holds new games back is doing, or null when Stello takes games.</summary>
+    public string? LearningStatus
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _learningStatus;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Book learning reports its progress (Stello takes no new games), or that the updated book is in use (null:
+    /// Stello takes games again and considers the requests that are still open).
+    /// </summary>
+    public void SetLearningStatus(string? status)
+    {
+        lock (_lock)
+        {
+            bool wasHolding = _learningStatus is not null;
+            _learningStatus = status;
+            if (status is null && wasHolding)
+            {
+                Note("The opening book is updated; Stello takes new games again.");
+                if (Status == GgsStatus.Ready)
+                {
+                    Enqueue($"tell /os open {OpenValue}");
+                    if (_match is null && _settings.ResumeStoredGames && _settings.Open > 0)
+                    {
+                        Enqueue("tell /os continue");
+                    }
+
+                    foreach (GgsRequestMessage request in _requests.Values.ToList())
+                    {
+                        ConsiderRequest(request);
+                    }
+                }
+            }
+            else if (status is not null && !wasHolding && Status == GgsStatus.Ready)
+            {
+                Enqueue("tell /os open 0");
+            }
+        }
+
+        RaiseStateChanged();
+    }
+
+    public bool IsPlaying
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _match is not null;
+            }
+        }
+    }
+
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            if (Status is GgsStatus.Connecting or GgsStatus.LoggingIn or GgsStatus.Ready)
+            {
+                return;
+            }
+
+            _userDisconnected = false;
+            _wasLoggedIn = false;
+            _reconnect?.Dispose();
+            _reconnect = null;
+        }
+
+        await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DisconnectAsync()
+    {
+        IGgsConnection? connection;
+        lock (_lock)
+        {
+            _userDisconnected = true;
+            _reconnect?.Dispose();
+            _reconnect = null;
+            connection = _connection;
+            if (connection is not null && Status == GgsStatus.Ready)
+            {
+                Enqueue("quit");
+            }
+        }
+
+        if (connection is not null)
+        {
+            // Give the outbox a moment to send "quit".
+            await Task.Delay(TimeSpan.FromMilliseconds(300)).ConfigureAwait(false);
+            await CloseConnectionAsync(connection).ConfigureAwait(false);
+        }
+
+        lock (_lock)
+        {
+            Status = GgsStatus.Disconnected;
+        }
+
+        RaiseStateChanged();
+    }
+
+    /// <summary>Changes the settings; the Othello service options are sent again if they changed.</summary>
+    public void UpdateSettings(GgsSettings settings)
+    {
+        lock (_lock)
+        {
+            GgsSettings old = _settings;
+            _settings = settings.Clone();
+            if (Status != GgsStatus.Disconnected)
+            {
+                // The session keeps the login it connected with.
+                _settings.Login = old.Login;
+                _settings.Password = old.Password;
+            }
+            if (Status == GgsStatus.Ready
+                && (old.Open != settings.Open || old.AcceptGlobalRequests != settings.AcceptGlobalRequests || old.AcceptRated != settings.AcceptRated))
+            {
+                SendServiceSetup();
+            }
+        }
+
+        RaiseStateChanged();
+    }
+
+    /// <summary>Sends a line typed in the console as it is.</summary>
+    public void SendCommand(string line)
+    {
+        lock (_lock)
+        {
+            if (line.Length > 0 && _connection is not null)
+            {
+                Enqueue(line);
+            }
+        }
+    }
+
+    public void AcceptRequest(string requestId)
+    {
+        lock (_lock)
+        {
+            if (RefuseWhileLearning())
+            {
+                return;
+            }
+
+            Enqueue($"tell /os accept {requestId}");
+            _pendingAccept = (requestId, _time.GetTimestamp());
+        }
+    }
+
+    public void DeclineRequest(string requestId)
+    {
+        lock (_lock)
+        {
+            Enqueue($"tell /os decline {requestId}");
+        }
+    }
+
+    /// <summary>Asks for a match: with a player, or globally when <paramref name="opponent"/> is empty.</summary>
+    public void Seek(string type, string clock, string? opponent)
+    {
+        lock (_lock)
+        {
+            if (RefuseWhileLearning())
+            {
+                return;
+            }
+
+            string target = string.IsNullOrWhiteSpace(opponent) ? "" : " " + opponent.Trim();
+            Enqueue($"tell /os ask {type.Trim()} {clock.Trim()}{target}");
+        }
+    }
+
+    /// <summary>Ends the running searches now; Stello plays the best moves found so far.</summary>
+    public void MoveNow()
+    {
+        lock (_lock)
+        {
+            foreach (GgsGame game in _games.Values)
+            {
+                game.Thinking?.MoveNow.Cancel();
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        IGgsConnection? connection;
+        lock (_lock)
+        {
+            _userDisconnected = true;
+            _reconnect?.Dispose();
+            _keepAlive?.Dispose();
+            connection = _connection;
+            CancelAllThinking();
+        }
+
+        if (connection is not null)
+        {
+            await CloseConnectionAsync(connection).ConfigureAwait(false);
+        }
+
+        foreach (IGgsEngine? engine in _engines)
+        {
+            engine?.Dispose();
+        }
+    }
+
+    // ---- connection -------------------------------------------------------------------------------------------
+
+    private async Task OpenConnectionAsync(CancellationToken cancellationToken)
+    {
+        IGgsConnection connection = _connectionFactory();
+        var outbox = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+        string host, login;
+        int port;
+        lock (_lock)
+        {
+            host = _settings.Host;
+            port = _settings.Port;
+            login = _settings.Login;
+            _connection = connection;
+            _outbox = outbox;
+            _passwordSent = false;
+            Status = GgsStatus.Connecting;
+        }
+
+        RaiseStateChanged();
+        Note($"Connecting to {host}:{port} as {login}…");
+        connection.MessageReceived += message => OnMessage(connection, message);
+        connection.Closed += failure => OnClosed(connection, failure);
+        try
+        {
+            await connection.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            Note($"Could not connect: {ex.Message}", GgsTrafficKind.Error);
+            OnClosed(connection, ex);
+            return;
+        }
+
+        lock (_lock)
+        {
+            if (_connection == connection && Status == GgsStatus.Connecting)
+            {
+                Status = GgsStatus.LoggingIn;
+            }
+        }
+
+        RaiseStateChanged();
+        _ = Task.Run(() => PumpOutboxAsync(connection, outbox));
+    }
+
+    private async Task PumpOutboxAsync(IGgsConnection connection, Channel<string> outbox)
+    {
+        try
+        {
+            await foreach (string line in outbox.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                await connection.SendLineAsync(line).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Note($"Send failed: {ex.Message}", GgsTrafficKind.Error);
+        }
+    }
+
+    private static async Task CloseConnectionAsync(IGgsConnection connection)
+    {
+        try
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Closing anyway.
+        }
+    }
+
+    private void OnClosed(IGgsConnection connection, Exception? failure)
+    {
+        bool reconnect, wasPlaying;
+        lock (_lock)
+        {
+            if (_connection != connection)
+            {
+                return;
+            }
+
+            wasPlaying = _match is not null;
+            _connection = null;
+            _outbox?.Writer.TryComplete();
+            _outbox = null;
+            _keepAlive?.Dispose();
+            _keepAlive = null;
+            CancelAllThinking();
+            _games.Clear();
+            _requests.Clear();
+            _match = null;
+            _matchClocks = null;
+            _pendingAccept = null;
+            // Reconnect only a session that was logged in (not a wrong host, port or password).
+            reconnect = !_userDisconnected && _settings.AutoReconnect && _wasLoggedIn;
+            if (reconnect)
+            {
+                TimeSpan delay = ReconnectDelays[Math.Min(_reconnectAttempt, ReconnectDelays.Length - 1)];
+                _reconnectAttempt++;
+                Status = GgsStatus.WaitingToReconnect;
+                _reconnect?.Dispose();
+                _reconnect = _time.CreateTimer(_ => _ = ReconnectAsync(), null, delay, Timeout.InfiniteTimeSpan);
+                Note($"Connection closed{(failure is null ? "" : ": " + failure.Message)}; reconnecting in {delay.TotalSeconds:0} s.", GgsTrafficKind.Error);
+            }
+            else
+            {
+                Status = GgsStatus.Disconnected;
+                Note(failure is null ? "Disconnected." : $"Disconnected: {failure.Message}", failure is null ? GgsTrafficKind.Note : GgsTrafficKind.Error);
+            }
+        }
+
+        _ = CloseConnectionAsync(connection);
+        if (wasPlaying)
+        {
+            PlayingChanged?.Invoke(false);
+        }
+
+        RaiseStateChanged();
+    }
+
+    private async Task ReconnectAsync()
+    {
+        lock (_lock)
+        {
+            if (_userDisconnected || Status != GgsStatus.WaitingToReconnect)
+            {
+                return;
+            }
+        }
+
+        await OpenConnectionAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private void Enqueue(string line)
+    {
+        if (_outbox is null)
+        {
+            return;
+        }
+
+        _outbox.Writer.TryWrite(line);
+        bool secret = _passwordSent && line == _settings.Password && Status == GgsStatus.LoggingIn;
+        RaiseTraffic(GgsTrafficKind.Sent, secret ? "********" : line);
+    }
+
+    private void Note(string text, GgsTrafficKind kind = GgsTrafficKind.Note) => RaiseTraffic(kind, text);
+
+    private void RaiseTraffic(GgsTrafficKind kind, string text) => Traffic?.Invoke(new GgsTraffic(_time.GetUtcNow().UtcDateTime, kind, text));
+
+    private void RaiseStateChanged() => StateChanged?.Invoke();
+
+    // ---- messages ---------------------------------------------------------------------------------------------
+
+    private void OnMessage(IGgsConnection connection, GgsMessage message)
+    {
+        RaiseTraffic(GgsTrafficKind.Received, message.ToString());
+        var finished = new List<GgsGameRecord>();
+        bool changed, wasPlaying, playing;
+        lock (_lock)
+        {
+            if (_connection != connection)
+            {
+                return;
+            }
+
+            wasPlaying = _match is not null;
+            changed = Handle(message, finished);
+            playing = _match is not null;
+        }
+
+        foreach (GgsGameRecord record in finished)
+        {
+            GameFinished?.Invoke(record);
+        }
+
+        if (playing != wasPlaying)
+        {
+            PlayingChanged?.Invoke(playing);
+        }
+
+        if (changed || finished.Count > 0)
+        {
+            RaiseStateChanged();
+        }
+    }
+
+    private bool Handle(GgsMessage message, List<GgsGameRecord> finished)
+    {
+        object? parsed = GgsParser.Parse(message);
+        switch (parsed)
+        {
+            case GgsPrompt.Login:
+                Enqueue(_settings.Login);
+                return false;
+
+            case GgsPrompt.Password:
+                _passwordSent = true;
+                Enqueue(_settings.Password);
+                return false;
+
+            case GgsPrompt.Ready when Status == GgsStatus.LoggingIn && _passwordSent:
+                OnLoggedIn();
+                return true;
+
+            case GgsErrorMessage error when Status == GgsStatus.LoggingIn && _passwordSent:
+                Note($"Login failed: {error.Text}", GgsTrafficKind.Error);
+                _userDisconnected = true;
+                _ = Task.Run(DisconnectAsync);
+                return true;
+
+            case GgsPrompt.OthelloOn when Status == GgsStatus.Ready:
+                SendServiceSetup();
+                return false;
+
+            case GgsBoardMessage board:
+                return HandleBoard(board, finished);
+
+            case GgsMatchMessage match:
+                return HandleMatch(match, finished);
+
+            case GgsRequestMessage request:
+                return HandleRequest(request);
+
+            case GgsGameEndMessage end:
+                return HandleGameEnd(end);
+
+            case GgsErrorMessage:
+                if (_pendingAccept is not null)
+                {
+                    _pendingAccept = null;
+                    return true;
+                }
+
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    private void OnLoggedIn()
+    {
+        Status = GgsStatus.Ready;
+        _wasLoggedIn = true;
+        _reconnectAttempt = 0;
+        Note($"Logged in as {_settings.Login}.");
+        Enqueue("vt100 -");
+        Enqueue("bell -t -tc -tg -n -nc -ng -ni -nn");
+        Enqueue("verbose -news -faq -help -ack");
+        SendServiceSetup();
+        _keepAlive?.Dispose();
+        _keepAlive = _time.CreateTimer(_ => KeepAlive(), null, _settings.KeepAliveInterval, _settings.KeepAliveInterval);
+    }
+
+    /// <summary>The Othello service options (Edax: on login and whenever /os comes back).</summary>
+    private void SendServiceSetup()
+    {
+        Enqueue("tell /os trust +");
+        Enqueue("tell /os client -");
+        Enqueue($"tell /os rated {(_settings.AcceptRated ? '+' : '-')}");
+        Enqueue($"tell /os request {(_settings.AcceptGlobalRequests ? '+' : '-')}");
+        Enqueue($"tell /os open {OpenValue}");
+    }
+
+    private int OpenValue => _match is null && _learningStatus is null ? Math.Max(0, _settings.Open) : 0;
+
+    private bool RefuseWhileLearning()
+    {
+        if (_learningStatus is null)
+        {
+            return false;
+        }
+
+        Note("Stello is learning the last games into its opening book; new games wait until the book is updated.", GgsTrafficKind.Error);
+        return true;
+    }
+
+    private void KeepAlive()
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready)
+            {
+                return;
+            }
+
+            if (_pendingAccept is { } pending && _time.GetElapsedTime(pending.Ticks) > PendingAcceptTimeout)
+            {
+                _pendingAccept = null;
+            }
+
+            Enqueue($"tell /os open {OpenValue}");
+            if (_match is null && _learningStatus is null && _settings.ResumeStoredGames && _settings.Open > 0)
+            {
+                Enqueue("tell /os continue");
+            }
+        }
+    }
+
+    private bool HandleMatch(GgsMatchMessage match, List<GgsGameRecord> finished)
+    {
+        if (!match.Includes(_settings.Login))
+        {
+            return false;
+        }
+
+        if (match.Started)
+        {
+            _match = match;
+            _pendingAccept = null;
+            GgsRequestMessage? request = _requests.Values.FirstOrDefault(r =>
+                r.Type == match.Type
+                && r.Opponent is not null
+                && new[] { r.Challenger.Name, r.Opponent.Name }.Order(StringComparer.Ordinal)
+                    .SequenceEqual(new[] { match.First.Name, match.Second.Name }.Order(StringComparer.Ordinal)));
+            _matchClocks = request is null || request.Challenger.Name == request.Opponent!.Name
+                ? null
+                : new() { [request.Challenger.Name] = request.ChallengerClock, [request.Opponent.Name] = request.OpponentClock };
+            Note($"Match {match.Id} started: {match.First.Name} vs {match.Second.Name}, {match.Type}{(match.Rated ? ", rated" : "")}.");
+            Enqueue("tell /os open 0");
+            return true;
+        }
+
+        foreach (GgsGame game in _games.Values.Where(g => GgsParser.MatchIdOf(g.Id) == match.Id).OrderBy(g => g.Id, StringComparer.Ordinal).ToList())
+        {
+            if (game.BlackResult is null && match.Result is double result && !match.Type.Synchro)
+            {
+                game.BlackResult = BlackResult(game, match.First.Name, result);
+            }
+
+            game.IsOver = true;
+            StopThinking(game);
+            finished.Add(game.Record(match.Rated, _settings.Login));
+            _games.Remove(game.Id);
+        }
+
+        if (_match?.Id == match.Id)
+        {
+            _match = null;
+            _matchClocks = null;
+        }
+
+        if (_learningStatus is null && _settings.LearnFromGames && HoldsForLearning is { } holds && finished.Exists(holds))
+        {
+            _learningStatus = "Learning the finished games";
+            Note("Stello takes no new games until the finished games are learned into its opening book.");
+        }
+
+        string score = match.Result is double r ? r.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) : "?";
+        Note($"Match {match.Id} ended: {match.First.Name} {score} against {match.Second.Name}.");
+        Enqueue($"tell /os open {OpenValue}");
+        return true;
+    }
+
+    private bool HandleGameEnd(GgsGameEndMessage end)
+    {
+        if (!_games.TryGetValue(end.GameId, out GgsGame? game))
+        {
+            return false;
+        }
+
+        game.IsOver = true;
+        game.BlackResult = BlackResult(game, end.FirstName, end.Result);
+        StopThinking(game);
+        return true;
+    }
+
+    private static double BlackResult(GgsGame game, string firstName, double resultForFirst)
+    {
+        GgsSide? black = game.Sides.FirstOrDefault(s => s.Color == Player.Black);
+        return black is not null && black.Player.Name != firstName ? -resultForFirst : resultForFirst;
+    }
+
+    private bool HandleRequest(GgsRequestMessage request)
+    {
+        string me = _settings.Login;
+        bool mine = request.Challenger.Name == me || request.Opponent?.Name == me;
+        if (!request.Added)
+        {
+            return _requests.Remove(request.Id);
+        }
+
+        if (!mine && request.Opponent is not null)
+        {
+            return false;
+        }
+
+        _requests[request.Id] = request;
+        ConsiderRequest(request);
+        return true;
+    }
+
+    /// <summary>Auto-accepts or declines a request to Stello by the accept policy.</summary>
+    private void ConsiderRequest(GgsRequestMessage request)
+    {
+        string me = _settings.Login;
+        if (request.Challenger.Name == me || !_settings.AutoAccept)
+        {
+            return;
+        }
+
+        bool direct = request.Opponent?.Name == me;
+        if (!direct && !_settings.AcceptGlobalRequests)
+        {
+            return;
+        }
+
+        if (_match is not null || _pendingAccept is not null)
+        {
+            // Busy: leave it; the server drops it, or it is still there when the match ends.
+            return;
+        }
+
+        if (_learningStatus is not null)
+        {
+            // GGS refuses requests to Stello while it is closed (open 0); one that came in anyway is declined.
+            if (direct)
+            {
+                Note($"Declining {request.Id} from {request.Challenger.Name}: Stello is updating its opening book.");
+                Enqueue($"tell /os decline {request.Id}");
+                if (_settings.ExplainDeclines)
+                {
+                    Enqueue($"tell {request.Challenger.Name} I'm updating my opening book; please ask again in a few minutes");
+                }
+            }
+
+            return;
+        }
+
+        string? reason = GgsAcceptPolicy.Check(request, _settings);
+        if (reason is null)
+        {
+            Note($"Accepting {request.Id}: {request.Type} {request.OpponentClock} from {request.Challenger.Name}.");
+            Enqueue($"tell /os accept {request.Id}");
+            _pendingAccept = (request.Id, _time.GetTimestamp());
+        }
+        else if (direct)
+        {
+            Note($"Declining {request.Id} from {request.Challenger.Name}: {reason}.");
+            Enqueue($"tell /os decline {request.Id}");
+            if (_settings.ExplainDeclines)
+            {
+                Enqueue($"tell {request.Challenger.Name} {reason}");
+            }
+        }
+    }
+
+    private bool HandleBoard(GgsBoardMessage message, List<GgsGameRecord> finished)
+    {
+        string me = _settings.Login;
+        if (message.SideOf(me) is null)
+        {
+            return false;
+        }
+
+        long now = _time.GetTimestamp();
+        if (!_games.TryGetValue(message.GameId, out GgsGame? game))
+        {
+            if (!message.IsJoin)
+            {
+                Note($"Update for unknown game {message.GameId}; waiting for a join.", GgsTrafficKind.Error);
+                return false;
+            }
+
+            int slot = message.Type.Synchro && message.GameId.EndsWith(".1", StringComparison.Ordinal) ? 1 : 0;
+            game = new GgsGame(message.GameId, slot);
+            _games[message.GameId] = game;
+        }
+
+        StopThinking(game);
+        if (message.IsJoin)
+        {
+            game.Moves.Clear();
+            game.Moves.AddRange(message.Moves);
+            game.StartBoard = message.StartBoard ?? message.Board;
+            game.StartToMove = message.StartToMove ?? message.ToMove;
+            game.Complete = true;
+            game.IsOver = false;
+            game.BlackResult = null;
+            game.KomiMoveSent = false;
+            // The clock settings: from a join after moves, else from the match's request, else the running clocks.
+            IReadOnlyList<GgsSide> settings = message.StartSides ?? message.Sides;
+            GgsClock? Setting(Player color) =>
+                settings.FirstOrDefault(s => s.Color == color) is { } side
+                    ? (message.StartSides is null && _matchClocks?.GetValueOrDefault(side.Player.Name) is { } requested ? requested : side.Clock)
+                    : null;
+            game.StartClocks = (Setting(Player.Black), Setting(Player.White));
+            if (message.MoveNumber == 0)
+            {
+                game.StartedUtc = _time.GetUtcNow().UtcDateTime;
+            }
+
+            Engine(game.Slot).NewGame();
+        }
+        else if (message.MoveNumber == game.MoveNumber + 1 && message.Moves.Count == 1)
+        {
+            game.Moves.Add(message.Moves[0]);
+        }
+        else
+        {
+            game.Complete = false;
+            Note($"Game {game.Id}: expected move {game.MoveNumber + 1}, got {message.MoveNumber}; the record is incomplete.", GgsTrafficKind.Error);
+        }
+
+        game.Type = message.Type;
+        game.Komi = message.Komi;
+        game.Sides = message.Sides;
+        game.Board = message.Board;
+        game.ToMove = message.ToMove;
+        game.MoveNumber = message.MoveNumber;
+        game.ClocksReceivedUtc = _time.GetUtcNow().UtcDateTime;
+        game.ReceivedTicks = now;
+        if (game.Board.IsGameOver)
+        {
+            game.IsOver = true;
+        }
+
+        Act(game);
+        return true;
+    }
+
+    // ---- playing ----------------------------------------------------------------------------------------------
+
+    private void Act(GgsGame game)
+    {
+        if (game.IsOver)
+        {
+            return;
+        }
+
+        string me = _settings.Login;
+        GgsSide? side = game.Sides.FirstOrDefault(s => s.Player.Name == me);
+        if (side is null)
+        {
+            return;
+        }
+
+        // Komi games start with both players sending a move with their eval of the start position (GGS help "types").
+        if (game.Type.Komi && game.Komi is null && game.MoveNumber == 0)
+        {
+            if (!game.KomiMoveSent)
+            {
+                game.KomiMoveSent = true;
+                StartThinking(game, side.Clock, komiMove: true);
+            }
+
+            return;
+        }
+
+        if (side.Color != game.ToMove)
+        {
+            return;
+        }
+
+        if (!game.Board.HasLegalMove(game.ToMove))
+        {
+            if (game.Board.HasLegalMove(game.ToMove.Opponent()))
+            {
+                // GGS does not pass for a player: the pass must be sent.
+                Enqueue($"tell /os play {game.Id} pass");
+            }
+
+            return;
+        }
+
+        StartThinking(game, side.Clock, komiMove: false);
+    }
+
+    private void StartThinking(GgsGame game, GgsClock clock, bool komiMove)
+    {
+        StopThinking(game);
+        int moveNumber = game.MoveNumber;
+        var cancel = new CancellationTokenSource();
+        var moveNow = new CancellationTokenSource();
+        game.Thinking = (moveNumber, cancel, moveNow);
+
+        // The two games of a synchro match may think at the same time, so each always gets half the threads.
+        int threads = Math.Max(1, game.Type.Synchro ? _settings.Threads / 2 : _settings.Threads);
+        var request = new GgsThinkRequest(
+            game.Board,
+            game.ToMove,
+            GgsTimeManager.TimeLeft(clock, game.Board),
+            threads,
+            _settings.UseBook && game.StartBoard == Board.Initial && game.StartToMove == Player.Black && !game.Type.Anti);
+        IGgsEngine engine = Engine(game.Slot);
+        long received = game.ReceivedTicks;
+        game.Search = new GgsSearchStatus(true, null, 0, ScoreKind.None, 0, 0, TimeSpan.Zero);
+        var progress = new SyncProgress<SearchInfo>(info => OnProgress(game, cancel, info));
+
+        _ = ThinkRunner(() =>
+        {
+            GgsThinkResult? result = null;
+            try
+            {
+                result = engine.Think(request, progress, cancel.Token, moveNow.Token);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                Note($"Search failed in {game.Id}: {ex.Message}; playing a legal move.", GgsTrafficKind.Error);
+                ulong legal = request.Board.LegalMoves(request.ToMove);
+                var square = new Square(System.Numerics.BitOperations.TrailingZeroCount(legal));
+                result = new GgsThinkResult(new Move(square), 0, ScoreKind.None, 0, 0, TimeSpan.Zero);
+            }
+
+            OnThought(game, cancel, moveNumber, komiMove, received, result);
+        });
+    }
+
+    private void OnProgress(GgsGame game, CancellationTokenSource cancel, SearchInfo info)
+    {
+        lock (_lock)
+        {
+            if (game.Thinking?.Cancel != cancel)
+            {
+                return;
+            }
+
+            game.Search = new GgsSearchStatus(true, info.BestMove is { } best ? new Move(best) : null,
+                GgsScore.ToDiscs(info.Score, info.Kind), info.Kind, info.Depth, info.Nodes, info.Elapsed);
+        }
+
+        long now = _time.GetTimestamp();
+        long last = Interlocked.Read(ref _lastProgressTicks);
+        if (_time.GetElapsedTime(last, now) >= TimeSpan.FromMilliseconds(250)
+            && Interlocked.CompareExchange(ref _lastProgressTicks, now, last) == last)
+        {
+            RaiseStateChanged();
+        }
+    }
+
+    private void OnThought(GgsGame game, CancellationTokenSource cancel, int moveNumber, bool komiMove, long received, GgsThinkResult result)
+    {
+        lock (_lock)
+        {
+            if (game.Thinking?.Cancel != cancel)
+            {
+                return;
+            }
+
+            game.Thinking = null;
+            cancel.Dispose();
+            if (!_games.ContainsKey(game.Id) || game.MoveNumber != moveNumber || game.IsOver)
+            {
+                return;
+            }
+
+            game.Search = new GgsSearchStatus(false, result.Move, result.EvalDiscs, result.Kind, result.Depth, result.Nodes, result.Elapsed);
+            double seconds = _time.GetElapsedTime(received).TotalSeconds;
+            Enqueue($"tell /os play {game.Id} {FormatMove(result, seconds, komiMove)}");
+        }
+
+        RaiseStateChanged();
+    }
+
+    /// <summary><c>D3/1.25/3.40</c>: the move, Stello's eval (mover's view) and the seconds used; <c>pass</c>.</summary>
+    internal static string FormatMove(GgsThinkResult result, double seconds, bool komiMove)
+    {
+        if (result.Move.Square is not { } square)
+        {
+            return "pass";
+        }
+
+        string move = square.ToString().ToUpperInvariant();
+        double eval = Math.Clamp(Math.Round(result.EvalDiscs, 2), -64, 64);
+
+        // A komi move must carry the eval; GGS reads an eval of 0 as none, so send the smallest non-zero step instead.
+        if (komiMove && eval == 0)
+        {
+            eval = 0.01;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{move}/{eval:0.00}/{Math.Max(0, seconds):0.00}");
+    }
+
+    private void StopThinking(GgsGame game)
+    {
+        if (game.Thinking is { } thinking)
+        {
+            game.Thinking = null;
+            thinking.Cancel.Cancel();
+            game.Search = game.Search is { } search ? search with { Thinking = false } : null;
+        }
+    }
+
+    private void CancelAllThinking()
+    {
+        foreach (GgsGame game in _games.Values)
+        {
+            StopThinking(game);
+        }
+    }
+
+    private IGgsEngine Engine(int slot) => _engines[slot] ??= _engineFactory(slot);
+}
+

@@ -140,6 +140,75 @@ public class BookLearnerTests
     }
 
     [Fact]
+    public void EvaluatePositionsInParallel_FindsWhatEvaluatePositionsFinds()
+    {
+        OpeningBook one = OpeningBook.CreateEmpty();
+        BookLearner sequential = Learner(one);
+        sequential.AddGame(Moves("d3 c5 f6 f5 e6 e3"), GameResult.BlackWins);
+        sequential.EvaluatePositions();
+        sequential.Minimax();
+
+        OpeningBook many = OpeningBook.CreateEmpty();
+        BookLearner parallel = Learner(many);
+        parallel.AddGame(Moves("d3 c5 f6 f5 e6 e3"), GameResult.BlackWins);
+        Assert.Equal(6, parallel.CountSearches());
+        parallel.EvaluatePositionsInParallel(workers: 3, hashBits: 12);
+        parallel.Minimax();
+
+        // The same moves, values, origins and efforts (each search at depth 1 is independent of the hash table).
+        Assert.Equal(sequential.PositionsEvaluated, parallel.PositionsEvaluated);
+        Assert.Equal(Text(one), Text(many));
+        Assert.Equal(0, parallel.CountSearches());
+
+        static string Text(OpeningBook book)
+        {
+            using var writer = new StringWriter();
+            BookTextFormat.Write(book, writer);
+            return writer.ToString();
+        }
+    }
+
+    [Fact]
+    public void EvaluatePositionsInParallel_AddedOnlyLeavesTheRestOfTheBook()
+    {
+        // The root gets a dropout move x; a game through x makes it a backed-up move, so the root's moves are all
+        // backed up and a whole-book evaluation would give it another dropout move.
+        OpeningBook book = OpeningBook.CreateEmpty();
+        BookLearner learner = Learner(book);
+        learner.AddGame(Moves("d3 c5 f6"), GameResult.BlackWins);
+        learner.EvaluatePositionsInParallel(2, 12);
+        learner.Minimax();
+        string x = BookTestData.Replies(book, "d3").Select(r => r.Move.ToString()).Single(m => m != "c5");
+        learner.AddGame(Moves(Extend("d3 " + x)), GameResult.WhiteWins);
+        learner.EvaluatePositionsInParallel(2, 12);
+        learner.Minimax();
+        Assert.All(BookTestData.Replies(book, "d3"), reply => Assert.Equal(BookOrigin.BackedUp, reply.Entry.Origin));
+
+        BookLearner next = Learner(book);
+        int rest = next.CountSearches();
+        Assert.True(rest >= 1);
+        Assert.Equal(0, next.CountSearches(addedOnly: true));
+
+        next.AddGame(Moves(Extend("d3 c5 f6")), GameResult.BlackWins);
+        int added = next.CountSearches(addedOnly: true);
+        Assert.Equal(2, added);
+        Assert.Equal(rest + added, next.CountSearches());
+
+        next.EvaluatePositionsInParallel(2, 12, addedOnly: true);
+        Assert.Equal(added, next.PositionsEvaluated);
+        Assert.Equal(0, next.CountSearches(addedOnly: true));
+        Assert.Equal(rest, next.CountSearches());
+
+        // The moves plus the lowest legal reply.
+        static string Extend(string moves)
+        {
+            Game game = GameRecordFormat.Parse(moves);
+            ulong legal = game.Board.LegalMoves(game.ToMove);
+            return moves + " " + new Square(System.Numerics.BitOperations.TrailingZeroCount(legal));
+        }
+    }
+
+    [Fact]
     public void EvaluatePositions_SearchesATransposedPositionOnce()
     {
         (string first, string second, string next) = Transposition();

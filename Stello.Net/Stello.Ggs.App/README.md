@@ -1,0 +1,123 @@
+# Stello GGS
+
+Stello GGS lets Stello play Othello on the **Generic Game Server** (GGS, <https://skatgame.net/mburo/ggs/>, server
+`skatgame.net`, port `5000`, Othello service `/os`). The window shows Stello's games and a console with everything
+sent to and received from the server. You can type any GGS command in the console.
+
+Projects:
+
+| Project | What it is |
+|---|---|
+| `Stello.Ggs` | UI-free library: connection, message parsing, the bot, time management, game archive, book learning |
+| `Stello.Ggs.App` | This WPF app (`StelloGGS.exe`, Windows) |
+| `Stello.Ggs.Tests` | xUnit tests, including replays of sessions captured on skatgame.net (`Data/capture-*.txt`) |
+
+## Getting started
+
+1. **Account.** Pick a login (at most 8 characters) and a password. GGS creates an unregistered account the first time
+   you log in. Unregistered accounts can only play **unrated** games. To play rated games, ask a GGS admin to register
+   the account (type `group _admin` in the console to see who the admins are, then e.g. `tell <admin> Hi, please
+   register my Othello program <login>`).
+2. **Settings…**: enter the login and password. The password is stored encrypted for your Windows user. Set the
+   threads and the hash size.
+3. **Connect.** Stello logs in, sets up the Othello service (`trust +`, `client -`, `rated ±`, `request ±`,
+   `open N`) and waits.
+4. **Playing:**
+   - With **Accept games automatically** on, Stello accepts every request addressed to it that fits the rules in
+     Settings: 8×8 only, never anti, the chosen synchro, komi and random-start types, Stello's clock between the
+     minimum and maximum, and optionally only equal clocks. It declines the rest and, if you choose, tells the
+     challenger why.
+   - With it off, requests are only listed; use **Accept** / **Decline**.
+   - **Seek** asks for a game, either with a named player or, if the opponent field is empty, globally. Type is e.g.
+     `8`, `s8` (synchro), `8k` (komi) or `s8r20` (synchro, random start with 20 discs). Clock is
+     `initial/increment/extension`, e.g. `05:00//02:00`.
+5. **Move now** makes Stello play the best move found so far.
+
+Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
+it plays both games at once, one engine per game, each with half the threads.
+
+## Files
+
+Everything lives in `%AppData%\Stello GGS`:
+
+| Path | Content |
+|---|---|
+| `ggs-settings.json` | Settings (the password DPAPI-encrypted) |
+| `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
+| `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |
+| `games.txt` | One line per game: date, id, type, players, Black's result, moves |
+| `book.bin` | Stello's own learned opening book (created by the first learned game) |
+
+## Book learning
+
+When **Learn finished games** is on, every complete game from the standard start position (8×8, not anti, not
+random) is learned **as soon as its match ends**. Until the updated book is in use, Stello takes no new games: it
+tells GGS `open 0`, does not resume stored games, declines requests that still reach it, and refuses Accept and Seek.
+The status line shows how far learning has come. Typing commands in the console still works.
+
+Learning works like the desktop app's *Book → Evaluate Book*, with the searches made the way the master book was made
+(the book tool's `recalc`):
+
+1. On a copy of the book, the game's moves are added (up to move 56).
+2. The positions the game added are searched: the last one (the leaf), and in each new position the best move that
+   is not in the book, which is added. Each search gets **60 s and one thread** (*Learning seconds per position*);
+   **several positions are searched at once** (*Positions learned at once*, default half the logical processors,
+   each engine with a 32 MiB hash table).
+3. The values are backed up and each position's replies are sorted best first.
+4. The copy is saved to `book.bin`, Stello plays from it, and it takes games again.
+
+A game that leaves the book after 12 moves gives about 43 searches; with 12 at a time that is 4 rounds of at most
+60 s. Measured on a 24-thread machine: **2 minutes**, because the positions near the end are solved much faster. A
+game that stays in the book adds nothing and is done at once.
+
+Only the positions the game added are searched. The rest of the book stays as the book tool made it: its drop-out
+expansion left about 1 500 positions whose moves all lead to other book positions, and *Evaluate Book* would give each
+of them a searched alternative first (some 2 hours at 60 s).
+
+Just adding the moves without searching would make Stello replay the losing side's moves, because a book move is
+played as long as it is the first reply in its position. That is why learning searches.
+
+The book shipped with the program is never changed. Stello GGS starts from `book.bin` if it exists, and from the
+shipped book otherwise.
+
+## Time management
+
+Stello uses the time left that GGS reports with every move. It keeps a margin, as Edax's GGS client does: 10 s above
+one minute, 2 s above 10 s, and 20 % below that. If the game has an increment, Stello counts 80 % of what the
+increment will add over its remaining moves. When the initial time runs out, Stello uses the extension time. In
+Othello a soft timeout costs only a minimal loss, and the player gets the extension time to finish the game.
+
+Moves are sent as `tell /os play <game> <move>/<eval>/<seconds>`. The eval is Stello's score in discs from its own
+point of view, and the seconds are measured from when the position arrived. With `trust +`, GGS accepts the reported
+time if it is within 2 s ± 10 % of the server's clock.
+
+## Protocol notes
+
+These come from the GGS server source and from sessions captured on skatgame.net:
+
+- **Messages.** Messages from the Othello service start with `/os:`. A message's continuation lines start with `|`.
+  Every message ends with `READY`.
+- **Login.** The prompts are `: Enter login (yours, or one you'd like to use).` and `: Enter your password.`. They
+  have no trailing newline.
+- **Board messages.** With `client -`, `join` and `update` messages carry the position, both clocks and the last
+  move. A `join` after some moves also carries the start position and the whole move list.
+- **Running clocks.** A running clock looks like `01:59,0:0//02:00,0:0`: time left, then `moves made:moves` for each
+  period.
+- **`K?` header.** Every game's header shows `K?` until a komi is set, not just komi games.
+- **Passes.** GGS never passes for a player. Stello sends `pass` itself.
+- **Synchro.** Synchro games are `.N.0` and `.N.1`, with the colours swapped. The opponent's moves arrive only after
+  both players have moved. Random-start games are always synchro.
+- **Komi.** In komi games both players first send a move with an eval (`D3/-2.00`). The server then sends a new
+  `join` with the komi and the colours.
+- **Results.** A single game ends with `- match … <result>`. Synchro games also get `end .N.k ( p0 vs. p1 ) <result>`
+  for each game. Results are from the first player's point of view.
+
+## Building and publishing
+
+```powershell
+dotnet build Stello.Net/Stello.Ggs.App -c Release            # builds the C++ engine too (as for the desktop app)
+dotnet test  Stello.Net/Stello.Ggs.Tests -c Release
+dotnet publish Stello.Net/Stello.Ggs.App -c Release -r win-x64 --self-contained -o publish/StelloGGS
+```
+
+`Stello.Ggs.Tests` needs no native engine. On Linux, build it with `-p:StelloNativeEngine=false`.
