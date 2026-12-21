@@ -26,10 +26,12 @@ internal static class TrainCommand
             "out", "set", "stages", "data", "max-per-discs", "min-discs", "max-discs", "smooth", "loops", "rate", "patience", "workers",
             "only-stage", "units", "prior", "min-appear", "mobility", "mob2d-prior",
             "lab-data", "lab-prefix", "extra-data", "extra-prefix", "extra-weight",
-            "extra-data2", "extra-prefix2", "extra-weight2",
-            "late-weight", "late-start", "late-end", "prior-scale", "close-weight", "exclude-splits",
+            "extra-data2", "extra-prefix2", "extra-weight2", "extra-dirs", "dedup",
+            "bg-weight", "exact-weight", "sib-scale2", "preserve-ref-mass", "ref-mass-weights",
+            "exact-bg-start", "siblings-dirs",
+            "late-weight", "late-start", "late-end", "prior-scale", "close-weight", "exclude-splits", "exclude-boards",
             "val-lab-data", "val-lab-prefix",
-            "siblings", "sib-prefix", "siblings2", "sib-prefix2", "pair-weight", "pair-min-gap", "pair-norm", "pair-focus",
+            "siblings", "sib-prefix", "siblings2", "sib-prefix2", "pair-weight", "pair-min-gap", "pair-norm", "pair-focus", "pair-focus-norm",
             "clip-pred", "lr-mode", "reset-adam", "coord-round", "coord-max-rows", "coord-deep-only", "coord-l2", "coord-step2",
             "checkpoint-in", "checkpoint-out",
             "parity-mode", "parity-shrink", "parity-nbr-tau", "parity-min-support", "parity-rare-gate", "parity-prior",
@@ -68,7 +70,21 @@ internal static class TrainCommand
         string? extraData2 = options.Text("extra-data2");
         string[] extraPrefixes2 = SplitCsv(options.Text("extra-prefix2") ?? "new,self,sib");
         double extraWeight2 = NonNegativeDouble(options, "extra-weight2", 1.0);
+        ExtraSourceSpec[] extraDirs = ParseExtraDirs(options.Text("extra-dirs"), extraPrefixes, extraWeight);
+        bool dedupBest = (options.Text("dedup") ?? (extraDirs.Length > 0 ? "best" : "off")).ToLowerInvariant() switch
+        {
+            "off" => false,
+            "best" or "on" => true,
+            _ => throw new ArgumentException("--dedup must be off or best."),
+        };
         double? lateWeight = options.Text("late-weight") is null ? null : NonNegativeDouble(options, "late-weight", extraWeight);
+        double bgWeight = NonNegativeDouble(options, "bg-weight", 1.0);
+        double? exactWeight = options.Text("exact-weight") is null ? null : NonNegativeDouble(options, "exact-weight", 1.0);
+        double? sibScale2 = options.Text("sib-scale2") is null ? null : NonNegativeDouble(options, "sib-scale2", 1.0);
+        bool preserveRefMass = (options.Text("preserve-ref-mass") ?? "off").Equals("on", StringComparison.OrdinalIgnoreCase);
+        double[] refMassWeights = ParseRefMassWeights(options.Text("ref-mass-weights"));
+        int exactBgStart = options.Number("exact-bg-start", 65, 12, 65);
+        SibSourceSpec[] siblingsDirs = ParseSiblingsDirs(options.Text("siblings-dirs"));
         int lateStart = options.Number("late-start", 40, 4, 64);
         int lateEnd = options.Number("late-end", 46, lateStart, 64);
         bool priorScale = (options.Text("prior-scale") ?? "off").Equals("avg", StringComparison.OrdinalIgnoreCase);
@@ -79,6 +95,9 @@ internal static class TrainCommand
             "on" or "auto" or "test,mpc" => true,
             _ => throw new ArgumentException("--exclude-splits must be off, on, auto, or test,mpc."),
         };
+        HashSet<BoardKey>? extraExcludedBoards = options.Text("exclude-boards") is { } ebPath
+            ? Provenance.LoadExcludedBoardKeys(SplitCsv(ebPath))
+            : null;
         string? valLabData = options.Text("val-lab-data");
         string[] valLabPrefixes = SplitCsv(options.Text("val-lab-prefix") ?? labPrefixes.FirstOrDefault(p => p != "sib") ?? "new");
 
@@ -90,6 +109,11 @@ internal static class TrainCommand
         double pairMinGap = NonNegativeDouble(options, "pair-min-gap", 1.0);
         bool pairNorm = (options.Text("pair-norm") ?? "off").Equals("on", StringComparison.OrdinalIgnoreCase);
         double pairFocus = Fraction(options, "pair-focus", 1.0);
+        string pairFocusNorm = (options.Text("pair-focus-norm") ?? "none").ToLowerInvariant();
+        if (pairFocusNorm is not ("none" or "parent"))
+        {
+            throw new ArgumentException("--pair-focus-norm must be none or parent.");
+        }
         double? clipPred = options.Text("clip-pred") is null ? null : Fraction(options, "clip-pred", 64.0);
         string lrMode = (options.Text("lr-mode") ?? "stello").ToLowerInvariant();
         if (lrMode is not ("stello" or "egaroucid" or "sqrt" or "cap2" or "cosine"))
@@ -191,7 +215,16 @@ internal static class TrainCommand
             $"{(lateWeight.HasValue ? $", lateW={lateWeight.Value}(d{lateStart}..{lateEnd})" : "")}" +
             $"{(closeWeight > 0 ? $", closeW={closeWeight}" : "")}" +
             $"{(excludeSplits ? ", exclude=test,mpc" : "")}" +
-            $"{(pairWeight > 0 ? $", pairW={pairWeight}(gap>={pairMinGap},norm={pairNorm},focus={pairFocus})" : "")}" +
+            $"{(extraExcludedBoards is not null ? $", exclude-boards={extraExcludedBoards.Count:N0}" : "")}" +
+            $"{(extraDirs.Length > 0 ? $", extra-dirs={extraDirs.Length}" : "")}" +
+            $"{(dedupBest ? ", dedup=best" : "")}" +
+            $"{(Math.Abs(bgWeight - 1.0) > 1e-6 ? $", bgW={bgWeight}" : "")}" +
+            $"{(exactWeight.HasValue ? $", exactW={exactWeight.Value}" : "")}" +
+            $"{(sibScale2.HasValue ? $", sibScale2={sibScale2.Value}" : "")}" +
+            $"{(preserveRefMass ? $", preserve-ref-mass=on({refMassWeights[0]}:{refMassWeights[1]}:{refMassWeights[2]})" : "")}" +
+            $"{(exactBgStart <= 64 ? $", exact-bg-start={exactBgStart}" : "")}" +
+            $"{(siblingsDirs.Length > 0 ? $", siblings-dirs={siblingsDirs.Length}" : "")}" +
+            $"{(pairWeight > 0 ? $", pairW={pairWeight}(gap>={pairMinGap},norm={pairNorm},focus={pairFocus},focusNorm={pairFocusNorm})" : "")}" +
             $"{(clipPred.HasValue ? $", clip=±{clipPred.Value}" : "")}" +
             $"{(lrMode != "stello" ? $", lr={lrMode}" : "")}" +
             $"{(resetAdam ? ", reset-adam=on" : "")}" +
@@ -207,7 +240,10 @@ internal static class TrainCommand
             mobility2d, mob2dPrior, parityRareGate,
             extraData2, extraPrefixes2, extraWeight2, lateWeight, lateStart, lateEnd, priorScale, closeWeight, excludeSplits,
             siblingsDir2, sibPrefix2, pairNorm, pairFocus, lrMode, resetAdam, coordMaxRows, coordDeepOnly, coordL2, coordStep2,
-            parityMultihop, parityMobShrink, parityEb);
+            parityMultihop, parityMobShrink, parityEb,
+            extraDirs, dedupBest, extraExcludedBoards, pairFocusNorm,
+            bgWeight, exactWeight, sibScale2, preserveRefMass, refMassWeights[0], refMassWeights[1], refMassWeights[2],
+            exactBgStart, siblingsDirs);
 
         var clock = Stopwatch.StartNew();
         for (int stage = 0; stage < stages; stage++)
@@ -304,6 +340,45 @@ internal static class TrainCommand
         return 0;
     }
 
+    internal sealed record ExtraSourceSpec(string Dir, string[] Prefixes, double Weight);
+    internal sealed record SibSourceSpec(string Dir, string Prefix, double Scale);
+
+    internal sealed class StageLedger
+    {
+        public long RowsRead;
+        public long RowsExcluded;
+        public long RowsDeduplicated;
+        public long RowsKept;
+        public double ScalarMass;
+        public double MassScale = 1.0;
+        public readonly Dictionary<string, long> KeptBySource = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, long> KeptByKind = new(StringComparer.Ordinal);
+        public long SibGroupsRead;
+        public long SibGroupsDropped;
+        public long SibGroupsKept;
+        public long PairsKept;
+        public double PairMass;
+
+        public void AddKept(string source, string kind, double weight)
+        {
+            RowsKept++;
+            ScalarMass += weight;
+            KeptBySource[source] = KeptBySource.GetValueOrDefault(source) + 1;
+            KeptByKind[kind] = KeptByKind.GetValueOrDefault(kind) + 1;
+        }
+
+        public string FormatSummary()
+        {
+            string bySrc = KeptBySource.Count == 0 ? "none" : string.Join(",", KeptBySource.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value:N0}"));
+            string byKind = KeptByKind.Count == 0 ? "none" : string.Join(",", KeptByKind.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value:N0}"));
+            string sibPart = SibGroupsRead > 0
+                ? $", sib={SibGroupsKept:N0}/{SibGroupsRead:N0} (drop={SibGroupsDropped:N0}), pairs={PairsKept:N0}, pairMass={PairMass:0.0}"
+                : "";
+            string scalePart = Math.Abs(MassScale - 1.0) > 1e-6 ? $", massScale={MassScale:0.0000}" : "";
+            return $"ledger[read={RowsRead:N0}, excl={RowsExcluded:N0}, dedup={RowsDeduplicated:N0}, kept={RowsKept:N0}, scalarMass={ScalarMass:0.0}{scalePart}, src=({bySrc}), kind=({byKind}){sibPart}]";
+        }
+    }
+
     internal sealed record TrainConfig(
         string DataDir,
         int MaxPerDiscs,
@@ -362,7 +437,20 @@ internal static class TrainCommand
         bool CoordStep2 = false,
         bool ParityMultihop = false,
         double? ParityMobShrink = null,
-        bool ParityEb = false);
+        bool ParityEb = false,
+        ExtraSourceSpec[]? ExtraDirs = null,
+        bool DedupBest = false,
+        HashSet<BoardKey>? ExcludedBoards = null,
+        string PairFocusNorm = "none",
+        double BgWeight = 1.0,
+        double? ExactWeight = null,
+        double? SibScale2 = null,
+        bool PreserveRefMass = false,
+        double RefMassBg = 1.0,
+        double RefMassExtra1 = 4.0,
+        double RefMassExtra2 = 8.0,
+        int ExactBgStart = 65,
+        SibSourceSpec[]? SiblingsDirs = null);
 
     private static (double[]? Weights, double[]? RawWeights, int[]? Appear) TrainStage(
         int stage,
@@ -391,8 +479,11 @@ internal static class TrainCommand
             .Where(d => d is >= TrainingData.MinDiscs and <= TrainingData.MaxDiscs).ToArray();
 
         bool isPostOnly = cfg.ParityMode == "post" && initialWeights is not null && initialCounts is not null && parityPrior is not null;
-        bool needFullTrain = !(isPostOnly && (!cfg.CoordRound || (cfg.CoordDeepOnly && cfg.ExtraDataDir is not null)));
-        Encoded train = needFullTrain ? LoadTrainEncoded(folded, trainDiscs, cfg) : EncodeScalarRows(folded, [], false, cfg.Mobility, 1, cfg.Mobility2D);
+        bool hasAnyExtra = cfg.ExtraDataDir is not null || (cfg.ExtraDirs is { Length: > 0 });
+        bool useDeepOnlyRound = cfg.CoordDeepOnly && hasAnyExtra && own[0] < cfg.ExactBgStart;
+        bool needFullTrain = !(isPostOnly && (!cfg.CoordRound || useDeepOnlyRound));
+        var ledger = new StageLedger();
+        Encoded train = needFullTrain ? LoadTrainEncoded(folded, trainDiscs, cfg, ledger) : EncodeScalarRows(folded, [], false, cfg.Mobility, 1, cfg.Mobility2D);
         Encoded validation = LoadValidationEncoded(folded, own, cfg);
 
         if (!isPostOnly && ((needFullTrain && train.Count < 500) || validation.Count < 50))
@@ -443,9 +534,11 @@ internal static class TrainCommand
         }
         else
         {
-            SiblingPairData? sibData = (cfg.SiblingsDir is not null || cfg.SiblingsDir2 is not null) && cfg.PairWeight > 0
-                ? LoadSiblingPairData(folded, trainDiscs, cfg)
+            SiblingPairData? sibData = (cfg.SiblingsDir is not null || cfg.SiblingsDir2 is not null || cfg.SiblingsDirs is { Length: > 0 }) && cfg.PairWeight > 0
+                ? LoadSiblingPairData(folded, trainDiscs, cfg, ledger)
                 : null;
+            int m2Start = cfg.Mobility2D ? folded.Count + EvalWeights.MobilityWeightsPerStage : -1;
+            int m2End = cfg.Mobility2D ? m2Start + EvalWeights.Mobility2DResidualsPerStage : -1;
             (weights, rawWeights, appear, fit) = Fit1(
                 weightCount,
                 train,
@@ -453,13 +546,16 @@ internal static class TrainCommand
                 sibData,
                 cfg,
                 cfg.ParityMode == "pass2" ? initialWeights : null,
-                cfg.ParityMode == "pass2" ? parityPrior : null);
+                cfg.ParityMode == "pass2" ? parityPrior : null,
+                skipFeatureMask: null,
+                mob2dStart: m2Start,
+                mob2dEnd: m2End);
         }
 
         string roundNote = "";
         if (cfg.CoordRound && validation.Count >= 50)
         {
-            Encoded roundTrain = cfg.CoordDeepOnly && cfg.ExtraDataDir is not null
+            Encoded roundTrain = useDeepOnlyRound
                 ? LoadDeepOnlyEncoded(folded, trainDiscs, cfg)
                 : train;
             if (roundTrain.Count < 100)
@@ -483,6 +579,10 @@ internal static class TrainCommand
 
         Console.WriteLine($"stage {stage} (discs {own[0]}–{own[^1]}): {train.Count:N0} train, {validation.Count:N0} val, " +
             $"{fit.Loops} loops, train MAE {fit.TrainMae:0.000}, val MAE {fit.ValidationMae:0.000} (RMSE {Math.Sqrt(fit.ValidationMse):0.000}){roundNote}{bucketNote}, {clock.Elapsed:h\\:mm\\:ss}");
+        if (ledger.RowsRead > 0 || ledger.SibGroupsRead > 0)
+        {
+            Console.WriteLine($"  stage {stage} {ledger.FormatSummary()}");
+        }
         summary.Add($"| {stage} | {own[0]}–{own[^1]} | {train.Count:N0} | {fit.Loops} | {fit.TrainMae:0.000} | {fit.ValidationMae:0.000} | {Math.Sqrt(fit.ValidationMse):0.000} |");
         return (weights, rawWeights, appear);
     }
@@ -514,122 +614,341 @@ internal static class TrainCommand
         return (float)(baseWeight * (1.0 + closeWeight / (1.0 + u * u)));
     }
 
-    private static HashSet<ulong>? LoadExcludedHashes(string dataDir, int d, bool excludeSplits)
+    internal static ExtraSourceSpec[] ParseExtraDirs(string? text, string[] defaultPrefixes, double defaultWeight)
     {
-        if (!excludeSplits)
+        if (string.IsNullOrWhiteSpace(text))
         {
-            return null;
+            return [];
         }
 
-        HashSet<ulong>? excluded = null;
+        var list = new List<ExtraSourceSpec>();
+        foreach (string rawSpec in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = rawSpec.Split('|', StringSplitOptions.TrimEntries);
+            string dir = parts[0];
+            if (!Directory.Exists(dir))
+            {
+                throw new DirectoryNotFoundException($"--extra-dirs source folder does not exist: {dir}");
+            }
+
+            string[] prefixes = parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[1])
+                ? SplitCsv(parts[1])
+                : defaultPrefixes;
+            double weight = parts.Length >= 3 && !string.IsNullOrWhiteSpace(parts[2])
+                ? double.Parse(parts[2], CultureInfo.InvariantCulture)
+                : defaultWeight;
+            if (weight < 0)
+            {
+                throw new ArgumentException($"--extra-dirs weight must be non-negative: {rawSpec}");
+            }
+
+            list.Add(new ExtraSourceSpec(dir, prefixes, weight));
+        }
+
+        return list.ToArray();
+    }
+
+    internal static HashSet<BoardKey>? LoadExcludedBoards(string dataDir, int d, bool excludeSplits, HashSet<BoardKey>? extraExcludedBoards)
+    {
+        HashSet<BoardKey>? excluded = extraExcludedBoards is not null ? new HashSet<BoardKey>(extraExcludedBoards) : null;
+        if (!excludeSplits)
+        {
+            return excluded;
+        }
+
         foreach (Split sp in (Split[])[Split.Test, Split.Mpc])
         {
             string p = Path.Combine(dataDir, TrainingData.FileName(sp, d));
             if (!File.Exists(p))
             {
+                if (d >= 12)
+                {
+                    throw new FileNotFoundException(
+                        $"--exclude-splits requires Split.{sp} file for d={d} in '{dataDir}' ({p}), refusing to proceed silently.",
+                        p);
+                }
+
                 continue;
             }
 
-            excluded ??= new HashSet<ulong>();
+            excluded ??= new HashSet<BoardKey>();
             foreach (Sample s in TrainingData.Load(dataDir, sp, d))
             {
-                excluded.Add(TrainingData.CanonicalBoardHash(s.Own, s.Opponent));
+                excluded.Add(BoardKey.Of(s.Own, s.Opponent));
             }
         }
 
         return excluded;
     }
 
+    private readonly record struct TrackedScalarRow(
+        ulong Own,
+        ulong Opponent,
+        float Score,
+        float Weight,
+        byte KindPriority,
+        byte Depth,
+        string SourceLabel,
+        string KindLabel);
+
+    private static byte PriorityOf(LabeledKind kind) => kind switch
+    {
+        LabeledKind.ExactEndgame => 4,
+        LabeledKind.DeepHeuristic => 3,
+        LabeledKind.Bound => 2,
+        _ => 1,
+    };
+
+    private static List<ScalarRow> FinalizeScalarRows(List<TrackedScalarRow> tracked, bool dedupBest, StageLedger? ledger)
+    {
+        if (!dedupBest)
+        {
+            var plain = new List<ScalarRow>(tracked.Count);
+            foreach (TrackedScalarRow r in tracked)
+            {
+                plain.Add(new ScalarRow(r.Own, r.Opponent, r.Score, r.Weight));
+                ledger?.AddKept(r.SourceLabel, r.KindLabel, r.Weight);
+            }
+
+            return plain;
+        }
+
+        var bestByBoard = new Dictionary<BoardKey, int>(tracked.Count);
+        var kept = new List<TrackedScalarRow>(tracked.Count);
+        foreach (TrackedScalarRow r in tracked)
+        {
+            BoardKey key = BoardKey.Of(r.Own, r.Opponent);
+            if (!bestByBoard.TryGetValue(key, out int existingIdx))
+            {
+                bestByBoard[key] = kept.Count;
+                kept.Add(r);
+            }
+            else
+            {
+                TrackedScalarRow cur = kept[existingIdx];
+                bool better = r.KindPriority > cur.KindPriority
+                    || (r.KindPriority == cur.KindPriority && r.Depth > cur.Depth)
+                    || (r.KindPriority == cur.KindPriority && r.Depth == cur.Depth && r.Weight > cur.Weight);
+                if (better)
+                {
+                    kept[existingIdx] = r;
+                }
+
+                if (ledger is not null) ledger.RowsDeduplicated++;
+            }
+        }
+
+        var result = new List<ScalarRow>(kept.Count);
+        foreach (TrackedScalarRow r in kept)
+        {
+            result.Add(new ScalarRow(r.Own, r.Opponent, r.Score, r.Weight));
+            ledger?.AddKept(r.SourceLabel, r.KindLabel, r.Weight);
+        }
+
+        return result;
+    }
+
     internal static Encoded LoadDeepOnlyEncoded(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg)
     {
-        var rows = new List<ScalarRow>();
+        var tracked = new List<TrackedScalarRow>();
         foreach (int d in trainDiscs)
         {
-            HashSet<ulong>? excluded = LoadExcludedHashes(cfg.DataDir, d, cfg.ExcludeSplits);
+            HashSet<BoardKey>? excluded = LoadExcludedBoards(cfg.DataDir, d, cfg.ExcludeSplits, cfg.ExcludedBoards);
             if (cfg.ExtraDataDir is not null)
             {
                 double w1 = EffectiveExtraWeight(d, cfg.ExtraWeight, cfg);
-                AppendLabeledRows(rows, cfg.ExtraDataDir, cfg.ExtraPrefixes, Split.Train, d, cfg.MaxPerDiscs, (float)w1, cfg.CloseWeight, excluded);
+                AppendTrackedLabeledRows(tracked, cfg.ExtraDataDir, "extra1", cfg.ExtraPrefixes, Split.Train, d, cfg.MaxPerDiscs, (float)w1, cfg.CloseWeight, excluded, null, cfg.ExactWeight);
             }
 
             if (cfg.ExtraDataDir2 is not null && cfg.ExtraPrefixes2 is { Length: > 0 })
             {
                 double w2 = EffectiveExtraWeight(d, cfg.ExtraWeight2, cfg);
-                AppendLabeledRows(rows, cfg.ExtraDataDir2, cfg.ExtraPrefixes2, Split.Train, d, cfg.MaxPerDiscs, (float)w2, cfg.CloseWeight, excluded);
+                AppendTrackedLabeledRows(tracked, cfg.ExtraDataDir2, "extra2", cfg.ExtraPrefixes2, Split.Train, d, cfg.MaxPerDiscs, (float)w2, cfg.CloseWeight, excluded, null, cfg.ExactWeight);
+            }
+
+            if (cfg.ExtraDirs is { Length: > 0 })
+            {
+                for (int si = 0; si < cfg.ExtraDirs.Length; si++)
+                {
+                    ExtraSourceSpec spec = cfg.ExtraDirs[si];
+                    double ws = EffectiveExtraWeight(d, spec.Weight, cfg);
+                    AppendTrackedLabeledRows(tracked, spec.Dir, $"extraDir{si + 1}", spec.Prefixes, Split.Train, d, cfg.MaxPerDiscs, (float)ws, cfg.CloseWeight, excluded, null, cfg.ExactWeight);
+                }
             }
         }
 
-        bool hasW = cfg.CloseWeight > 0 || cfg.ExtraDataDir2 is not null || Math.Abs(cfg.ExtraWeight - 1.0) > 1e-6;
+        List<ScalarRow> rows = FinalizeScalarRows(tracked, cfg.DedupBest, null);
+        bool hasW = cfg.CloseWeight > 0 || cfg.ExactWeight.HasValue || cfg.ExtraDataDir2 is not null || (cfg.ExtraDirs is { Length: > 0 }) || Math.Abs(cfg.ExtraWeight - 1.0) > 1e-6;
         return EncodeScalarRows(folded, rows, hasWeights: hasW, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
     }
 
-    internal static Encoded LoadTrainEncoded(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg)
+    internal static List<ScalarRow> LoadTrainScalarRows(int[] trainDiscs, TrainConfig cfg, out bool hasWeights, StageLedger? ledger = null)
     {
         if (cfg.LabDataDir is not null)
         {
-            var rows = new List<ScalarRow>();
+            var tracked = new List<TrackedScalarRow>();
             foreach (int d in trainDiscs)
             {
-                HashSet<ulong>? excluded = LoadExcludedHashes(cfg.DataDir, d, cfg.ExcludeSplits);
-                AppendLabeledRows(rows, cfg.LabDataDir, cfg.LabPrefixes, Split.Train, d, cfg.MaxPerDiscs, 1.0f, cfg.CloseWeight, excluded);
+                HashSet<BoardKey>? excluded = LoadExcludedBoards(cfg.DataDir, d, cfg.ExcludeSplits, cfg.ExcludedBoards);
+                AppendTrackedLabeledRows(tracked, cfg.LabDataDir, "lab", cfg.LabPrefixes, Split.Train, d, cfg.MaxPerDiscs, 1.0f, cfg.CloseWeight, excluded, ledger, cfg.ExactWeight);
             }
 
-            return EncodeScalarRows(folded, rows, hasWeights: cfg.CloseWeight > 0, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+            hasWeights = cfg.CloseWeight > 0 || cfg.ExactWeight.HasValue;
+            return FinalizeScalarRows(tracked, cfg.DedupBest, ledger);
         }
 
-        if (cfg.ExtraDataDir is null && cfg.ExtraDataDir2 is null && cfg.CloseWeight <= 0 && !cfg.ExcludeSplits)
+        bool hasExtras = cfg.ExtraDataDir is not null || cfg.ExtraDataDir2 is not null || cfg.ExtraDirs is { Length: > 0 };
+        if (!hasExtras && cfg.CloseWeight <= 0 && !cfg.ExcludeSplits && cfg.ExcludedBoards is null && !cfg.DedupBest
+            && Math.Abs(cfg.BgWeight - 1.0) <= 1e-6 && !cfg.ExactWeight.HasValue && !cfg.PreserveRefMass)
         {
             Sample[] raw = trainDiscs.SelectMany(d => TrainingData.Load(cfg.DataDir, Split.Train, d, cfg.MaxPerDiscs)).ToArray();
-            return Encode(folded, raw, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+            if (ledger is not null)
+            {
+                ledger.RowsRead += raw.Length;
+                ledger.RowsKept += raw.Length;
+                ledger.ScalarMass += raw.Length;
+                ledger.KeptBySource["bg"] = ledger.KeptBySource.GetValueOrDefault("bg") + raw.Length;
+                ledger.KeptByKind["Background"] = ledger.KeptByKind.GetValueOrDefault("Background") + raw.Length;
+            }
+
+            hasWeights = false;
+            var plain = new List<ScalarRow>(raw.Length);
+            foreach (Sample s in raw) plain.Add(new ScalarRow(s.Own, s.Opponent, s.Score, 1.0f));
+            return plain;
         }
 
-        var blended = new List<ScalarRow>();
-        bool anyWeightDiff = cfg.CloseWeight > 0 || cfg.LateWeight.HasValue || cfg.ExtraDataDir2 is not null || Math.Abs(cfg.ExtraWeight - 1.0) > 1e-6;
+        var blended = new List<TrackedScalarRow>();
+        bool anyWeightDiff = cfg.CloseWeight > 0 || cfg.LateWeight.HasValue || cfg.ExtraDataDir2 is not null
+            || (cfg.ExtraDirs is { Length: > 0 }) || Math.Abs(cfg.ExtraWeight - 1.0) > 1e-6
+            || Math.Abs(cfg.BgWeight - 1.0) > 1e-6 || cfg.ExactWeight.HasValue || cfg.PreserveRefMass;
+        double refMass = 0;
         foreach (int d in trainDiscs)
         {
-            HashSet<ulong>? excluded = LoadExcludedHashes(cfg.DataDir, d, cfg.ExcludeSplits);
+            HashSet<BoardKey>? excluded = LoadExcludedBoards(cfg.DataDir, d, cfg.ExcludeSplits, cfg.ExcludedBoards);
+            bool exactBg = d >= cfg.ExactBgStart;
+            double? effExactW = exactBg ? null : cfg.ExactWeight;
+            float effBgW = exactBg ? 1.0f : (float)cfg.BgWeight;
             foreach (Sample s in TrainingData.Load(cfg.DataDir, Split.Train, d, cfg.MaxPerDiscs))
             {
-                if (excluded is not null && excluded.Contains(TrainingData.CanonicalBoardHash(s.Own, s.Opponent)))
+                if (ledger is not null) ledger.RowsRead++;
+                if (excluded is not null && excluded.Contains(BoardKey.Of(s.Own, s.Opponent)))
                 {
+                    if (ledger is not null) ledger.RowsExcluded++;
                     continue;
                 }
 
-                blended.Add(new ScalarRow(s.Own, s.Opponent, s.Score, ApplyCloseWeight(1.0f, s.Score, cfg.CloseWeight)));
+                float w = ApplyCloseWeight(effBgW, s.Score, cfg.CloseWeight);
+                blended.Add(new TrackedScalarRow(s.Own, s.Opponent, s.Score, w, 1, 0, "bg", "Background"));
+                refMass += cfg.RefMassBg;
             }
 
             if (cfg.ExtraDataDir is not null)
             {
-                double w1 = EffectiveExtraWeight(d, cfg.ExtraWeight, cfg);
-                AppendLabeledRows(blended, cfg.ExtraDataDir, cfg.ExtraPrefixes, Split.Train, d, cfg.MaxPerDiscs, (float)w1, cfg.CloseWeight, excluded);
+                int before = blended.Count;
+                double w1 = exactBg ? 1.0 : EffectiveExtraWeight(d, cfg.ExtraWeight, cfg);
+                AppendTrackedLabeledRows(blended, cfg.ExtraDataDir, "extra1", cfg.ExtraPrefixes, Split.Train, d, cfg.MaxPerDiscs, (float)w1, cfg.CloseWeight, excluded, ledger, effExactW);
+                refMass += (blended.Count - before) * cfg.RefMassExtra1;
             }
 
             if (cfg.ExtraDataDir2 is not null && cfg.ExtraPrefixes2 is { Length: > 0 })
             {
-                double w2 = EffectiveExtraWeight(d, cfg.ExtraWeight2, cfg);
-                AppendLabeledRows(blended, cfg.ExtraDataDir2, cfg.ExtraPrefixes2, Split.Train, d, cfg.MaxPerDiscs, (float)w2, cfg.CloseWeight, excluded);
+                int before = blended.Count;
+                double w2 = exactBg ? 1.0 : EffectiveExtraWeight(d, cfg.ExtraWeight2, cfg);
+                AppendTrackedLabeledRows(blended, cfg.ExtraDataDir2, "extra2", cfg.ExtraPrefixes2, Split.Train, d, cfg.MaxPerDiscs, (float)w2, cfg.CloseWeight, excluded, ledger, effExactW);
+                refMass += (blended.Count - before) * cfg.RefMassExtra2;
+            }
+
+            if (cfg.ExtraDirs is { Length: > 0 })
+            {
+                for (int si = 0; si < cfg.ExtraDirs.Length; si++)
+                {
+                    int before = blended.Count;
+                    ExtraSourceSpec spec = cfg.ExtraDirs[si];
+                    double ws = exactBg ? 1.0 : EffectiveExtraWeight(d, spec.Weight, cfg);
+                    AppendTrackedLabeledRows(blended, spec.Dir, $"extraDir{si + 1}", spec.Prefixes, Split.Train, d, cfg.MaxPerDiscs, (float)ws, cfg.CloseWeight, excluded, ledger, effExactW);
+                    refMass += (blended.Count - before) * spec.Weight;
+                }
             }
         }
 
-        return EncodeScalarRows(folded, blended, hasWeights: anyWeightDiff, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+        List<ScalarRow> finalized = FinalizeScalarRows(blended, cfg.DedupBest, ledger);
+        if (cfg.PreserveRefMass && finalized.Count > 0 && refMass > 0)
+        {
+            double actualMass = 0;
+            for (int i = 0; i < finalized.Count; i++) actualMass += finalized[i].Weight;
+            if (actualMass > 0)
+            {
+                double scale = refMass / actualMass;
+                for (int i = 0; i < finalized.Count; i++)
+                {
+                    finalized[i] = finalized[i] with { Weight = (float)(finalized[i].Weight * scale) };
+                }
+
+                if (ledger is not null)
+                {
+                    ledger.ScalarMass = refMass;
+                    ledger.MassScale = scale;
+                }
+
+                if (Math.Abs(scale - 1.0) > 1e-6)
+                {
+                    anyWeightDiff = true;
+                }
+            }
+        }
+
+        hasWeights = anyWeightDiff;
+        return finalized;
     }
 
-    internal static Encoded LoadValidationEncoded(FoldedIndex folded, int[] ownDiscs, TrainConfig cfg)
+    internal static Encoded LoadTrainEncoded(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg, StageLedger? ledger = null)
+    {
+        List<ScalarRow> rows = LoadTrainScalarRows(trainDiscs, cfg, out bool hasWeights, ledger);
+        return EncodeScalarRows(folded, rows, hasWeights, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+    }
+
+    internal static List<ScalarRow> LoadValidationScalarRows(int[] ownDiscs, TrainConfig cfg)
     {
         if (cfg.ValLabDir is not null)
         {
+            string[] valDirs = cfg.ValLabDir.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var rows = new List<ScalarRow>();
             string[] prefixes = SplitCsv(cfg.ValLabPrefix);
+            if (valDirs.Length > 1)
+            {
+                foreach (string vd in valDirs)
+                {
+                    if (!Directory.Exists(vd))
+                    {
+                        throw new DirectoryNotFoundException($"--val-lab-data folder does not exist: {vd}");
+                    }
+                }
+            }
+
             foreach (int d in ownDiscs)
             {
-                HashSet<ulong>? excluded = LoadExcludedHashes(cfg.DataDir, d, cfg.ExcludeSplits);
+                HashSet<BoardKey>? excluded = LoadExcludedBoards(cfg.DataDir, d, cfg.ExcludeSplits, cfg.ExcludedBoards);
                 int before = rows.Count;
-                AppendLabeledRows(rows, cfg.ValLabDir, prefixes, Split.Validation, d, cfg.MaxPerDiscs, 1.0f, 0.0, excluded);
+                if (valDirs.Length == 1)
+                {
+                    AppendLabeledRows(rows, valDirs[0], prefixes, Split.Validation, d, cfg.MaxPerDiscs, 1.0f, 0.0, excluded);
+                }
+                else
+                {
+                    var tracked = new List<TrackedScalarRow>();
+                    for (int vi = 0; vi < valDirs.Length; vi++)
+                    {
+                        AppendTrackedLabeledRows(tracked, valDirs[vi], $"valDir{vi + 1}", prefixes, Split.Validation, d, cfg.MaxPerDiscs, 1.0f, 0.0, excluded, null);
+                    }
+
+                    rows.AddRange(FinalizeScalarRows(tracked, dedupBest: true, ledger: null));
+                }
+
                 if (rows.Count - before < 50 && Directory.Exists(cfg.DataDir))
                 {
                     foreach (Sample s in TrainingData.Load(cfg.DataDir, Split.Validation, d, cfg.MaxPerDiscs))
                     {
-                        if (excluded is not null && excluded.Contains(TrainingData.CanonicalBoardHash(s.Own, s.Opponent)))
+                        if (excluded is not null && excluded.Contains(BoardKey.Of(s.Own, s.Opponent)))
                         {
                             continue;
                         }
@@ -639,7 +958,7 @@ internal static class TrainCommand
                 }
             }
 
-            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+            return rows;
         }
 
         if (cfg.LabDataDir is not null)
@@ -648,15 +967,80 @@ internal static class TrainCommand
             string valPrefix = cfg.LabPrefixes.FirstOrDefault(p => p != "sib") ?? "new";
             foreach (int d in ownDiscs)
             {
-                HashSet<ulong>? excluded = LoadExcludedHashes(cfg.DataDir, d, cfg.ExcludeSplits);
+                HashSet<BoardKey>? excluded = LoadExcludedBoards(cfg.DataDir, d, cfg.ExcludeSplits, cfg.ExcludedBoards);
                 AppendLabeledRows(rows, cfg.LabDataDir, [valPrefix], Split.Validation, d, cfg.MaxPerDiscs, 1.0f, 0.0, excluded);
             }
 
-            return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+            return rows;
         }
 
         Sample[] raw = ownDiscs.SelectMany(d => TrainingData.Load(cfg.DataDir, Split.Validation, d, cfg.MaxPerDiscs)).ToArray();
-        return Encode(folded, raw, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+        var plain = new List<ScalarRow>(raw.Length);
+        foreach (Sample s in raw) plain.Add(new ScalarRow(s.Own, s.Opponent, s.Score, 1.0f));
+        return plain;
+    }
+
+    internal static Encoded LoadValidationEncoded(FoldedIndex folded, int[] ownDiscs, TrainConfig cfg)
+    {
+        List<ScalarRow> rows = LoadValidationScalarRows(ownDiscs, cfg);
+        return EncodeScalarRows(folded, rows, hasWeights: false, cfg.Mobility, cfg.Workers, cfg.Mobility2D);
+    }
+
+    private static void AppendTrackedLabeledRows(
+        List<TrackedScalarRow> dest,
+        string dir,
+        string sourceLabel,
+        string[] prefixes,
+        Split split,
+        int d,
+        int maxPerDiscs,
+        float weight,
+        double closeWeight,
+        HashSet<BoardKey>? excluded,
+        StageLedger? ledger,
+        double? exactWeight = null)
+    {
+        foreach (string prefix in prefixes)
+        {
+            string srcTag = $"{sourceLabel}:{prefix}";
+            if (prefix == "sib")
+            {
+                foreach (SiblingGroup g in LabeledData.ReadAllSibShards(dir, "sib", split, d))
+                {
+                    foreach (LabeledSample c in g.Children)
+                    {
+                        if (ledger is not null) ledger.RowsRead++;
+                        if (excluded is not null && excluded.Contains(BoardKey.Of(c.Own, c.Opponent)))
+                        {
+                            if (ledger is not null) ledger.RowsExcluded++;
+                            continue;
+                        }
+
+                        float sc = (float)c.ScoreDiscs;
+                        float baseW = exactWeight.HasValue && c.Kind == LabeledKind.ExactEndgame ? (float)exactWeight.Value : weight;
+                        float w = ApplyCloseWeight(baseW, sc, closeWeight);
+                        dest.Add(new TrackedScalarRow(c.Own, c.Opponent, sc, w, PriorityOf(c.Kind), c.Depth, srcTag, c.Kind.ToString()));
+                    }
+                }
+            }
+            else
+            {
+                foreach (LabeledSample s in LabeledData.ReadAllShards(dir, prefix, split, d, maxPerDiscs))
+                {
+                    if (ledger is not null) ledger.RowsRead++;
+                    if (excluded is not null && excluded.Contains(BoardKey.Of(s.Own, s.Opponent)))
+                    {
+                        if (ledger is not null) ledger.RowsExcluded++;
+                        continue;
+                    }
+
+                    float sc = (float)s.ScoreDiscs;
+                    float baseW = exactWeight.HasValue && s.Kind == LabeledKind.ExactEndgame ? (float)exactWeight.Value : weight;
+                    float w = ApplyCloseWeight(baseW, sc, closeWeight);
+                    dest.Add(new TrackedScalarRow(s.Own, s.Opponent, sc, w, PriorityOf(s.Kind), s.Depth, srcTag, s.Kind.ToString()));
+                }
+            }
+        }
     }
 
     internal static void AppendLabeledRows(
@@ -668,18 +1052,17 @@ internal static class TrainCommand
         int maxPerDiscs,
         float weight,
         double closeWeight = 0.0,
-        HashSet<ulong>? excluded = null)
+        HashSet<BoardKey>? excluded = null)
     {
         foreach (string prefix in prefixes)
         {
             if (prefix == "sib")
             {
-                // Sibling children are stored in child-to-move discs = parentDiscs + 1, so `d` here matches ChildDiscs!
                 foreach (SiblingGroup g in LabeledData.ReadAllSibShards(dir, "sib", split, d))
                 {
                     foreach (LabeledSample c in g.Children)
                     {
-                        if (excluded is not null && excluded.Contains(TrainingData.CanonicalBoardHash(c.Own, c.Opponent)))
+                        if (excluded is not null && excluded.Contains(BoardKey.Of(c.Own, c.Opponent)))
                         {
                             continue;
                         }
@@ -693,7 +1076,7 @@ internal static class TrainCommand
             {
                 foreach (LabeledSample s in LabeledData.ReadAllShards(dir, prefix, split, d, maxPerDiscs))
                 {
-                    if (excluded is not null && excluded.Contains(TrainingData.CanonicalBoardHash(s.Own, s.Opponent)))
+                    if (excluded is not null && excluded.Contains(BoardKey.Of(s.Own, s.Opponent)))
                     {
                         continue;
                     }
@@ -715,7 +1098,97 @@ internal static class TrainCommand
         public required int SkippedTies { get; init; }
     }
 
-    internal static SiblingPairData? LoadSiblingPairData(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg)
+    internal static List<SiblingPair> BuildParentPairs(
+        SiblingGroup g,
+        int baseIdx,
+        double baseLambda,
+        double pairMinGap,
+        double pairFocus,
+        string pairFocusNorm,
+        out int skippedTies)
+    {
+        skippedTies = 0;
+        var result = new List<SiblingPair>();
+        if (g.Children.Length < 2)
+        {
+            return result;
+        }
+
+        double bestParentScore = double.NegativeInfinity;
+        for (int i = 0; i < g.Children.Length; i++)
+        {
+            double ps = -g.Children[i].ScoreDiscs;
+            if (ps > bestParentScore) bestParentScore = ps;
+        }
+
+        var retained = new List<(int A, int B, float DiffTarget, double RawLambda)>();
+        double focusMult = pairFocusNorm == "parent"
+            ? (pairFocus > 1.0 ? pairFocus : 2.0)
+            : pairFocus;
+
+        for (int a = 0; a < g.Children.Length; a++)
+        {
+            for (int b = a + 1; b < g.Children.Length; b++)
+            {
+                double gap = Math.Abs(g.Children[a].ScoreDiscs - g.Children[b].ScoreDiscs);
+                double minGap = Math.Max(pairMinGap, (g.Children[a].UncertaintyCenti + g.Children[b].UncertaintyCenti) / 100.0);
+                if (gap <= minGap)
+                {
+                    skippedTies++;
+                    continue;
+                }
+
+                double sA = -g.Children[a].ScoreDiscs;
+                double sB = -g.Children[b].ScoreDiscs;
+                double lam = baseLambda;
+                if (pairFocusNorm == "parent")
+                {
+                    bool focused = Math.Min(bestParentScore - sA, bestParentScore - sB) <= 4.0
+                        && Math.Abs(sA - sB) <= 6.0;
+                    if (focused)
+                    {
+                        lam *= focusMult;
+                    }
+                }
+                else if (pairFocus > 1.0)
+                {
+                    bool nearBest = sA >= bestParentScore - 4.0 || sB >= bestParentScore - 4.0;
+                    if (nearBest)
+                    {
+                        lam *= pairFocus;
+                    }
+                }
+
+                float diffTarget = (float)(g.Children[a].ScoreDiscs - g.Children[b].ScoreDiscs);
+                retained.Add((baseIdx + a, baseIdx + b, diffTarget, lam));
+            }
+        }
+
+        if (retained.Count == 0)
+        {
+            return result;
+        }
+
+        double scale = 1.0;
+        if (pairFocusNorm == "parent")
+        {
+            double origSum = retained.Count * baseLambda;
+            double rawSum = retained.Sum(r => r.RawLambda);
+            if (rawSum > 0)
+            {
+                scale = origSum / rawSum;
+            }
+        }
+
+        foreach (var r in retained)
+        {
+            result.Add(new SiblingPair(r.A, r.B, r.DiffTarget, (float)(r.RawLambda * scale)));
+        }
+
+        return result;
+    }
+
+    internal static SiblingPairData? LoadSiblingPairData(FoldedIndex folded, int[] trainDiscs, TrainConfig cfg, StageLedger? ledger = null)
     {
         var childRows = new List<ScalarRow>();
         var pairs = new List<SiblingPair>();
@@ -726,63 +1199,61 @@ internal static class TrainCommand
             if (dir is null) return;
             foreach (int d in trainDiscs)
             {
-                HashSet<ulong>? excluded = LoadExcludedHashes(cfg.DataDir, d, cfg.ExcludeSplits);
+                HashSet<BoardKey>? excluded = LoadExcludedBoards(cfg.DataDir, d, cfg.ExcludeSplits, cfg.ExcludedBoards);
                 foreach (SiblingGroup g in LabeledData.ReadAllSibShards(dir, prefix, Split.Train, d))
                 {
+                    if (ledger is not null) ledger.SibGroupsRead++;
                     if (g.Children.Length < 2)
                     {
+                        if (ledger is not null) ledger.SibGroupsDropped++;
                         continue;
                     }
 
-                    if (excluded is not null && g.Children.Any(c => excluded.Contains(TrainingData.CanonicalBoardHash(c.Own, c.Opponent))))
+                    if (excluded is not null && g.Children.Any(c => excluded.Contains(BoardKey.Of(c.Own, c.Opponent))))
                     {
+                        if (ledger is not null) ledger.SibGroupsDropped++;
                         continue;
                     }
 
                     int baseIdx = childRows.Count;
-                    double bestParentScore = double.NegativeInfinity;
                     for (int i = 0; i < g.Children.Length; i++)
                     {
                         LabeledSample c = g.Children[i];
                         childRows.Add(new ScalarRow(c.Own, c.Opponent, (float)c.ScoreDiscs, 1.0f));
-                        double ps = -c.ScoreDiscs;
-                        if (ps > bestParentScore) bestParentScore = ps;
                     }
 
                     double baseLambda = cfg.PairWeight * dirScale / Math.Max(1, g.Children.Length - 1);
-                    for (int a = 0; a < g.Children.Length; a++)
+                    List<SiblingPair> groupPairs = BuildParentPairs(
+                        g, baseIdx, baseLambda, cfg.PairMinGap, cfg.PairFocus, cfg.PairFocusNorm, out int groupSkipped);
+                    skippedTies += groupSkipped;
+                    if (groupPairs.Count == 0)
                     {
-                        for (int b = a + 1; b < g.Children.Length; b++)
-                        {
-                            double gap = Math.Abs(g.Children[a].ScoreDiscs - g.Children[b].ScoreDiscs);
-                            double minGap = Math.Max(cfg.PairMinGap, (g.Children[a].UncertaintyCenti + g.Children[b].UncertaintyCenti) / 100.0);
-                            if (gap <= minGap)
-                            {
-                                skippedTies++;
-                                continue;
-                            }
-
-                            double lam = baseLambda;
-                            if (cfg.PairFocus > 1.0)
-                            {
-                                bool nearBest = (-g.Children[a].ScoreDiscs >= bestParentScore - 4.0)
-                                             || (-g.Children[b].ScoreDiscs >= bestParentScore - 4.0);
-                                if (nearBest)
-                                {
-                                    lam *= cfg.PairFocus;
-                                }
-                            }
-
-                            float diffTarget = (float)(g.Children[a].ScoreDiscs - g.Children[b].ScoreDiscs);
-                            pairs.Add(new SiblingPair(baseIdx + a, baseIdx + b, diffTarget, (float)lam));
-                        }
+                        if (ledger is not null) ledger.SibGroupsDropped++;
+                        continue;
                     }
+
+                    if (ledger is not null)
+                    {
+                        ledger.SibGroupsKept++;
+                        ledger.PairsKept += groupPairs.Count;
+                        foreach (SiblingPair gp in groupPairs) ledger.PairMass += gp.Lambda;
+                    }
+
+                    pairs.AddRange(groupPairs);
                 }
             }
         }
 
         AppendDir(cfg.SiblingsDir, cfg.SibPrefix, 1.0);
-        AppendDir(cfg.SiblingsDir2, cfg.SibPrefix2, cfg.ExtraDataDir2 is not null && cfg.ExtraWeight > 0 ? Math.Max(1.0, cfg.ExtraWeight2 / cfg.ExtraWeight) : 1.0);
+        double scale2 = cfg.SibScale2 ?? (cfg.ExtraDataDir2 is not null && cfg.ExtraWeight > 0 ? Math.Max(1.0, cfg.ExtraWeight2 / cfg.ExtraWeight) : 1.0);
+        AppendDir(cfg.SiblingsDir2, cfg.SibPrefix2, scale2);
+        if (cfg.SiblingsDirs is { Length: > 0 })
+        {
+            foreach (SibSourceSpec spec in cfg.SiblingsDirs)
+            {
+                AppendDir(spec.Dir, spec.Prefix, spec.Scale);
+            }
+        }
 
         if (pairs.Count == 0)
         {
@@ -827,6 +1298,63 @@ internal static class TrainCommand
 
     private static string[] SplitCsv(string text) =>
         text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    internal static SibSourceSpec[] ParseSiblingsDirs(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        var list = new List<SibSourceSpec>();
+        foreach (string rawSpec in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string[] parts = rawSpec.Split('|', StringSplitOptions.TrimEntries);
+            string dir = parts[0];
+            if (!Directory.Exists(dir))
+            {
+                throw new DirectoryNotFoundException($"--siblings-dirs folder does not exist: {dir}");
+            }
+
+            string prefix = parts.Length >= 2 && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1] : "sib";
+            double scale = parts.Length >= 3 && !string.IsNullOrWhiteSpace(parts[2])
+                ? double.Parse(parts[2], CultureInfo.InvariantCulture)
+                : 1.0;
+            if (scale < 0)
+            {
+                throw new ArgumentException($"--siblings-dirs scale must be non-negative: {rawSpec}");
+            }
+
+            list.Add(new SibSourceSpec(dir, prefix, scale));
+        }
+
+        return list.ToArray();
+    }
+
+    private static double[] ParseRefMassWeights(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [1.0, 4.0, 8.0];
+        }
+
+        string[] parts = SplitCsv(text);
+        if (parts.Length != 3)
+        {
+            throw new ArgumentException("--ref-mass-weights must have 3 comma-separated non-negative numbers (bg,extra1,extra2).");
+        }
+
+        var w = new double[3];
+        for (int i = 0; i < 3; i++)
+        {
+            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out w[i]) || w[i] < 0)
+            {
+                throw new ArgumentException($"Invalid --ref-mass-weights value: '{parts[i]}'.");
+            }
+        }
+
+        return w;
+    }
 
     /// <summary>
     /// Positions as their folded weight numbers and scores.
@@ -887,7 +1415,7 @@ internal static class TrainCommand
         return encoded;
     }
 
-    private static Encoded EncodeScalarRows(FoldedIndex folded, List<ScalarRow> rows, bool hasWeights, bool mobility, int workers, bool mobility2d = false)
+    internal static Encoded EncodeScalarRows(FoldedIndex folded, List<ScalarRow> rows, bool hasWeights, bool mobility, int workers, bool mobility2d = false)
     {
         int patternFeatures = folded.Set.FeatureCount;
         int[] featureBase = BuildFeatureBase(folded, mobility, mobility2d);
@@ -961,6 +1489,47 @@ internal static class TrainCommand
         return appear;
     }
 
+    internal static double[] ComputePairNormDiagonal(int count, SiblingPairData sibData, bool[]? skipFeatureMask = null)
+    {
+        var diag = new double[count];
+        Encoded ch = sibData.Children;
+        int[] chFb = ch.FeatureBase;
+        int chFeat = ch.Features;
+        var deltaScratch = new int[count];
+        var touched = new int[chFeat * 2];
+
+        foreach (SiblingPair p in sibData.Pairs)
+        {
+            ReadOnlySpan<ushort> rowA = ch.Row(p.ChildA);
+            ReadOnlySpan<ushort> rowB = ch.Row(p.ChildB);
+            int touchedCount = 0;
+            for (int f = 0; f < chFeat; f++)
+            {
+                if (skipFeatureMask is not null && skipFeatureMask[f]) continue;
+                int ia = chFb[f] + rowA[f];
+                int ib = chFb[f] + rowB[f];
+                if (ia == ib) continue;
+                if (deltaScratch[ia] == 0) touched[touchedCount++] = ia;
+                deltaScratch[ia]++;
+                if (deltaScratch[ib] == 0) touched[touchedCount++] = ib;
+                deltaScratch[ib]--;
+            }
+
+            for (int t = 0; t < touchedCount; t++)
+            {
+                int idx = touched[t];
+                int d = deltaScratch[idx];
+                deltaScratch[idx] = 0;
+                if (d != 0)
+                {
+                    diag[idx] += p.Lambda * (double)d * d;
+                }
+            }
+        }
+
+        return diag;
+    }
+
     internal static (double[] Weights, double[] RawWeights, int[] Appear, Fit Fit) Fit1(
         int count,
         Encoded train,
@@ -969,13 +1538,24 @@ internal static class TrainCommand
         TrainConfig cfg,
         double[]? initialWeights = null,
         (double[] Mu, int[] Support)? parityPrior = null,
-        bool[]? skipFeatureMask = null)
+        bool[]? skipFeatureMask = null,
+        int mob2dStart = -1,
+        int mob2dEnd = -1)
     {
         int workers = cfg.Workers;
         int loops = cfg.Loops;
         double rate = cfg.Rate;
         double prior = parityPrior.HasValue ? cfg.ParityPrior : cfg.Prior;
-        int mob2dStart = cfg.Mobility2D ? count - EvalWeights.Mobility2DResidualsPerStage : count;
+        if (cfg.Mobility2D && mob2dStart < 0)
+        {
+            mob2dStart = count - EvalWeights.Mobility2DResidualsPerStage;
+            mob2dEnd = count;
+        }
+        else if (!cfg.Mobility2D)
+        {
+            mob2dStart = -1;
+            mob2dEnd = -1;
+        }
         double mob2dPrior = cfg.Mob2dPrior;
         int patience = cfg.Patience;
         int minAppear = cfg.MinAppear;
@@ -1007,27 +1587,13 @@ internal static class TrainCommand
             }
         }
 
-        // Optionally include exact pairwise Hessian diagonal (lambda for differing child features) in effectiveAppear.
+        // Exact pairwise Hessian diagonal: lambda * (countA[w] - countB[w])^2 across folded weights.
         if (sibData is not null && cfg.PairNorm)
         {
-            Encoded ch = sibData.Children;
-            int[] chFb = ch.FeatureBase;
-            int chFeat = ch.Features;
-            foreach (SiblingPair p in sibData.Pairs)
+            double[] pairDiag = ComputePairNormDiagonal(count, sibData, skipFeatureMask);
+            for (int idx = 0; idx < count; idx++)
             {
-                ReadOnlySpan<ushort> rowA = ch.Row(p.ChildA);
-                ReadOnlySpan<ushort> rowB = ch.Row(p.ChildB);
-                for (int f = 0; f < chFeat; f++)
-                {
-                    if (skipFeatureMask is not null && skipFeatureMask[f]) continue;
-                    int ia = chFb[f] + rowA[f];
-                    int ib = chFb[f] + rowB[f];
-                    if (ia != ib)
-                    {
-                        effectiveAppear[ia] += p.Lambda;
-                        effectiveAppear[ib] += p.Lambda;
-                    }
-                }
+                effectiveAppear[idx] += pairDiag[idx];
             }
         }
 
@@ -1054,10 +1620,12 @@ internal static class TrainCommand
         double bestMae = 0;
         int sinceBest = 0;
         int loop;
+        int adamStep = 0;
         double step = rate;
 
         for (loop = 1; loop <= loops && step >= rate / 64; loop++)
         {
+            adamStep++;
             Array.Clear(errors);
             Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, worker =>
             {
@@ -1177,8 +1745,8 @@ internal static class TrainCommand
 
             double trainMae = Enumerable.Range(0, workers).Sum(w => errors[2 * w + 1]) / Math.Max(1.0, totalTrainWeight);
 
-            double correction1 = 1 - Math.Pow(Beta1, loop);
-            double correction2 = 1 - Math.Pow(Beta2, loop);
+            double correction1 = 1 - Math.Pow(Beta1, adamStep);
+            double correction2 = 1 - Math.Pow(Beta2, adamStep);
             Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, worker =>
             {
                 int first = count * worker / workers;
@@ -1197,7 +1765,7 @@ internal static class TrainCommand
                     }
 
                     double effApp = effectiveAppear[index];
-                    double effPrior = index >= mob2dStart ? scaledMob2dPrior : scaledPrior;
+                    double effPrior = (mob2dStart >= 0 && index >= mob2dStart && index < mob2dEnd) ? scaledMob2dPrior : scaledPrior;
                     double targetPrior = muArr is not null ? weights[index] - muArr[index] : weights[index];
                     double gradient = -(total - effPrior * targetPrior) / (effApp + effPrior);
                     m[index] = Beta1 * m[index] + (1 - Beta1) * gradient;
@@ -1216,7 +1784,8 @@ internal static class TrainCommand
             });
 
             (double mse, double mae) = Error(weights, validation, workers, errors, clipPred, skipFeatureMask);
-            if (mse < bestMse)
+            bool improved = mse < bestMse;
+            if (improved)
             {
                 bestMse = mse;
                 bestMae = mae;
@@ -1237,6 +1806,8 @@ internal static class TrainCommand
                 if (resetAdam)
                 {
                     Array.Clear(m);
+                    Array.Clear(v);
+                    adamStep = 0;
                 }
             }
         }

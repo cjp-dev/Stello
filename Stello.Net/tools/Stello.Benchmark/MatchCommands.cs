@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Stello.BookTool;
@@ -34,13 +35,21 @@ internal static class MatchCommands
         string sideBText = options.Text("b") ?? throw new ArgumentException("Give side B with --b, e.g. --b time-ms=200.");
         MatchSide a = ParseSide(sideAText);
         MatchSide b = ParseSide(sideBText);
-        List<string> starts = LoadStarts(options.Text("starts"));
+        string? startsArg = options.Text("starts");
+        string resolvedStartsPath = Path.GetFullPath(startsArg ?? Program.DataFile("starts-v6.txt"));
+        string startsFileSha256 = FileSha256(resolvedStartsPath);
+        List<string> starts = LoadStarts(startsArg);
         starts = starts.Take(options.Number("max-starts", starts.Count, 1, int.MaxValue)).ToList();
         int workers = WorkerCount(options, a, b, ProcessorTopology.PhysicalCores);
         string name = options.Text("name") ?? $"{FileName(a.Name)}_vs_{FileName(b.Name)}";
         string basePath = Path.Combine(folder, $"match_{name}");
         string gamesPath = basePath + ".games.jsonl";
-        var settings = MatchRunSettings.Create(sideAText, sideBText, starts);
+        string? engineDllSha256 = (UsesCurrentNativeStello(sideAText) || UsesCurrentNativeStello(sideBText))
+            ? ResolveStagedNativeDllSha256()
+            : null;
+        string? evalASha256 = ResolveSideEvalSha256(sideAText);
+        string? evalBSha256 = ResolveSideEvalSha256(sideBText);
+        var settings = MatchRunSettings.Create(sideAText, sideBText, starts, engineDllSha256, evalASha256, evalBSha256);
         using MatchJournal journal = options.Flag("resume")
             ? MatchJournal.Resume(gamesPath, settings, starts)
             : MatchJournal.Create(gamesPath, settings, starts);
@@ -80,7 +89,13 @@ internal static class MatchCommands
             return 2;
         }
 
-        var report = MatchReport.Of(a, b, pairs, clock.Elapsed);
+        var report = MatchReport.Of(
+            a, b, pairs, clock.Elapsed,
+            startsFile: resolvedStartsPath,
+            startsSha256: startsFileSha256,
+            engineDllSha256: engineDllSha256,
+            evalASha256: evalASha256,
+            evalBSha256: evalBSha256);
         string markdown = report.Markdown(completed);
         Console.WriteLine();
         Console.WriteLine(markdown);
@@ -568,6 +583,85 @@ internal static class MatchCommands
             Description: $"Stello {resolved.VersionText} (C++), {description}, SHA-256 {resolved.Hash}");
     }
 
+    internal static string FileSha256(string path)
+    {
+        using FileStream stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    internal static string? ResolveStagedNativeDllSha256()
+    {
+        string fileName = OperatingSystem.IsWindows()
+            ? "stello_engine.dll"
+            : OperatingSystem.IsMacOS()
+                ? "libstello_engine.dylib"
+                : "libstello_engine.so";
+        string path = Path.Combine(AppContext.BaseDirectory, fileName);
+        return File.Exists(path) ? FileSha256(path) : null;
+    }
+
+    internal static bool UsesCurrentNativeStello(string sideText)
+    {
+        string engine = "stello";
+        foreach (string part in sideText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] kv = part.Split('=', 2, StringSplitOptions.TrimEntries);
+            if (kv.Length == 2 && kv[0] == "engine")
+            {
+                engine = kv[1];
+            }
+        }
+
+        return engine == "stello";
+    }
+
+    internal static string? ResolveSideEvalSha256(string sideText)
+    {
+        string engine = "stello";
+        string? evalFile = null;
+        foreach (string part in sideText.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] kv = part.Split('=', 2, StringSplitOptions.TrimEntries);
+            if (kv.Length != 2) continue;
+            if (kv[0] == "engine")
+            {
+                engine = kv[1];
+            }
+            else if (kv[0] == "eval")
+            {
+                evalFile = kv[1];
+            }
+            else if (kv[0] == "opt")
+            {
+                string[] opt = kv[1].Split('=', 2, StringSplitOptions.TrimEntries);
+                if (opt.Length == 2 && opt[0] == "eval")
+                {
+                    evalFile = opt[1];
+                }
+            }
+        }
+
+        if (evalFile is not null)
+        {
+            string full = Path.GetFullPath(evalFile == "default" ? Program.DataFile("stello-eval.bin") : evalFile);
+            return FileSha256(full);
+        }
+
+        return engine == "stello" ? "embedded" : null;
+    }
+
+    private static string FormatEvalDescription(string? evalFile)
+    {
+        if (evalFile is null)
+        {
+            return ", evaluation embedded";
+        }
+
+        string full = Path.GetFullPath(evalFile == "default" ? Program.DataFile("stello-eval.bin") : evalFile);
+        string sha = File.Exists(full) ? FileSha256(full)[..12] : "missing";
+        return $", evaluation {Path.GetFileName(full)} (SHA-256 {sha})";
+    }
+
     private static MatchSide StdLevelStelloSide(string name, SearchLimits limits, int bits, OpeningBook? book, string description,
         string? evalFile, int? softTimePercent, int? probCutPercent, bool ybwc, int level)
     {
@@ -583,9 +677,10 @@ internal static class MatchCommands
         SearchOptions nativeOptions = evalFile is null or "default"
             ? SearchOptions.Default with { SoftTimePercent = softTimePercent, ProbCutPercent = probCutPercent, Selective = selective, Ybwc = ybwc }
             : options;
+        string evalDesc = FormatEvalDescription(evalFile);
         return new(name, limits, bits, book,
             CreatePlayer: () => new StdLevelMatchPlayer(new StelloMatchPlayer(bits, book, nativeOptions), level, gapEval),
-            Description: $"Stello, {description}",
+            Description: $"Stello, {description}{evalDesc}",
             Options: nativeOptions);
     }
 
@@ -610,12 +705,13 @@ internal static class MatchCommands
             Selective = selective,
             Ybwc = ybwc,
         };
+        string evalDesc = FormatEvalDescription(evalFile);
         if (options == SearchOptions.Default)
         {
-            return new MatchSide(name, limits, bits, book, Description: $"Stello, {description}");
+            return new MatchSide(name, limits, bits, book, Description: $"Stello, {description}{evalDesc}");
         }
 
-        string extra = (evalFile is null or "default" ? "" : $", evaluation {Path.GetFileName(evalFile)}")
+        string extra = evalDesc
             + (softTimePercent is null ? "" : $", soft limit {softTimePercent} %")
             + (probCutPercent is null ? "" : $", Multi-ProbCut t = {probCutPercent / 100.0:0.00}")
             + (selective ? "" : ", Multi-ProbCut off")

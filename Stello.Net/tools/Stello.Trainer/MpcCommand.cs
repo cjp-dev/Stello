@@ -20,32 +20,175 @@ internal static class MpcCommand
 
     public static int Run(string[] args) => Run(Options.Parse(args));
 
-    private static Split ResolveMpcSplit(string data, string? splitArg)
+    private static Split ResolveMpcSplit(string data, string? splitArg, int from, int to)
     {
         if (splitArg is not null)
         {
-            return splitArg switch
+            Split explicitSplit = splitArg.ToLowerInvariant() switch
             {
                 "mpc" => Split.Mpc,
                 "test" => Split.Test,
                 _ => throw new ArgumentException("--split must be mpc or test."),
             };
+            if (explicitSplit == Split.Mpc && !HasAnyRows(data, Split.Mpc, from, to))
+            {
+                throw new InvalidDataException(
+                    $"Split.Mpc has 0 rows in '{data}' for discs {from}..{to}. Refusing to fall back to Split.Test.");
+            }
+
+            return explicitSplit;
         }
 
-        for (int d = TrainingData.MinDiscs; d <= TrainingData.MaxDiscs; d++)
+        if (!HasAnyRows(data, Split.Mpc, from, to))
         {
-            if (TrainingData.Count(data, Split.Mpc, d) > 0)
+            throw new InvalidDataException(
+                $"Split.Mpc has 0 rows in '{data}' for discs {from}..{to}. Pass --split test explicitly if you intentionally want Split.Test.");
+        }
+
+        return Split.Mpc;
+    }
+
+    private static bool HasAnyRows(string data, Split split, int from, int to)
+    {
+        for (int d = from; d <= to; d++)
+        {
+            if (TrainingData.Count(data, split, d) > 0)
             {
-                return Split.Mpc;
+                return true;
             }
         }
 
-        return Split.Test;
+        return false;
+    }
+
+    private static HashSet<FamilyRole>? ParseAllowedRoles(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var set = new HashSet<FamilyRole>();
+        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            set.Add(FamilyPartitionManifest.ParseRole(part));
+        }
+
+        return set;
+    }
+
+    private static List<Sample> LoadMpcPositions(
+        string data,
+        Split split,
+        int from,
+        int to,
+        int perDiscs,
+        FamilyPartitionManifest? manifest,
+        HashSet<FamilyRole>? allowedRoles,
+        out long totalEligible)
+    {
+        totalEligible = 0;
+        var positions = new List<Sample>();
+        bool needProv = allowedRoles is not null || manifest is not null;
+
+        for (int discs = from; discs <= to; discs++)
+        {
+            string binPath = Path.Combine(data, TrainingData.FileName(split, discs));
+            if (!File.Exists(binPath))
+            {
+                continue;
+            }
+
+            long totalInFile = TrainingData.Count(data, split, discs);
+            if (totalInFile <= 0)
+            {
+                continue;
+            }
+
+            // When filtering by allowed roles, load all rows (up to 500k) so rare confirmation families are not missed.
+            int cap = needProv ? 500_000 : 50_000;
+            Sample[] raw = TrainingData.Load(data, split, discs, cap);
+            ProvenanceRecord[]? prov = null;
+            if (needProv)
+            {
+                string provPath = ProvenanceRecord.SidecarPath(binPath);
+                prov = ProvenanceRecord.ReadAll(provPath);
+                if (prov.Length != totalInFile)
+                {
+                    throw new InvalidDataException(
+                        $"Provenance sidecar count mismatch for {binPath}: bin={totalInFile}, prov={prov.Length}.");
+                }
+            }
+
+            var eligible = new List<Sample>();
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (BitOperations.PopCount(Bitboards.LegalMoves(raw[i].Own, raw[i].Opponent)) < 2)
+                {
+                    continue;
+                }
+
+                if (prov is not null)
+                {
+                    FamilyRole role = prov[i].Role;
+                    if (manifest is not null)
+                    {
+                        FamilyRole mRole = manifest.RoleOf(prov[i].FamilyKey);
+                        if (mRole != role)
+                        {
+                            throw new InvalidDataException(
+                                $"Provenance role mismatch in {binPath} row {i}: sidecar={role}, manifest={mRole}.");
+                        }
+                    }
+
+                    if (allowedRoles is not null && !allowedRoles.Contains(role))
+                    {
+                        continue;
+                    }
+                }
+
+                eligible.Add(raw[i]);
+            }
+
+            totalEligible += eligible.Count;
+            if (eligible.Count == 0)
+            {
+                continue;
+            }
+
+            int step = Math.Max(1, eligible.Count / perDiscs);
+            positions.AddRange(eligible.Where((_, i) => i % step == 0).Take(perDiscs));
+        }
+
+        if (positions.Count == 0)
+        {
+            throw new InvalidDataException(
+                $"mpc: 0 eligible positions found in '{data}' (Split.{split}, discs {from}..{to}, allowedRoles={(allowedRoles is null ? "all" : string.Join(',', allowedRoles))}).");
+        }
+
+        return positions;
+    }
+
+    private static (string ResolvedPath, long SizeBytes, string Sha256Hex) DescribeModel(string? modelPath)
+    {
+        if (modelPath is null)
+        {
+            string defaultPath = Path.Combine(TrainerProgram.RepositoryFolder(), "Stello.Net", "Book", "stello-eval.bin");
+            if (File.Exists(defaultPath))
+            {
+                return (defaultPath + " (default)", new FileInfo(defaultPath).Length, Provenance.FileSha256(defaultPath));
+            }
+
+            return ("embedded-default", 0, "embedded");
+        }
+
+        string full = Path.GetFullPath(modelPath);
+        return (full, new FileInfo(full).Length, Provenance.FileSha256(full));
     }
 
     public static int Run(Options options)
     {
-        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "model", "split");
+        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "model", "split", "family-manifest", "allowed-roles");
         string data = options.Text("data") ?? TrainingData.DefaultFolder();
         int from = options.Number("from", 14, 8, 55);
         int to = options.Number("to", 52, from, 55);
@@ -54,6 +197,10 @@ internal static class MpcCommand
         int workers = options.Number("workers", Environment.ProcessorCount, 1, 256);
         string output = options.Text("out") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "mpc-values.csv");
         string? modelPath = options.Text("model");
+        FamilyPartitionManifest? manifest = options.Text("family-manifest") is { } mfPath
+            ? FamilyPartitionManifest.Load(mfPath)
+            : null;
+        HashSet<FamilyRole>? allowedRoles = ParseAllowedRoles(options.Text("allowed-roles"));
 
         // --fit <csv>: only fit an existing file.
         if (options.Text("fit") is { } existing)
@@ -62,19 +209,13 @@ internal static class MpcCommand
             return 0;
         }
 
-        Split split = ResolveMpcSplit(data, options.Text("split"));
-        Console.WriteLine($"mpc: sampling from Split.{split} ({data}).");
-        var positions = new List<Sample>();
-        for (int discs = from; discs <= to; discs++)
-        {
-            Sample[] samples = TrainingData.Load(data, split, discs, 50_000)
-                .Where(s => BitOperations.PopCount(Bitboards.LegalMoves(s.Own, s.Opponent)) >= 2)
-                .ToArray();
-            int step = Math.Max(1, samples.Length / perDiscs);
-            positions.AddRange(samples.Where((_, i) => i % step == 0).Take(perDiscs));
-        }
+        Split split = ResolveMpcSplit(data, options.Text("split"), from, to);
+        string rolesText = allowedRoles is null ? "all" : string.Join(',', allowedRoles.OrderBy(r => (int)r));
+        var modelInfo = DescribeModel(modelPath);
+        List<Sample> positions = LoadMpcPositions(data, split, from, to, perDiscs, manifest, allowedRoles, out long totalEligible);
 
-        Console.WriteLine($"{positions.Count:N0} positions with {from}-{to} discs, depths 0-{maxDepth}, {workers} workers.");
+        Console.WriteLine($"mpc: model={modelInfo.ResolvedPath} ({modelInfo.SizeBytes:N0} B, sha256={modelInfo.Sha256Hex}), data={data}, split=Split.{split}, roles={rolesText}");
+        Console.WriteLine($"mpc: eligible={totalEligible:N0}, sampled={positions.Count:N0} positions ({from}-{to} discs, depths 0-{maxDepth}, {workers} workers).");
         var values = new int[positions.Count][];
         var clock = Stopwatch.StartNew();
         int done = 0;
@@ -109,12 +250,17 @@ internal static class MpcCommand
             },
             _ => { });
 
-        var text = new StringBuilder("discs,values (1/100 disc) for depth 0, 1, ...\n");
+        var text = new StringBuilder();
+        text.AppendLine(CultureInfo.InvariantCulture, $"# model={modelInfo.ResolvedPath} bytes={modelInfo.SizeBytes} sha256={modelInfo.Sha256Hex}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"# data={data} split={split} allowed_roles={rolesText} manifest_sha256={manifest?.Sha256Hex ?? "none"}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"# eligible={totalEligible} sampled={positions.Count} solved={positions.Count} censored=0 discs={from}-{to} max_depth={maxDepth}");
+        text.Append("discs,values (1/100 disc) for depth 0, 1, ...\n");
         for (int i = 0; i < positions.Count; i++)
         {
             text.Append(positions[i].Discs).Append(',').AppendJoin(',', values[i]).Append('\n');
         }
 
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         File.WriteAllText(output, text.ToString());
         Console.WriteLine($"Wrote {output} in {clock.Elapsed:m\\:ss}.");
         Fit(ReadValues(output));
@@ -128,7 +274,7 @@ internal static class MpcCommand
     /// </summary>
     public static int RunEnd(Options options)
     {
-        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "solve-s", "model", "split");
+        options.Allow("data", "from", "to", "per-discs", "max-depth", "workers", "out", "fit", "solve-s", "model", "split", "family-manifest", "allowed-roles");
         string data = options.Text("data") ?? TrainingData.DefaultFolder();
         int solveSeconds = options.Number("solve-s", 60, 1, 86_400);
         int from = options.Number("from", 38, 30, 50);
@@ -138,6 +284,10 @@ internal static class MpcCommand
         int workers = options.Number("workers", Environment.ProcessorCount, 1, 256);
         string output = options.Text("out") ?? Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "mpc-end-values.csv");
         string? modelPath = options.Text("model");
+        FamilyPartitionManifest? manifest = options.Text("family-manifest") is { } mfPath
+            ? FamilyPartitionManifest.Load(mfPath)
+            : null;
+        HashSet<FamilyRole>? allowedRoles = ParseAllowedRoles(options.Text("allowed-roles"));
 
         if (options.Text("fit") is { } existing)
         {
@@ -145,19 +295,13 @@ internal static class MpcCommand
             return 0;
         }
 
-        Split split = ResolveMpcSplit(data, options.Text("split"));
-        Console.WriteLine($"mpc-end: sampling from Split.{split} ({data}).");
-        var positions = new List<Sample>();
-        for (int discs = from; discs <= to; discs++)
-        {
-            Sample[] samples = TrainingData.Load(data, split, discs, 50_000)
-                .Where(s => BitOperations.PopCount(Bitboards.LegalMoves(s.Own, s.Opponent)) >= 2)
-                .ToArray();
-            int step = Math.Max(1, samples.Length / perDiscs);
-            positions.AddRange(samples.Where((_, i) => i % step == 0).Take(perDiscs));
-        }
+        Split split = ResolveMpcSplit(data, options.Text("split"), from, to);
+        string rolesText = allowedRoles is null ? "all" : string.Join(',', allowedRoles.OrderBy(r => (int)r));
+        var modelInfo = DescribeModel(modelPath);
+        List<Sample> positions = LoadMpcPositions(data, split, from, to, perDiscs, manifest, allowedRoles, out long totalEligible);
 
-        Console.WriteLine($"{positions.Count:N0} positions with {from}-{to} discs, depths 0-{maxDepth} and exact, {workers} workers.");
+        Console.WriteLine($"mpc-end: model={modelInfo.ResolvedPath} ({modelInfo.SizeBytes:N0} B, sha256={modelInfo.Sha256Hex}), data={data}, split=Split.{split}, roles={rolesText}");
+        Console.WriteLine($"mpc-end: eligible={totalEligible:N0}, sampled={positions.Count:N0} positions ({from}-{to} discs, depths 0-{maxDepth} + exact, {workers} workers).");
         var values = new int[]?[positions.Count];
         var clock = Stopwatch.StartNew();
         int done = 0;
@@ -210,7 +354,12 @@ internal static class MpcCommand
             },
             _ => { });
 
-        var text = new StringBuilder("discs,exact (discs),values (1/100 disc) for depth 0, 1, ...\n");
+        int solved = positions.Count - skipped;
+        var text = new StringBuilder();
+        text.AppendLine(CultureInfo.InvariantCulture, $"# model={modelInfo.ResolvedPath} bytes={modelInfo.SizeBytes} sha256={modelInfo.Sha256Hex}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"# data={data} split={split} allowed_roles={rolesText} manifest_sha256={manifest?.Sha256Hex ?? "none"}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"# eligible={totalEligible} sampled={positions.Count} solved={solved} censored={skipped} solve_s={solveSeconds} discs={from}-{to} max_depth={maxDepth}");
+        text.Append("discs,exact (discs),values (1/100 disc) for depth 0, 1, ...\n");
         for (int i = 0; i < positions.Count; i++)
         {
             if (values[i] is { } row)
@@ -219,8 +368,9 @@ internal static class MpcCommand
             }
         }
 
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         File.WriteAllText(output, text.ToString());
-        Console.WriteLine($"Wrote {output} in {clock.Elapsed:h\\:mm\\:ss}; {skipped} positions took more than {solveSeconds} s to solve and were left out.");
+        Console.WriteLine($"Wrote {output} in {clock.Elapsed:h\\:mm\\:ss}; solved={solved:N0}, censored={skipped:N0} (>{solveSeconds} s).");
         FitEnd(ReadValues(output, firstSearched: 2));
         return 0;
     }
@@ -359,7 +509,9 @@ internal static class MpcCommand
     // Rows whose searched values are all 0 come from positions with a single legal move, which the engine plays without
     // a search (files written before such positions were skipped); they are left out.
     private static List<(int Discs, int[] Values)> ReadValues(string path, int firstSearched = 1) =>
-        File.ReadLines(path).Skip(1)
+        File.ReadLines(path)
+            .Where(line => !string.IsNullOrWhiteSpace(line) && !line.StartsWith('#'))
+            .Skip(1)
             .Select(line => line.Split(','))
             .Select(parts => (int.Parse(parts[0], CultureInfo.InvariantCulture), parts.Skip(1).Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToArray()))
             .Where(row => row.Item2.Skip(firstSearched).Any(v => v != 0))

@@ -82,7 +82,12 @@ internal sealed record MatchReport(
     double PairDiscScore = 0.5,
     double PairDiscScoreLow = 0.5,
     double PairDiscScoreHigh = 0.5,
-    double PairDiscElo = 0)
+    double PairDiscElo = 0,
+    string? StartsFile = null,
+    string? StartsSha256 = null,
+    string? EngineDllSha256 = null,
+    string? EvalASha256 = null,
+    string? EvalBSha256 = null)
 {
     private readonly record struct ScoreOutcome(
         double PointsB, double Score, double ScoreLow, double ScoreHigh,
@@ -105,7 +110,16 @@ internal sealed record MatchReport(
         return new ScoreOutcome(pairPointsB.Sum(), mean, low, high, EloOf(mean), EloOf(low), EloOf(high), los);
     }
 
-    public static MatchReport Of(MatchSide a, MatchSide b, IReadOnlyList<MatchPair> pairs, TimeSpan duration)
+    public static MatchReport Of(
+        MatchSide a,
+        MatchSide b,
+        IReadOnlyList<MatchPair> pairs,
+        TimeSpan duration,
+        string? startsFile = null,
+        string? startsSha256 = null,
+        string? engineDllSha256 = null,
+        string? evalASha256 = null,
+        string? evalBSha256 = null)
     {
         List<MatchGame> games = pairs.SelectMany(p => new[] { p.AFirst, p.BFirst }).ToList();
         ScoreOutcome ordinary = SummarizePairs(pairs.Select(p => p.PointsB).ToArray());
@@ -160,7 +174,12 @@ internal sealed record MatchReport(
             pairDisc.Score,
             pairDisc.ScoreLow,
             pairDisc.ScoreHigh,
-            pairDisc.Elo);
+            pairDisc.Elo,
+            startsFile,
+            startsSha256,
+            engineDllSha256,
+            evalASha256,
+            evalBSha256);
     }
 
     public string Markdown(bool completed)
@@ -171,6 +190,10 @@ internal sealed record MatchReport(
         text.AppendLine("| | A | B |");
         text.AppendLine("|---|---|---|");
         text.AppendLine(CultureInfo.InvariantCulture, $"| Settings | {A.Settings} | {B.Settings} |");
+        if (EngineDllSha256 is not null || EvalASha256 is not null || EvalBSha256 is not null || StartsFile is not null)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"| Eval SHA-256 | `{EvalASha256 ?? "—"}` | `{EvalBSha256 ?? "—"}` |");
+        }
         text.AppendLine(CultureInfo.InvariantCulture, $"| Points | {Games - PointsB:0.#} | **{PointsB:0.#}** ({Score:P1}) |");
         text.AppendLine(CultureInfo.InvariantCulture, $"| Wins / draws / losses | +{LossesB} ={DrawsB} −{WinsB} | +{WinsB} ={DrawsB} −{LossesB} |");
         text.AppendLine(CultureInfo.InvariantCulture, $"| Midgame depth (average) | {A.MidgameDepth:0.00} | {B.MidgameDepth:0.00} |");
@@ -199,6 +222,14 @@ internal sealed record MatchReport(
         }
 
         text.Append(ScoreLow > 0.5 ? "B is stronger." : ScoreHigh < 0.5 ? "A is stronger." : "No significant difference.");
+        if (StartsFile is not null || EngineDllSha256 is not null)
+        {
+            text.AppendLine();
+            text.AppendLine();
+            string dllPart = EngineDllSha256 is not null ? $", engine DLL SHA-256 `{EngineDllSha256}`" : "";
+            text.Append(CultureInfo.InvariantCulture,
+                $"Provenance: starts=`{Path.GetFileName(StartsFile ?? "")}` (SHA-256 `{StartsSha256 ?? "—"}`){dllPart}.");
+        }
         return text.ToString();
     }
 

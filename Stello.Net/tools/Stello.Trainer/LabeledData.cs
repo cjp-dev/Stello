@@ -300,6 +300,11 @@ internal static class LabeledData
         }
 
         byte[] bytes = File.ReadAllBytes(path);
+        if (bytes.Length % LabeledSample.Bytes != 0)
+        {
+            throw new InvalidDataException($"Truncated labeled data file {path}: {bytes.Length} bytes is not a multiple of {LabeledSample.Bytes}.");
+        }
+
         long total = bytes.Length / LabeledSample.Bytes;
         long take = Math.Min(total, max);
         var result = new LabeledSample[take];
@@ -333,6 +338,121 @@ internal static class LabeledData
         return ((short)Math.Clamp(result.Score, -6400, 6400), LabeledKind.DeepHeuristic);
     }
 
+    public readonly record struct EvalLabelResult(
+        short ScoreCenti,
+        LabeledKind Kind,
+        byte RequestedDepth,
+        byte AchievedDepth,
+        ushort UncertaintyCenti,
+        bool HadForcedPass,
+        bool TimedOut);
+
+    /// <summary>
+    /// Strict teacher evaluation: records requested vs achieved depth, never tags non-Exact or canceled/timed-out
+    /// solver outputs as <see cref="LabeledKind.ExactEndgame"/>, and optionally charges 1 ply per forced placement.
+    /// </summary>
+    public static EvalLabelResult EvaluatePositionStrict(
+        SearchEngine engine,
+        ulong own,
+        ulong opponent,
+        int midDepth,
+        int lowDiscDepth,
+        int exactEmpties,
+        bool allowForcedShortcut = false,
+        CancellationToken cancellationToken = default)
+    {
+        int sign = 1;
+        bool forcedPass = false;
+        int initEmpties = 64 - BitOperations.PopCount(own | opponent);
+        int initDiscs = 64 - initEmpties;
+        byte requestedDepth = (byte)(initEmpties <= exactEmpties
+            ? initEmpties
+            : Math.Min(initDiscs < 12 ? lowDiscDepth : midDepth, Math.Max(1, initEmpties - 9)));
+        int forcedSteps = 0;
+
+        while (true)
+        {
+            int empties = 64 - BitOperations.PopCount(own | opponent);
+            ulong legal = Bitboards.LegalMoves(own, opponent);
+            if (legal == 0)
+            {
+                ulong oppLegal = Bitboards.LegalMoves(opponent, own);
+                if (oppLegal == 0 || empties == 0)
+                {
+                    int finalDiff = FinalScore(own, opponent) * sign;
+                    return new EvalLabelResult((short)Math.Clamp(finalDiff * 100, -6400, 6400), LabeledKind.ExactEndgame, requestedDepth, (byte)empties, 0, forcedPass, false);
+                }
+
+                forcedPass = true;
+                (own, opponent) = (opponent, own);
+                sign = -sign;
+                continue;
+            }
+
+            if (empties <= exactEmpties)
+            {
+                var board = new Board(own, opponent);
+                try
+                {
+                    engine.ClearHash();
+                    SearchResult res = engine.Search(board, Player.Black, SearchLimits.Solve, cancellationToken: cancellationToken);
+                    if (res.Kind != ScoreKind.Exact)
+                    {
+                        short fallbackCenti = (short)Math.Clamp((res.Kind == ScoreKind.Heuristic ? res.Score : res.Score * 100) * sign, -6400, 6400);
+                        return new EvalLabelResult(fallbackCenti, LabeledKind.Bound, requestedDepth, (byte)Math.Clamp(res.Depth, 0, 64), 6400, forcedPass, TimedOut: true);
+                    }
+
+                    int c = Math.Clamp(res.Score * 100 * sign, -6400, 6400);
+                    return new EvalLabelResult((short)c, LabeledKind.ExactEndgame, requestedDepth, (byte)empties, 0, forcedPass, false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return new EvalLabelResult(0, LabeledKind.Bound, requestedDepth, 0, 6400, forcedPass, TimedOut: true);
+                }
+            }
+
+            if (BitOperations.PopCount(legal) == 1)
+            {
+                int sq = BitOperations.TrailingZeroCount(legal);
+                ulong flips = Bitboards.Flips(own, opponent, sq);
+                ulong nextOwn = opponent ^ flips;
+                ulong nextOpp = own ^ flips ^ (1UL << sq);
+                own = nextOwn;
+                opponent = nextOpp;
+                sign = -sign;
+                if (!allowForcedShortcut)
+                {
+                    forcedSteps++;
+                }
+
+                continue;
+            }
+
+            int discs = 64 - empties;
+            int baseDepth = discs < 12 ? lowDiscDepth : midDepth;
+            int depth = Math.Min(baseDepth, Math.Max(1, empties - 9));
+            if (!allowForcedShortcut && forcedSteps > 0)
+            {
+                depth = Math.Max(1, depth - forcedSteps);
+            }
+
+            engine.ClearHash();
+            SearchResult midRes = engine.Search(new Board(own, opponent), Player.Black, SearchLimits.FixedDepth(depth), cancellationToken: cancellationToken);
+            (short rawCenti, LabeledKind kind) = FromSearchResult(midRes);
+            if (midRes.Kind != ScoreKind.Exact && kind == LabeledKind.ExactEndgame && Math.Abs(midRes.Score) < WinScoreSentinel - 64)
+            {
+                kind = LabeledKind.DeepHeuristic;
+            }
+
+            short finalCenti = (short)Math.Clamp(rawCenti * sign, -6400, 6400);
+            int achieved = midRes.Depth > 0 ? midRes.Depth : depth;
+            ushort unc = kind == LabeledKind.ExactEndgame
+                ? (ushort)0
+                : (ushort)(achieved >= 18 ? 40 : achieved >= 16 ? 50 : achieved >= 14 ? 75 : achieved >= 12 ? 100 : 150);
+            return new EvalLabelResult(finalCenti, kind, requestedDepth, (byte)Math.Clamp(achieved, 0, 64), unc, forcedPass, false);
+        }
+    }
+
     /// <summary>
     /// Evaluates an arbitrary bitboard position accurately: handles passes, terminal boards, and forced 1-move chains
     /// without ever hitting <see cref="ScoreKind.None"/>, then invokes fixed-depth or exact <see cref="SearchEngine"/>.
@@ -345,58 +465,8 @@ internal static class LabeledData
         int lowDiscDepth,
         int exactEmpties)
     {
-        int sign = 1;
-        bool forcedPass = false;
-        while (true)
-        {
-            int empties = 64 - BitOperations.PopCount(own | opponent);
-            ulong legal = Bitboards.LegalMoves(own, opponent);
-            if (legal == 0)
-            {
-                ulong oppLegal = Bitboards.LegalMoves(opponent, own);
-                if (oppLegal == 0 || empties == 0)
-                {
-                    int finalDiff = FinalScore(own, opponent) * sign;
-                    return ((short)Math.Clamp(finalDiff * 100, -6400, 6400), LabeledKind.ExactEndgame, (byte)empties, 0, forcedPass);
-                }
-
-                forcedPass = true;
-                (own, opponent) = (opponent, own);
-                sign = -sign;
-                continue;
-            }
-
-            if (empties <= exactEmpties)
-            {
-                var board = new Board(own, opponent);
-                SearchResult res = engine.Search(board, Player.Black, SearchLimits.Solve);
-                int c = Math.Clamp(res.Score * 100 * sign, -6400, 6400);
-                return ((short)c, LabeledKind.ExactEndgame, (byte)empties, 0, forcedPass);
-            }
-
-            if (BitOperations.PopCount(legal) == 1)
-            {
-                int sq = BitOperations.TrailingZeroCount(legal);
-                ulong flips = Bitboards.Flips(own, opponent, sq);
-                ulong nextOwn = opponent ^ flips;
-                ulong nextOpp = own ^ flips ^ (1UL << sq);
-                own = nextOwn;
-                opponent = nextOpp;
-                sign = -sign;
-                continue;
-            }
-
-            int discs = 64 - empties;
-            int depth = discs < 12 ? lowDiscDepth : midDepth;
-            depth = Math.Min(depth, Math.Max(1, empties - 9));
-            SearchResult midRes = engine.Search(new Board(own, opponent), Player.Black, SearchLimits.FixedDepth(depth));
-            (short rawCenti, LabeledKind kind) = FromSearchResult(midRes);
-            short finalCenti = (short)Math.Clamp(rawCenti * sign, -6400, 6400);
-            ushort unc = kind == LabeledKind.ExactEndgame
-                ? (ushort)0
-                : (ushort)(depth >= 16 ? 50 : depth >= 14 ? 75 : depth >= 12 ? 100 : 150);
-            return (finalCenti, kind, (byte)depth, unc, forcedPass);
-        }
+        EvalLabelResult r = EvaluatePositionStrict(engine, own, opponent, midDepth, lowDiscDepth, exactEmpties, allowForcedShortcut: true);
+        return (r.ScoreCenti, r.Kind, r.AchievedDepth, r.UncertaintyCenti, r.HadForcedPass);
     }
 
     public static int FinalScore(ulong own, ulong opponent)

@@ -6,13 +6,26 @@ using Stello.Engine;
 
 namespace Stello.Benchmark;
 
-internal sealed record MatchRunSettings(string SideA, string SideB, int StartCount, string StartsHash)
+internal sealed record MatchRunSettings(
+    string SideA,
+    string SideB,
+    int StartCount,
+    string StartsHash,
+    string? EngineDllSha256 = null,
+    string? EvalASha256 = null,
+    string? EvalBSha256 = null)
 {
-    public static MatchRunSettings Create(string sideA, string sideB, IReadOnlyList<string> starts)
+    public static MatchRunSettings Create(
+        string sideA,
+        string sideB,
+        IReadOnlyList<string> starts,
+        string? engineDllSha256 = null,
+        string? evalASha256 = null,
+        string? evalBSha256 = null)
     {
         string positions = string.Join('\n', starts);
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(positions)));
-        return new MatchRunSettings(sideA, sideB, starts.Count, hash);
+        return new MatchRunSettings(sideA, sideB, starts.Count, hash, engineDllSha256, evalASha256, evalBSha256);
     }
 }
 
@@ -287,6 +300,17 @@ internal sealed class MatchJournal : IDisposable
         if (saved.StartCount != expected.StartCount || saved.StartsHash != expected.StartsHash)
         {
             throw new ArgumentException("the start positions differ from the saved match");
+        }
+
+        if (!string.Equals(saved.EngineDllSha256, expected.EngineDllSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"the native engine DLL SHA-256 differs from the saved match (saved={saved.EngineDllSha256 ?? "none"}, current={expected.EngineDllSha256 ?? "none"})");
+        }
+
+        if (!string.Equals(saved.EvalASha256, expected.EvalASha256, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(saved.EvalBSha256, expected.EvalBSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"side A or B evaluation file SHA-256 differs from the saved match (A: {saved.EvalASha256 ?? "none"} vs {expected.EvalASha256 ?? "none"}; B: {saved.EvalBSha256 ?? "none"} vs {expected.EvalBSha256 ?? "none"})");
         }
     }
 }

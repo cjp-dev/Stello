@@ -65,6 +65,11 @@ internal static class TrainingData
         }
 
         byte[] bytes = File.ReadAllBytes(path);
+        if (bytes.Length % Sample.Bytes != 0)
+        {
+            throw new InvalidDataException($"Truncated training data file {path}: {bytes.Length} bytes is not a multiple of {Sample.Bytes}.");
+        }
+
         long count = bytes.Length / Sample.Bytes;
         long take = Math.Min(count, max);
         var samples = new Sample[take];
