@@ -1,6 +1,6 @@
 # Stello GGS — findings
 
-Branch `feature/stello-ggs` (from `feature/stello-7.0` @ `7772c3c`), started 2026-12-20.
+Branch `feature/stello-ggs` (from `feature/stello-7.0` @ `7772c3c`), started 2026-12-20; merged into `feature/stello-7.0` on 2026-12-21 (`eccf31c`) and deleted.
 
 **Goal.** Stello plays on the Generic Game Server (GGS, `skatgame.net:5000`, Othello service `/os`). It runs as a
 separate WPF app that shows the games and a console of the server traffic. It supports auto-accept and manual

@@ -3,20 +3,20 @@
 - **Recommended Agent:** **Orchestrator** *(Primary: **Neon** `High` · Subagents: **Hydrogen** `Medium`)*
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** `feature/stello-8.0` → `main` (tag `v8.0`)
-- **Phase Gate:** **Gate R8 (`v8.0` Release Gate)** — full `starts-v6.txt` release matrix (`stello-v7`..`v1`/Edax/Egaroucid), FFO `#40–59`, Level `1/5/10`, `8.0.0` build, 34-chapter docs `0` broken links, `v8.0` push, Azure SWA deploy, live browser check, final snapshot
+- **Phase Gate:** **Gate R8 (`v8.0` Release Gate)** — one approved release campaign: `v8` book re-search (same positions, `EngineVersion 8`) + `starts-v6.txt` release matrix (all clocks vs `stello-v7`, `stello-v6`, Edax, Egaroucid; `500 ms 1t` vs `v5`..`v1`), FFO `#40–59`, Level `1/5/10`, `8.0.0` build, 34-chapter docs `0` broken links, `v8.0` push, Azure SWA deploy, live browser check, final snapshot
 
 ---
 
 ## Role & Mission
 
-You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-5-the-stello-80-release-gate-r8) (only after at least one evaluation track from Phases 2–4 passed its full gate and was adopted). Your mission is to benchmark the complete **Stello 8.0** engine head-to-head against **`Stello 7.0` (`engine=stello-v7`)**, the Stello lineage (`v6`, `v5`, `v4`, `v2`, `v1`), **Egaroucid `7.8.4`**, **Edax `4.7`**, **Edax AVX `4.5.7`**, and optional **Edax FM `4.6`**, keep the `v7` `10,000`-position opening book unchanged, bump the codebase cleanly to `8.0.0` (`80000`), write **Chapter `32`** and update documentation across `docs/` and `README.md`, release `v8.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
+You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-5-the-stello-80-release-gate-r8) (only after at least one evaluation track from Phases 2–4 passed its full gate and was adopted). Your mission is to benchmark the complete **Stello 8.0** engine head-to-head against **`Stello 7.0` (`engine=stello-v7`)**, the Stello lineage (`v6`, `v5`, `v4`, `v2`, `v1`), **Egaroucid `7.8.4`**, **Edax `4.7`**, **Edax AVX `4.5.7`**, and optional **Edax FM `4.6`**, re-search the values of the `10,000`-position book with the 8.0 engine (`EngineVersion` `7 → 8`, no new positions), bump the codebase cleanly to `8.0.0` (`80000`), write **Chapter `32`** and update documentation across `docs/` and `README.md`, release `v8.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
 
 ---
 
 ## 1. Mandatory Onboarding Reads (Read First)
 
 1. Read the **latest** `"Content and state of the Stello project as of *.md"` in the repository root.
-2. Read `Plans/making-stello-8-0-findings.md` (Phases `0–4`, frozen `stello_engine_v7.dll` SHA-256, `~337M+` clean corpus summary, Linear vs FM vs NNUE outcomes, `TEST_SEALED` table, and desktop/web packaging decision).
+2. Read `Plans/making-stello-8-0-findings.md` (Phases `0–4`, frozen `stello_engine_v7.dll` SHA-256, `~120–190M` clean corpus summary, Linear vs FM vs NNUE outcomes, `TEST_SEALED` table, and desktop/web packaging decision).
 3. Read [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 5: The Stello 8.0 Release`) and [making-stello-7-0-findings.md](../../Plans/making-stello-7-0-findings.md) (`Phase 7` release format reference).
 4. Read `docs/README.md`, `docs/31-stello-7-0-*.md`, `docs/32-glossary.md`, and `docs/33-references.md` before updating documentation.
 
@@ -24,11 +24,19 @@ You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan
 
 ## 2. Phase 5 Checklist
 
+### Part 0 — One Approval for the Whole Release Campaign
+Before the first run, present Part A0 (book re-search) and every match and suite in Part A as one numbered list, each with an estimated duration, plus the total, and wait for the owner's approval of the whole campaign (Working Rule #1). Afterwards report every finished/started run as usual.
+
+### Part A0 — `v8` Book Re-Search (Same `10,000` Positions, `EngineVersion 8`)
+1. Bump `OpeningBook.EngineVersion` `7 → 8`. With the final 8.0 `clang-release` engine, re-search every book value and every deviation record with the Stello 7.0 Phase 6 tooling and settings (`60 s`, `1t` per position, `hb=19`, a clean hash per search, half the logical processors as workers; the book changes only after all searches finish), then run the minimax. Add no positions.
+2. Require `Stello.BookTool verify` with `0` warnings, `0` unsupported proofs, `0` stale deviations and `0` unlinked links; re-verify the desktop/web publish SHA-256 and the `localStorage` Base64 budget.
+3. Run a book-on match of the 8.0 engine with the `v8` book vs the same engine with the `v7` book and record it as `match_v8_rel_book_*`.
+
 ### Part A — Final Release Benchmarks & Match Matrix (Working Rule #1)
 Stage `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) into `Stello.Benchmark`'s output, verify CPU idle, and confirm external versions (`Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, optional `Edax FM 4.6`, `hash-bits=21`):
-1. Run the timed `starts-v6.txt` release matrix (`587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1` where supported; autonomous up to `24 h`, ask owner first if a batch exceeds `24 h`; follow mandatory visible chat reporting in every waiting turn):
-   - Opponents (`1t`): `v7`, `v6`, `v5`, `v4`, `v2`, `v1`, `egaroucid-cpp`, `edax`, `edax-avx` (plus optional `edax-fm`).
-   - Opponents (`8t`): `v7`, `v6`, `v5`, `v4`, `egaroucid-cpp`, `edax`, `edax-avx` (plus optional `edax-fm`).
+1. Run the timed `starts-v6.txt` release matrix (`587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1`; covered by the Part 0 approval; follow mandatory visible chat reporting in every waiting turn):
+   - All clocks, `1t` and `8t`: `stello-v7`, `stello-v6`, `egaroucid-cpp`, `edax`, `edax-avx` (plus optional `edax-fm`).
+   - `500 ms 1t` only: `stello-v5`, `stello-v4`, `stello-v2`, `stello-v1`.
    - Score all timed matches with **standard Elo** and save reports as `Plans/benchmark-results/match_v8_rel_*`.
 2. Run final `solve-bench` FFO `#40–49` (`Passes=3`) and `#50–59` (`Passes=1`) at `1t`, `8t`, and `16t` (`100 %` exact moves & scores).
 3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v7`, `stello-v6`, `edax`, `edax-avx`, and `egaroucid-cpp`.
@@ -43,12 +51,12 @@ Stage `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) into `Stell
    - `llvm-objdump -d` **`zmm = 0`** across all native binaries.
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs` (`20/20`) + `5/5`-path `105/105` exact signature parity.
-   - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors; `v7` book unchanged).
+   - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors; the `v8` book from Part A0).
 
 ### Part C — Documentation (`34` Chapters + `README.md`)
 1. Run `git mv docs/33-references.md docs/34-references.md` FIRST, then `git mv docs/32-glossary.md docs/33-glossary.md`.
 2. Update `docs/33-glossary.md` (`# 33 – Glossary`, footer linking `32` & `34`, Stello 8.0 evaluation terms) and `docs/34-references.md` (`# 34 – References`, footer linking `33` & `README.md`, `## 32 Stello 8.0: ...` entries).
-3. Write `docs/32-stello-8-0-evaluation.md` summarizing Phases 0–5 (`~337M+` clean corpus, Linear Super-Minimaxing vs Factorization Machine vs NNUE on identical data & `TEST_SEALED`, final `starts-v6.txt` matrix, FFO `#40–59`, Level `1/5/10`, exact `8.0.0` sizes & test counts, `Where in the code`, `Tests`, `Further reading`, footer linking `31` & `33`).
+3. Write `docs/32-stello-8-0-evaluation.md` summarizing Phases 0–5 (`~120–190M` clean corpus, Linear Super-Minimaxing vs Factorization Machine vs NNUE on identical data & `TEST_SEALED`, final `starts-v6.txt` matrix, FFO `#40–59`, Level `1/5/10`, exact `8.0.0` sizes & test counts, `Where in the code`, `Tests`, `Further reading`, footer linking `31` & `33`).
 4. Update `docs/31-stello-7-0-*.md` footer (`Next` → `32`, References → `34-references.md`).
 5. Update `docs/README.md`:
    - **CRITICAL:** Preserve `<!-- GameShell lists chapters in the order of their first link; keep these tables before other chapter links. -->` — keep **ZERO `.md` chapter links** above `## Chapters`!
@@ -58,7 +66,7 @@ Stage `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) into `Stell
 
 ### Part D — Release, Deploy, Live Site Verification & Final Snapshot
 1. Confirm clean `git status` (never stage `.vscode/`, `.games.jsonl`, `Stello.Cpp/ref/`, `build/`, `wwwroot/engine*`, `Training data/`, or GPU checkpoints).
-2. With **explicit user approval** for release: commit on `feature/stello-8.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + `Co-Authored-By: Antigravity <noreply@google.com>`), `git fsck --no-dangling`, push `feature/stello-8.0`, `git checkout main`, `git merge --ff-only feature/stello-8.0`, `git tag -a v8.0 -m "Stello 8.0"`, `git push origin main v8.0`.
+2. With **explicit user approval** for release: commit on `feature/stello-8.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + the running agent's own `Co-Authored-By` trailer, see [README.md](README.md) §3A), `git fsck --no-dangling`, push `feature/stello-8.0`, `git checkout main`, `git merge --ff-only feature/stello-8.0`, `git tag -a v8.0 -m "Stello 8.0"`, `git push origin main v8.0`.
 3. Watch GitHub Actions `"Deploy web version"` via `gh run list` / `gh run watch` until `completed / success`.
 4. Verify live <https://othello.clauspedersen.net> via the **`browser` subagent** (`0` console/page errors after cache-bypassed reload, `Help -> About Stello...` shows `"Stello Version 8.0"`, `/docs` shows Chapters `32`, `33`, `34` in exact order, live computer reply works, `self.crossOriginIsolated === true`).
 5. Update and `git mv` the newest `"Content and state of the Stello project as of *.md"` to `"Content and state of the Stello project as of YYYY.MM.DD.md"` recording released `v8.0` commit/tag SHAs, final match/FFO/size/test stats, and live verification, commit on `main`, fast-forward `feature/stello-8.0` to `main`, push both, run `git fsck --no-dangling`, and present the release summary.

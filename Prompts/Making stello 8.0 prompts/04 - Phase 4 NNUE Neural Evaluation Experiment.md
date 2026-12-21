@@ -8,7 +8,7 @@
 
 ## Role & Mission
 
-You are executing **Phase 4 (Track 3: NNUE / Neural Evaluation Experiment)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-4-evaluation-track-3--nnue--neural-evaluation-experiment) (migrated from Stello 7.0 `05b`), using the workstation's **NVIDIA GeForce RTX 4080** for offline GPU training on the exact same `~337M+` 100 %-provenance clean corpus (`Training data/v8-corpus/v8_corpus_manifest.json`) and **100 % zero-dependency C++20 SIMD / WebAssembly** for runtime inference. Compete against the best surviving incumbent from Phases 2–3 (`A_fm` if Phase 3 promoted FM, else `A_lin`; always preserve `A_lin` alongside for attribution). Test strictly in escalation order **`4A → 4B → 4C → 4D → 4E`**, settle the desktop/web packaging decision, and run the final unblinded `TEST_SEALED` cross-architecture summary across all three tracks.
+You are executing **Phase 4 (Track 3: NNUE / Neural Evaluation Experiment)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-4-evaluation-track-3--nnue--neural-evaluation-experiment) (migrated from Stello 7.0 `05b`), using the workstation's **NVIDIA GeForce RTX 4080** for offline GPU training on the exact same `~120–190M` 100 %-provenance clean corpus (`Training data/v8-corpus/v8_corpus_manifest.json`) and **100 % zero-dependency C++20 SIMD / WebAssembly** for runtime inference. Compete against the best surviving incumbent from Phases 2–3 (`A_fm` if Phase 3 promoted FM, else `A_lin`; always preserve `A_lin` alongside for attribution). Test strictly in escalation order **`4A → 4B → 4C → 4D → 4E`**, settle the desktop/web packaging decision, and run the final unblinded `TEST_SEALED` cross-architecture summary across all three tracks.
 
 ---
 

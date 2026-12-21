@@ -8,13 +8,13 @@
 
 ## Role & Mission
 
-You are executing **Phase 3 (Track 2: Factorization Machine Evaluation)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-3-evaluation-track-2--factorization-machine-evaluation) (migrated from second-pass `SP06`). Test whether a small, **D4-invariant** second-order pattern-interaction correction over Phase 2's accepted linear evaluator (`A_lin`) trained on Stello's `~337M+` clean corpus reduces costly move errors enough to pay for extra leaf work. **Do not import Edax weights into Stello.** Keep search, threads, pruning, clocks, and the `v7` opening book fixed. **Retaining `A_lin` is a valid outcome.**
+You are executing **Phase 3 (Track 2: Factorization Machine Evaluation)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-3-evaluation-track-2--factorization-machine-evaluation) (migrated from second-pass `SP06`). Test whether a small, **D4-invariant** second-order pattern-interaction correction over Phase 2's accepted linear evaluator (`A_lin`) trained on Stello's `~120–190M` clean corpus reduces costly move errors enough to pay for extra leaf work. **Do not import Edax weights into Stello.** Keep search, threads, pruning, clocks, and the `v7` opening book fixed. **Retaining `A_lin` is a valid outcome.**
 
 ---
 
 ## 1. Mandatory Onboarding & Controls
 
-1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 3`), `Plans/making-stello-8-0-findings.md` (`Phases 0–2`), [Stello 7 Edax FM Evaluation.md](../../Plans/Stello%207%20Edax%20FM%20Evaluation.md), and [README.md](README.md).
+1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 3`, including item **3.4 — Carried over from `SP06`**, which lists the stop rules, training hygiene, quantization proofs, file-format tests and adapter checks this prompt does not repeat), `Plans/making-stello-8-0-findings.md` (`Phases 0–2`), [Stello 7 Edax FM Evaluation.md](../../Plans/Stello%207%20Edax%20FM%20Evaluation.md), and [README.md](README.md).
 2. Inspect `edax-fm-reversi-master/src/eval.c`, `eval_fm_avx2.c`, and `midgame.c` (if present locally) or the pinned upstream links in `Stello 7 Edax FM Evaluation.md`. Treat the IPSJ abstract strictly as motivation, never as a Stello Elo prediction.
 3. Verify frozen `v7.0` search DLL (`stello_engine_v7.dll` == staged `clang-release`), **`A_lin`** (Phase 2's accepted linear evaluator; archive `A_lin` separately even if FM wins), `Training data/v8-corpus/v8_corpus_manifest.json`, and Phase 3's **100 % untouched** confirmation reserves:
    - `sp06_reserve_pilot_500.txt` (`A7A1656B...`), `sp06_reserve_primary_5500.txt` (`6BF90A9D...`), `sp06_reserve_check_587.txt` (`157AAFDF...`), `sp06_reserve_sealed_quality_663.txt` (`2AA1AA8F...`), `MPC_SP06_CONFIRM` (`29` families).

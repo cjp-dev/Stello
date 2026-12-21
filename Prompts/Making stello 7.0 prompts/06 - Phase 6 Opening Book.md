@@ -4,7 +4,7 @@
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** `feature/stello-7.0`
 - **Phase Gate:** **Gate B7** (0 `verify` warnings/unsupported proofs/unlinked links/stale deviations, Base64 `localStorage` budget, `v7` vs `v6` match, variety & `book_feed_hash` validated, deviation-aware learner tests)
-- **Prerequisite:** `feature/stello-ggs` (Stello GGS) merged into `feature/stello-7.0`.
+- **Prerequisite (done):** Stello GGS was merged into `feature/stello-7.0` on 2026-12-21 (`eccf31c`).
 
 ---
 

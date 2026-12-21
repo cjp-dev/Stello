@@ -8,7 +8,7 @@
 
 ## Role & Mission
 
-You are executing **Phase 2 (Track 1: Super-Minimaxing of Linear Pattern Evaluation)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-2-evaluation-track-1--super-minimaxing-of-linear-pattern-evaluation), continuing [SP05](../../Plans/making-stello-7-0-findings.md#second-pass-sp05--linear-evaluation-super-minimaxing-gate-e7--incumbent-a-retained) now that Phase 1 (`Gate D8`) has eliminated the `10.7×` clean midgame deep-volume gap (`~337M+` 100 %-provenance deep rows). Test whether `stello16 + Format v4 2D mobility` trained on the full clean corpus decisively beats incumbent **`A`** (`P5.1` `stello-eval.bin`, `6840E3C0...`) on the frozen `v7.0` search engine without giving up search throughput.
+You are executing **Phase 2 (Track 1: Super-Minimaxing of Linear Pattern Evaluation)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-2-evaluation-track-1--super-minimaxing-of-linear-pattern-evaluation), continuing [SP05](../../Plans/making-stello-7-0-findings.md#second-pass-sp05--linear-evaluation-super-minimaxing-gate-e7--incumbent-a-retained) now that Phase 1 (`Gate D8`) has eliminated the `10.7×` clean midgame deep-volume gap (`~120–190M` 100 %-provenance deep rows). Test whether `stello16 + Format v4 2D mobility` trained on the full clean corpus decisively beats incumbent **`A`** (`P5.1` `stello-eval.bin`, `6840E3C0...`) on the frozen `v7.0` search engine without giving up search throughput.
 
 **Keep search, threads, pruning, clocks, and the `v7` opening book fixed. Do not start FM or NNUE, and do not touch `sp06_reserve_*`, `05b_reserve_*`, or `TEST_SEALED`. Retaining `A` is a valid outcome.**
 
@@ -27,7 +27,7 @@ You are executing **Phase 2 (Track 1: Super-Minimaxing of Linear Pattern Evaluat
 ## 2. Experiments in Strict Order (Compare Quantized `.bin` Models on `VAL_DEV`)
 
 ### Step 1 — Clean Full-Corpus Baseline `R_v8`
-- Train `R_v8` (`stello16`, Format v4 `48 × 48` 2D mobility, `60` stages, `u=16`) on the full combined `~337M+` clean corpus (`Training data/v8-corpus/v8_corpus_manifest.json`) + `sp05-bin-v7` background using the proven `SP05` winning recipe:
+- Train `R_v8` (`stello16`, Format v4 `48 × 48` 2D mobility, `60` stages, `u=16`) on the full combined `~120–190M` clean corpus (`Training data/v8-corpus/v8_corpus_manifest.json`) + `sp05-bin-v7` background using the proven `SP05` winning recipe:
   - `--dedup best`, widened multi-dir `--val-lab-data`, `W3_clean6`, `--pair-focus-norm parent`, `--min-discs 11`, `--mobility 2d`, `--units 16`, `--lr-mode egaroucid`, `--prior 1`, `--mob2d-prior 100`, `--pair-weight 1`, `--pair-norm off`, `--reset-adam off`, `--bg-weight 1.0`, `--parity-min-support -1`, post `k=30` & `k=50` multi-hop shrinkage.
 - Evaluate `R_v8` vs `A` (`P5.1`) and `SP05`'s `s2_c2_supm1_k30mh` on `VAL_DEV` (`Eval-Val` early/mid/late, tie-neutral `VAL_DEV_EXACT d=1/2/3/5`, `VAL_DEV_MID d=1/2/3`, plus `val_dev_play_200.txt` `500 ms 1t` dev play) to verify the `10.7×` midgame volume gap closed cleanly.
 
@@ -35,8 +35,8 @@ You are executing **Phase 2 (Track 1: Super-Minimaxing of Linear Pattern Evaluat
 1. **Source/depth reliability weighting (`d14/16` vs `d18/22e` vs background):** Hold total scalar mass and parent pair mass constant; never dilute exact `<= 22e` rows with noisy game-end background.
 2. **Near-best sibling emphasis:** Test upweighting reliable sibling pairs with a child within `<= 4` discs of parent best and gap `<= 6` discs (normalized back to constant parent pair weight; exact or uncertainty-cleared gaps only).
 3. **Shrinkage & coordinate rounding:** From unpruned `.raw`/`.counts` (`--parity-min-support -1`), compare `k ∈ {20, 30, 50}` multi-hop vs single-hop, plus stratified coordinate integer-rounding hill-climb passes (reporting sampled/eligible rows, attempted vs retained flips, and quantized regret).
-4. **Full-scale 2-fold OOF `stello18_teacher` (`bg25`) auxiliary denoising:** Apply `SP05`'s proven strict 2-fold ply-8 family OOF `stello18_teacher` (`25 %` OOF target on `Background` rows only, exact targets untouched) across `d=12..40` and verify whether denoising persists at `~337M` volume.
-5. **Residual-gated 64-slot geometry check:** Measure out-of-family residuals on the best `~337M` `stello16` model. Re-check isolated `stello17` substitutions (`stello16_cw`, `stello16_cc`) ONLY if high-volume late-midgame residuals justify it; keep `+own_discs` and `+pot_mob` closed (already rejected by the repaired 137-slot quantized audit in `sp05_audit_features.md`).
+4. **Full-scale 2-fold OOF `stello18_teacher` (`bg25`) auxiliary denoising:** Apply `SP05`'s proven strict 2-fold ply-8 family OOF `stello18_teacher` (`25 %` OOF target on `Background` rows only, exact targets untouched) across `d=12..40` and verify whether denoising persists at `~120–190M` volume.
+5. **Residual-gated 64-slot geometry check:** Measure out-of-family residuals on the best `~120–190M` `stello16` model. Re-check isolated `stello17` substitutions (`stello16_cw`, `stello16_cc`) ONLY if high-volume late-midgame residuals justify it; keep `+own_discs` and `+pot_mob` closed (already rejected by the repaired 137-slot quantized audit in `sp05_audit_features.md`).
 
 ---
 

@@ -9,7 +9,7 @@
 
 ## Role & Mission
 
-You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md). Before generating the huge clean training corpora or testing any new evaluator, establish a reproducible `v7.0` (`7.0.0` / `70000`) control binary (`engine=stello-v7`), confirm every build and test suite is green on `feature/stello-8.0`, verify all 20 locked manifest hashes and RTX 4080 CUDA availability, create `Plans/making-stello-8-0-findings.md`, and capture complete baseline timings and evaluation diagnostics under `Plans/benchmark-results/v7.0-ref/`.
+You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md). Before generating the clean training corpora or testing any new evaluator, establish a reproducible `v7.0` (`7.0.0` / `70000`) control binary (`engine=stello-v7`), confirm every build and test suite is green on `feature/stello-8.0`, verify all 20 locked manifest hashes and RTX 4080 CUDA availability, create `Plans/making-stello-8-0-findings.md`, and capture complete baseline timings and evaluation diagnostics under `Plans/benchmark-results/v7.0-ref/`.
 
 ---
 
@@ -45,6 +45,7 @@ You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-
 1. Verify all 20 SHA-256 hashes in `Training data/sp05-manifests/manifests_sha256.txt` against on-disk files (`ply8_family_partition.tsv`, `panels_manifest.json`, `val_dev_*`, `sp05_*`, `sp06_reserve_*`, `05b_reserve_*`). Stop and report immediately if any reserve file is missing or altered.
 2. Confirm `Training data/sp05-bin-v7/` (`21.51 GB`) and `SP05`'s `17.43M` clean deep rows (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`) are intact and verify free space on `C:` (`>= 50 GB` required).
 3. Probe Python / PyTorch / CUDA version and RTX 4080 VRAM/idle status (read-only check; do not install unapproved runtime dependencies in `Stello.Cpp`).
+4. Record the per-stage deep-row and complete-sibling-group counts (`StageLedger`, `d=12..58`) of `A_P51`'s legacy training data and of the clean `SP05` corpus in the findings. This is Phase 1a's target table: Phase 1a fills the missing rows per stage, `d=24..39` first.
 
 ### Step D — Create `Plans/making-stello-8-0-findings.md` & Record `v7.0-ref/` Baselines
 1. Initialize `Plans/making-stello-8-0-findings.md` with:
@@ -64,4 +65,4 @@ You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-
   1. Re-verify all `5` C++ presets, `zmm = 0`, `.NET -c Release -warnaserror` (all `4` test suites), WASM ST/MT `20/20`, and `StelloLibraryMatchTests` (`stello-v7`).
   2. Complete `## Phase 0` in `Plans/making-stello-8-0-findings.md`.
   3. Update the dated project snapshot (`git mv` if the date changed) pointing to [01a - Phase 1a High-Volume Clean Midgame Corpus.md](01a%20-%20Phase%201a%20High-Volume%20Clean%20Midgame%20Corpus.md) as next.
-  4. Commit cleanly on `feature/stello-8.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + `Co-Authored-By: Antigravity <noreply@google.com>`), run `git fsck --no-dangling`, and ask the user whether to push `feature/stello-8.0`.
+  4. Commit cleanly on `feature/stello-8.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + the running agent's own `Co-Authored-By` trailer, see [README.md](README.md) §3A), run `git fsck --no-dangling`, and ask the user whether to push `feature/stello-8.0`.
