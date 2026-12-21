@@ -16,7 +16,7 @@ You are executing **Phase 7: The Stello 7.0 Release** of `Plans/making-stello-7-
 ## 1. Mandatory Onboarding Reads (Read First)
 
 1. Read the **latest** `"Content and state of the Stello project as of *.md"` in the repository root.
-2. Read `Plans/making-stello-7-0-findings.md` (all accepted Phases 0–6 work, frozen `stello_engine_v6.dll` `SHA-256`, and eval/book outcomes).
+2. Read `Plans/making-stello-7-0-findings.md` (all accepted Phases `0–6` & `SP01`–`SP05` work, frozen `stello_engine_v6.dll` `SHA-256`, and settled `P5.1` linear eval / `v7` book outcomes).
 3. Read `Plans/making-stello-7-0-plan.md` **`## Phase 7: the Stello 7.0 release`** and `Plans/making-stello-6-0-findings.md` Phase 8 (exact report/table format reference).
 4. Read `docs/README.md`, `docs/30-stello-6-0-bugs-speed-threads-search-eval-and-book.md`, `docs/31-glossary.md`, and `docs/32-references.md` before updating documentation.
 
@@ -41,7 +41,7 @@ Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged 
 2. Run **full `7.0.0` verification** and capture **exact measured `7.0.0` binary/WASM raw/gzip/brotli sizes**:
    - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `3/3` CTest suites, `stello-cpp.exe version` → `7.0.0 (70000)`.
    - `llvm-objdump -d` `zmm = 0` on `windows-ffi`, `clang-release`, and `clang-native`.
-   - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + `Stello.Engine.Tests` + `Stello.Net.Tests` + `Egaroucid.Engine.Tests`.
+   - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Stello.Net.Tests`, `Egaroucid.Engine.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs`.
    - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors).
 

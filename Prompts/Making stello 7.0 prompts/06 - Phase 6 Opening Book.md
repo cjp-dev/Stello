@@ -17,7 +17,7 @@ You are executing **Phase 6: Opening Book** of `Plans/making-stello-7-0-plan.md`
 ## 1. Mandatory Onboarding Reads (Read First)
 
 1. Read the **latest** `"Content and state of the Stello project as of *.md"` in the repository root.
-2. Read `Plans/making-stello-7-0-findings.md` (final Phase 5 Stello 7.0 engine & evaluation baseline).
+2. Read `Plans/making-stello-7-0-findings.md` (through `Second pass SP05`: settled Stello 7.0 `SP04` search engine + `P5.1` linear `stello-eval.bin`; FM/NNUE evaluation tracks moved to `Plans/making-stello-8-0-plan.md`).
 3. Read `Plans/making-stello-7-0-plan.md` **`## Context`** (including the Stello GGS bullet), **`## Phase 6: opening book` (Items 1–6)**, and **`Gate B7`**, plus `Plans/stello-ggs-findings.md` (*Learning like the master book*).
 4. Read Phase 7 book engineering details in `Plans/making-stello-6-0-findings.md` (lines `1353–1431`), plus inspect `Plans/Possible remaining Stello book improvements.md`, `Stello.Net/Stello.Engine/` (`OpeningBook.cs`, `BookTracker.cs`, `BookLearner.cs`, `BookTrimmer.cs`, `BookDeviationCache.cs`, `BookCalclib.cs`, `BookExpander.cs`, `BookFiller.cs`, `BookPanel.cs`, `BookExitRepair.cs`, `BookBinaryFormat.cs`, `BookTextFormat.cs`, `ComputerPlayer.cs`), `Stello.Net/Stello.Ggs/GgsLearning.cs`, `Stello.Net/Stello.Web/Services/` (`WebEngineHost.cs`, `StartupBook.cs`), and `Stello.Net/tools/Stello.BookTool/`.
 

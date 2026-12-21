@@ -20,19 +20,18 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   - Every new position along a learned game gets the same `60 s` search, down to ply `56`, while the master book stops near ply `28–30`.
   - Interim fix on `feature/stello-ggs`: GGS learns with `addedOnly` (dropout moves only in positions the game added), `60 s` with `1t` per position on `ProcessorCount / 2` workers. A game leaving the book at ply `12` takes `43` searches in **2 min** (24 threads), and Stello takes no new GGS games until the updated book is in use.
 
-## Decisions (initial Stello 7.0 scope)
-- **Current scope — Setup (`Phase 0`), Speed (`1`), Threads (`2`), Search (`3`), Endgame (`4`), Evaluation (`5`: 2 items deferred from Stello 6.0 Phase 6), Opening Book (`6`: play-time features + `10,000`-position `v7` expansion), and Release (`Phase 7`):**
+## Decisions (Stello 7.0 scope; updated 2026-12-21)
+- **Current scope — Setup (`Phase 0`), Speed (`1`), Threads (`2`), Search (`3`), Endgame (`4`), Evaluation (`5`: super-minimaxing of the linear pattern evaluator via `05a` + `SP05`), Opening Book (`6`: play-time features, deviation format/learner, + `10,000`-position `v7` expansion), and Release (`Phase 7`):**
   0. **Phase 0 — Branch, freeze `v6.0` (`engine=stello-v6`), and record `v6.0-ref/` baselines.**
   1. **Speed — Reduce time per node** without changing the evaluator, move order or search tree.
   2. **Threads — Reduce work prepared but never claimed, stop redundant siblings sooner, and test which workers should take ready work.**
   3. **Search — Test where ProbCut can be trusted, which moves to try first, and when searching for an exact margin is worth game time.**
   4. **Endgame — Reuse certified bounds and test which selective probes and preparation passes repay their cost before the exact proof.**
-  5. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit).
-  6. **Evaluation — NNUE / neural evaluation experiment** (RTX 4080 GPU training with zero-dependency C++20 SIMD / WASM runtime inference).
-  7. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints), **a book format that records each position's best unbooked move** (deviation), **one deviation-aware book learner** for the book tool, the desktop app and Stello GGS (decided 2026-12-20), and **expanding the master opening book to `10,000` positions (`v7`)** with the final Stello 7.0 evaluator/engine, built after the format change so the `v7` book carries deviations.
-  8. **Phase 7 — Final matches, FFO & Level `1/5/10` suites, `7.0.0` version bump, docs, `v7.0` release & live verification.**
-- **Zero-dependency runtime & Zen 4 discipline:** Keep inference in `Stello.Cpp` **100 % free of external runtime dependencies** (using optional Python/PyTorch/CUDA tooling on the RTX 4080 alongside `Stello.Trainer` only offline during training) and preserve **`zmm = 0`** in `x86-64-v4` Zen 4 dispatch.
-- **Desktop/Web split policy:** Allow a separate desktop vs web evaluator (`stello-eval-desktop.bin` / `stello-eval-web.bin`) **only** if both native desktop and browser WASM measurements independently justify maintaining two models and two disjoint MPC/MPC-end fits.
+  5. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit; completed across Phase 5.1 `05a` and Second Pass `SP05`).
+  6. **Opening book — Play-time features & TT hint policy** (opt-in varied opening play with provenance/cumulative-loss guards, offline bridge & guarded live verification checks, and `book_feed_hash` TT move-ordering hints), **a book format that records each position's best unbooked move** (deviation), **one deviation-aware book learner** for the book tool, the desktop app and Stello GGS (decided 2026-12-20), and **expanding the master opening book to `10,000` positions (`v7`)** with the settled Stello 7.0 evaluator/engine, built after the format change so the `v7` book carries deviations.
+  7. **Phase 7 — Final matches, FFO & Level `1/5/10` suites, `7.0.0` version bump, docs, `v7.0` release & live verification.**
+- **Moved to Stello 8.0 ([making-stello-8-0-plan.md](making-stello-8-0-plan.md), decided 2026-12-21):** Further large-corpus evaluation research — upfront generation of the two `> 24 h` 100 %-provenance clean datasets (`~65–80 h` high-volume midgame + `~140+ h` deeper `d18/22e/pd10`), continued **Linear Evaluation Super-Minimaxing**, **Factorization Machine (`SP06`)**, and **NNUE / neural evaluation (`05b`)** — has moved to **Stello 8.0** so Stello 7.0 proceeds straight from completed `SP05` into Phase 6 (Opening Book) and Phase 7 (`v7.0` Release).
+- **Zero-dependency runtime & Zen 4 discipline:** Keep inference in `Stello.Cpp` **100 % free of external runtime dependencies** and preserve **`zmm = 0`** in `x86-64-v4` Zen 4 dispatch.
 
 ## Working rules (carried over from Stello 6.0)
 - **Matches and long runs:** the agent may autonomously start any test, benchmark, training, book-build, or match run estimated to last **up to 24 hours** (for runs estimated **> 24 hours**, ask the user first with a numbered list and time estimates). **Mandatory visible chat reporting:** because mid-turn text alongside tool calls is collapsed in the UI, the **final visible chat message** of every turn that starts or finishes a background test/match/job MUST explicitly include:
@@ -307,7 +306,7 @@ Unlike rejected `4A-bypass` ([6.0 Phase 5](making-stello-6-0-findings.md#L962), 
 
 ---
 
-## Phase 5: evaluation (super-minimaxing linear patterns and NNUE)
+## Phase 5: evaluation (super-minimaxing linear patterns)
 
 Compare all experiments against the adopted **Stello 6.0 Tier 2 weights** (`t2-a2-blended10m-k30.bin`) on the same accepted Phase 4 engine. Retain `stello_engine_v6.dll` as a whole-engine reference, not the evaluator-only control. Use fixed-depth exact move regret (`selective=off`), untouched Stage 0 `Split.Test`, disjoint `Split.Mpc` tail checks, and equal-compiler production timed matches. Revalidate any Phase 3 midgame and Phase 4 endgame ProbCut settings for each new evaluator rather than transferring them untested.
 
@@ -324,21 +323,7 @@ Push the additive `stello16 + Format v4` linear architecture (`64`-slot `4 × ym
 - **1D. Dedicated disjoint `Split.Mpc` / `mpc-end` refit & tail-exceedance check:**
   - Refit midgame (`ProbCutErrors`) and endgame (`EndProbCutErrors`) separately on the disjoint Stage 0 `Split.Mpc` calibration split, validating empirical tail false-cut rates (`> 1.65 / 1.96 / 2.33 / 2.58σ`) before running timed clock matches.
 
-### 2. NNUE / neural evaluation experiment (RTX 4080 GPU training, zero-dependency C++20 SIMD/WASM)
-Explore non-linear and compact neural evaluation paths on the RTX 4080 against the Item 1 / Stello 6.0 linear control on **identical boards and labels**, testing **2A** (zero inference matmul) before full in-search neural inference (**2B–2D**):
-- **2A. Offline per-pattern small-network training → enumerated lookup tables (0 % leaf matmul):**
-  - Following Takuto Yamana's IEEE ToG paper (*"Compressing the Evaluation Function With Small-Scale Deep Learning on Othello"*, `10.1109/TG.2025.3624825`), train a small shared neural network per pattern shape from its ternary squares and stage (enforcing D4/shape symmetries), enumerate all finite configurations offline, and export directly to Stello's existing table format.
-  - Compare directly against Item 1 direct table optimization on identical data (especially rare configurations); evaluate any compact generator + WASM startup expansion separately for init latency and RAM.
-- **2B. Pattern-Embedding NNUE (Desktop strength candidate):**
-  - Inspired by `neural-reversi` and Stockfish SFNNv9 (`SCReLU`/`CReLU`, `int8`/`int16` quantization, Zen 4 `vpdpbusd` VNNI / AVX2 `vpmaddubsw`, avoiding `60` separate `320k`-entry embedding tables), start with the smallest credible phase-shared trunk → hidden `L2[16–32]` → phase-bucketed output.
-  - Measure real **in-search incremental accumulator updates** across disc flips, side-to-move changes, passes, and sibling ordering (`eval_and_sort`) — never rely on isolated dense-layer microbenchmarks. Treat `< 4.3–4.5` MAE on the legacy test set only as an unverified stretch diagnostic; strength at equal clock decides adoption.
-- **2C. Compact Square-Input NNUE (WebAssembly packaging candidate):**
-  - Incremental square-input accumulator (`Othello-Zero` / `neural-reversi` style) targeting a **`1–3 MB` brotli WASM bundle** (vs `8.58 MiB` brotli linear control), judged strictly at **equal transfer size AND equal browser move time** (download reduction alone without competitive browser strength is not a pass).
-- **2D. Small/Big Dual Evaluator (conditional, last):**
-  - Pursue **only** if a big neural model first demonstrates meaningfully lower fixed-depth exact move regret than the fast model. Measure disagreement by phase and distance from both `alpha` and `beta`; start by using the cheap model for move ordering only, validate any lazy cutoffs against wide-window references, keep heuristic bounds strictly out of exact solver entries, and maintain unified-TT score compatibility.
-- **2E. Mandatory controls & desktop/web packaging decision:**
-  - Compare every candidate first at fixed depth with selective pruning OFF (`midgame-exact.txt` + Stage 0 `Split.Test` exact move regret), then run dedicated `Split.Mpc` / `mpc-end` refits with tail-exceedance checks per candidate, and finally verify via timed `starts-v6.txt` matches (`500 ms` `1,174` g + `2 s` `600` g + `8t`) and WASM browser/Node tests.
-  - Adopt separate desktop (`stello-eval-desktop.bin`) and web (`stello-eval-web.bin`) models **only** if both native and browser benchmarks justify maintaining two evaluators and two MPC fits.
+> **Scope split (2026-12-21):** After Phase 5.1 (`05a`, owner-approved adoption of `p51-s16-t3pure-k50mh.bin`) and Second Pass `SP01`–`SP05` (`SP05` retained `P5.1` on accepted `SP04` search while diagnosing the `10.7×` clean midgame deep-volume gap), **Phase 5 Item 2 (NNUE / neural evaluation experiment)**, **Second Pass `SP06` (Factorization Machine evaluation)**, and the multi-day clean corpus continuation of **Linear Evaluation Super-Minimaxing** were moved to **[making-stello-8-0-plan.md](making-stello-8-0-plan.md)** (with prompts in `Prompts/Making stello 8.0 prompts/`). Stello 7.0 proceeds directly from `SP05` to **Phase 6: opening book** and **Phase 7: the Stello 7.0 release**.
 
 **Gate E7 (Evaluation gate):**
 - **Move choice & calibration:** Improved fixed-depth exact move regret (`selective=off`) and lower held-out MAE/RMSE + move regret on untouched Stage 0 `Split.Test` (reporting the historical `1,040,276`-position suite as a regression diagnostic only), plus conservative validated tail false-cut rates after dedicated `Split.Mpc` / `mpc-end` refit.
@@ -348,7 +333,7 @@ Explore non-linear and compact neural evaluation paths on the RTX 4080 against t
 ---
 
 ## Phase 6: opening book (`10,000`-position `v7` expansion, play-time features, & TT hints)
-Includes items moved from Stello 6.0 Phase 7 Item 2, the deviation-aware book format and learner decided on 2026-12-20 (Items 4–5, done before the expansion so the `v7` build stores deviations), plus expanding the master book from `6,000` to **`10,000` positions** after Phase 5's new Stello 7.0 evaluator settles. **Prerequisite:** merge `feature/stello-ggs` into `feature/stello-7.0` (see Phase 7). Keep default competitive play unchanged and evaluate runtime book features and construction choices carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
+Includes items moved from Stello 6.0 Phase 7 Item 2, the deviation-aware book format and learner decided on 2026-12-20 (Items 4–5, done before the expansion so the `v7` build stores deviations), plus expanding the master book from `6,000` to **`10,000` positions** directly after completed Phase 5.1 / `SP05` using the settled Stello 7.0 evaluator (`P5.1` `stello-eval.bin`) and accepted `SP04` search engine. **Prerequisite:** merge `feature/stello-ggs` into `feature/stello-7.0` (see Phase 7). Keep default competitive play unchanged and evaluate runtime book features and construction choices carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md):
 
 1. **Opt-in varied opening play ([Opening book improvment.md](Opening%20book%20improvment.md) Phase 4):**
    - Treat variety/randomness strictly as an **opt-in playing feature**, not an Elo claim. Margin `0` (default) must preserve [OpeningBook.TryGetMove](../Stello.Net/Stello.Engine/OpeningBook.cs#L98) identically (random symmetric Black first move, then first stored move even on ties).
@@ -428,13 +413,12 @@ Includes items moved from Stello 6.0 Phase 7 Item 2, the deviation-aware book fo
 | Phase 2 (Threads) | Gate T7: repeatable whole-search or equal-clock gain at `8t`/`16t`; record node inflation separately; correct exact margins and optimal moves, unchanged `1t`, responsive stops and green WASM MT |
 | Phase 3 (Search) | Gate M7: held-out search work and equal-clock move quality, correct proofs and score kinds, paired strength gates on the clock mode the candidate changes |
 | Phase 4 (Endgame) | Gate EG7: correct exact margins and optimal moves; repeatable whole-solve or warm-turn improvement with all preparation charged; no selective or interrupted proof promoted |
-| Phase 5.1 (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; improved fixed-depth exact regret (`selective=off`) & `Split.Test` accuracy vs the Tier 2 control; clean `Split.Mpc` tail check; `500 ms` `1,174` g (CI > `50 %`) + `2 s` `600` g + `8t` matches won; 0 warnings / `zmm = 0` |
-| Phase 5.2 (NNUE / neural eval) | Same-data comparison vs Item 1 / Tier 2 on the same search; exact `selective=off` move regret & real in-search accumulator speed measured; dedicated `Split.Mpc` refit; `500 ms` `1,174` g + `2 s` `600` g + `8t` matches + WASM transfer/init/RAM/speed gates met; 0 warnings / `zmm = 0` |
+| Phase 5.1 & `SP05` (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; `05a` adopted `p51-s16-t3pure-k50mh.bin` (`stello-eval.bin`) with owner approval; `SP05` hardened provenance/audits and retained incumbent `A` (huge-corpus Linear, FM, & NNUE moved to [making-stello-8-0-plan.md](making-stello-8-0-plan.md)); 0 warnings / `zmm = 0` |
 | Phase 6 (Book `10k` `v7`, play-time, & TT hints) | Deviation format `v3` + deviation-aware learner (Items 4–5: `0` stale deviations, `0` searches on an unchanged book, repeated-opponent learning test, GGS hold within budget); `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated; margin `0` unchanged, seeded variety tests pass, offline bridge & `book_feed_hash` validated; 0 warnings / `zmm = 0` |
 | Phase 7 (Release `v7.0`) | Final timed `100/500/2,000 ms` (`1t`/`8t`) matches on `starts-v6.txt`, FFO `#40–59` (`1t`/`8t`/`16t`), L1/L5/L10 eval matches, `7.0.0` bump across all 5 C++ presets + `.NET` + WASM + `BookTool verify`, docs updated (`0` broken/stale links), `main` ff + `v7.0` tag + live Azure SWA check + updated snapshot doc |
 
 **Tools:**
-- `Stello.Trainer` (`relabel-a1`, `selfplay-a1`, `verify-split-v6`, `train`, `eval-regret`, `audit-2b`, `report`, `mpc`, `mpc-end`) + optional **RTX 4080** PyTorch/CUDA training scripts;
+- `Stello.Trainer` (`relabel-a1`, `selfplay-a1`, `verify-split-v6`, `train`, `eval-regret`, `audit-2b`, `report`, `mpc`, `mpc-end`);
 - `Stello.Benchmark` `mid-bench`, `solve-bench`, `mid-quality`, and `match` (`--resume`, `opt=`, `threads=`, `engine=stello-v6|stello-v5|egaroucid-cpp|edax`);
 - `Stello.BookTool` (`verify`, `stats`, `match`, `repair`, `recalc`, `calclib`, `expand`, `fill`, `exits`, `exit-repair`, `make-panel`);
 - `ctest --preset clang-release|clang-native|msvc-release|msvc-native|clang-sanitized --output-on-failure`;

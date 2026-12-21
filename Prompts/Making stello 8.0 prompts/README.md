@@ -1,0 +1,75 @@
+# Making Stello 8.0 — Agent Prompts & Runbook
+
+This folder contains the phase execution prompts and operating rules for implementing **Stello 8.0** from [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`feature/stello-8.0` → `main`, tagged `v8.0`).
+
+**Stello 8.0 is a pure evaluation milestone.** It branches from `main` after **Stello 7.0** (`v7.0`, `7.0.0` / `70000`) ships, freezes the accepted Stello 7.0 search, threading, endgame solver, clocks, and `10,000`-position `v7` opening book, builds a unified, massive, 100 %-provenance clean training corpus upfront (`~337M` clean deep rows), and tests **three evaluation architectures** apples-to-apples on identical audited data and untouched family-disjoint confirmation reserves:
+1. **Phase 2 (Track 1):** Super-minimaxing of the linear pattern evaluator (`stello16 + Format v4 2D mobility`, continuing `SP05`).
+2. **Phase 3 (Track 2):** Factorization Machine (FM) pattern-interaction evaluation (moved from `SP06` / [Stello 7 Edax FM Evaluation.md](../../Plans/Stello%207%20Edax%20FM%20Evaluation.md)).
+3. **Phase 4 (Track 3):** NNUE / neural evaluation experiment on the RTX 4080 with zero-dependency C++20 SIMD / WebAssembly inference (moved from Stello 7.0 `05b`).
+
+---
+
+## 1. Execution Sequence, Agent Selection & Effort Table
+
+Start a **fresh conversation (fresh agent)** for every prompt below so each phase begins with a clean context window and relies on versioned state documents rather than stale chat history. See also [Stello 8 prompts agents configuration.md](Stello%208%20prompts%20agents%20configuration.md) for the standalone configuration table and rationale.
+
+| # | Prompt File | Phase Scope | Mode · Agent & Effort | Prerequisite | Gate & Reserve Panel |
+|---:|---|---|---|---|---|
+| 0 | [00 - Phase 0 Setup and v7.0 Baselines.md](00%20-%20Phase%200%20Setup%20and%20v7.0%20Baselines.md) | Create `feature/stello-8.0` from `v7.0`, freeze `stello_engine_v7.dll`, wire `engine=stello-v7`, create `making-stello-8-0-findings.md`, record `v7.0-ref/` baselines, verify manifests & RTX 4080 | **Single:** **Neon** · `Medium` | `v7.0` on `main` | **Gate P8** + snapshot update |
+| 1a | [01a - Phase 1a High-Volume Clean Midgame Corpus.md](01a%20-%20Phase%201a%20High-Volume%20Clean%20Midgame%20Corpus.md) | Generate Dataset 1 (`~65–80 h`, `~10 GB` disk, `~220M` `d14/d16` clean midgame rows in resumable `~12–16 h` shards `s01..s05`), `0/0/0` leaks & teacher cross-checks | **Orchestrator:** **Neon** (`High`) + **Neon** (`High`) | Prompt `00` + explicit `> 24 h` owner approval | **Gate D8a** + snapshot update |
+| 1b | [01b - Phase 1b Deeper d18-22e-pd10 Clean Corpus.md](01b%20-%20Phase%201b%20Deeper%20d18-22e-pd10%20Clean%20Corpus.md) | Generate Dataset 2 (`~140+ h`, `~6–8 GB` disk, `~100M+` `d18/22e/pd10` deeper clean rows in resumable `~14–18 h` shards `d01..d09`), lock full `~337M` corpus manifest | **Orchestrator:** **Neon** (`High`) + **Neon** (`High`) | Prompt `01a` + explicit `> 24 h` owner approval | **Gate D8b / D8** + snapshot update |
+| 2 | [02 - Phase 2 Linear Evaluation Super-Minimaxing.md](02%20-%20Phase%202%20Linear%20Evaluation%20Super-Minimaxing.md) | Track 1 Linear Super-Minimaxing on full `~337M` clean corpus, `Split.Mpc` refit & live directional cut audit, untouched primary/check/sealed & paired Edax AVX checks | **Orchestrator:** **Neon** (`Extra High`) + **Neon** (`High`) | Prompt `01b` (`Gate D8`) | **Gate E8-Linear** (`sp05_*` + `MPC_SP05_CONFIRM`) + snapshot |
+| 3 | [03 - Phase 3 Factorization Machine Evaluation.md](03%20-%20Phase%203%20Factorization%20Machine%20Evaluation.md) | Track 2 D4-tied multiset FM (`K=0`/`K=8` pilot → coverage/refinement), `int8`/`int64` `STELLOEV` v5, Portable/V3/V4 (`zmm=0`)/WASM SIMD128, optional `engine=edax-fm` | **Orchestrator:** **Neon** (`Extra High`) + **Neon** (`High`) | Prompt `02` (`A_lin`) | **Gate E8-FM** (`sp06_reserve_*` + `MPC_SP06_CONFIRM`) + snapshot |
+| 4 | [04 - Phase 4 NNUE Neural Evaluation Experiment.md](04%20-%20Phase%204%20NNUE%20Neural%20Evaluation%20Experiment.md) | Track 3 RTX 4080 neural eval (`4A` enumerated tables → `4B` desktop NNUE → `4C` compact WASM NNUE → `4D` conditional dual eval → `4E` desktop/web decision) | **Single:** **Carbon** · `High` | Prompt `03` (best incumbent + preserved `A_lin`) | **Gate E8-NNUE** (`05b_reserve_*` + `MPC_05B_CONFIRM` + `TEST_SEALED`) + snapshot |
+| 5 | [05 - Phase 5 Final Matches, Docs and v8.0 Release.md](05%20-%20Phase%205%20Final%20Matches%2C%20Docs%20and%20v8.0%20Release.md) | Final `starts-v6.txt` matrix (`1t`/`8t`) vs `v7`..`v1`/Edax/Egaroucid, FFO `#40–59`, L1/L5/L10, `8.0.0` bump, Chapter `32` docs, `main` ff + `v8.0` tag, Azure SWA deploy & live check | **Orchestrator:** **Neon** (`High`) + **Hydrogen** (`Medium`) | Prompt `04` (at least one adopted eval win) | **Gate R8 (`v8.0`)** + final live check & snapshot |
+
+---
+
+## 2. Untouched Family-Disjoint Reserve Ledger (`Training data/sp05-manifests/`)
+
+All three evaluation tracks consume **strictly disjoint, 100 % unexposed** ply-8 D4 opening-family panels locked in `Training data/sp05-manifests/manifests_sha256.txt` (`ply8_family_partition.tsv` `67,245` families `0D985289...`, `panels_manifest.json` `8933470E...`):
+
+- **Shared Development Only (exposed in `SP05`):** `val_dev_exact_1000.sib` (`1CA86F54...`), `val_dev_mid_600.sib` (`C050C19C...`), `val_dev_play_200.txt` (`10A0B620...`), `val_dev_exact_200.txt` (`A5F27A62...`), `sp05_pilot_500.txt` (`FED887E7...`).
+- **Phase 2 (Linear):** `sp05_primary_5500.txt` (`E980E3A4...`), `sp05_check_587.txt` (`11F658F6...`), `sp05_sealed_quality_663.txt` (`9FCCB365...`), `MPC_SP05_CONFIRM` (`28` families).
+- **Phase 3 (FM):** `sp06_reserve_pilot_500.txt` (`A7A1656B...`), `sp06_reserve_primary_5500.txt` (`6BF90A9D...`), `sp06_reserve_check_587.txt` (`157AAFDF...`), `sp06_reserve_sealed_quality_663.txt` (`2AA1AA8F...`), `MPC_SP06_CONFIRM` (`29` families).
+- **Phase 4 (NNUE):** `05b_reserve_pilot_500.txt` (`7821B1C1...`), `05b_reserve_primary_5500.txt` (`C685A563...`), `05b_reserve_check_587.txt` (`53315886...`), `05b_reserve_sealed_quality_663.txt` (`FA8CDA60...`), `MPC_05B_CONFIRM` (`29` families), plus final `TEST_SEALED`.
+
+Never borrow another track's reserve, never tune on confirmation/sealed/`Split.Test`/`starts-v6.txt`, and never pool clocks, levels, game score, and pair-disc score to clear a gate.
+
+---
+
+## 3. Shared Policies Enforced by Every Prompt
+
+### A. Fresh Agent & Dated Project Snapshot Chain
+- Every prompt starts by locating and reading the **newest** `Content and state of the Stello project as of YYYY.MM.DD.md` in the [repository root](../../), then `Plans/making-stello-8-0-findings.md` and [Plans/making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md).
+- Every successful handoff requires:
+  1. Removing temporary `SearchOptions` switches (`opt=`) and reverting unchosen prototypes. Only update `positions.txt`/`patterns.txt`/`perft.txt`/`stello-v3-signatures.txt` (with a dated header note) AFTER an evaluation passes its full gate.
+  2. Passing the full cross-platform gate (`0` warnings, `zmm = 0`, all `5` C++ presets, `.NET -c Release -warnaserror`, all `4` `.NET` test projects incl. `Stello.Ggs.Tests`, WASM ST/MT `20/20`, and `5/5`-path `105/105` exact signature parity within the active build).
+  3. Appending verified results to `Plans/making-stello-8-0-findings.md` using distinct `v8_p1_`, `v8_lin_`, `v8_fm_`, `v8_nnue_`, and `v8_rel_` report names in `Plans/benchmark-results/`.
+  4. Updating the dated snapshot (`git mv` only if the calendar date changed).
+  5. Committing cleanly on `feature/stello-8.0` (`cjp-dev <cjp230364@gmail.com>` + `Co-Authored-By: Antigravity <noreply@google.com>`), running `git fsck --no-dangling`, and asking the user before pushing.
+
+### B. Working Rule #1 (Long Runs, `> 24 h` Approval, & Mandatory Visible Chat Reporting)
+- Any single test, benchmark, training, or match run estimated **up to 24 hours** may start autonomously after checking CPU/GPU idle state.
+- Any campaign or run estimated **> 24 hours** (specifically Phase 1a `~65–80 h`, Phase 1b `~140+ h`, and any `5,500`-pair primary match exceeding `24 h`) requires presenting a numbered schedule with measured time/disk estimates and waiting for **explicit owner approval** before starting. **Never artificially split a `> 24 h` campaign to evade approval.** Once approved, execute in safe resumable `~12–20 h` checkpoints.
+- **MANDATORY VISIBLE CHAT REPORTING (NEVER COLLAPSE OR SKIP):** Because mid-turn text alongside tool calls collapses in the UI (`Worked for Xs >`), the **final visible reply** of every turn where you pause to wait on a background job MUST include:
+  - **If a previous job just completed in this turn:** `Finished: <name> (<actual duration>) — <headline metrics: score %, W/D/L, Elo (95% CI), LOS, discs/g, NPS | or rows/h, leaks, MAE/regret, nodes/time/delta>`
+  - **Whenever launching a new background job:**
+    - `Started: <name>`
+    - `Purpose: <1-line reason / gate / shard>`
+    - `Start time: <HH:MM> | Estimated duration: <~Xh Ym> | Estimated end: <HH:MM>`
+
+---
+
+## 4. Windows Environment & Benchmark Pitfalls Cheat-Sheet
+
+1. **Shell is Windows PowerShell 5.1:** Never use `&&` or `||`; chain with `;` and check `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.
+2. **C++ Toolchain Activation (`vcvars64.bat` + LLVM + VS CMake/Ninja):** Native CMake presets require VS BuildTools `vcvars64.bat` plus `C:\Program Files\LLVM\bin`, VS CMake, and VS Ninja on `PATH`.
+3. **CRITICAL — Equal-Compiler `Stello.Benchmark` & `Stello.Trainer` DLL Staging:** `dotnet build -c Release` writes `windows-ffi/stello_engine.dll`; always copy `Stello.Cpp/build/clang-release/stello_engine.dll` into `Stello.Benchmark` and `Stello.Trainer` `bin/Release/net10.0/` and verify SHA-256 hashes before running data generation, benchmarks, or matches.
+4. **Zero-ZMM Audit (`zmm = 0`):** Every AVX-512 native binary must pass `(& "C:\Program Files\LLVM\bin\llvm-objdump.exe" -d <bin> | Select-String -Pattern 'zmm' | Measure-Object).Count -eq 0`.
+5. **Verified External Engine Identities:**
+   - `engine=edax`: **Edax `4.7`** (`edax-reversi-master/bin/wEdax-native.exe`, `-hash-bits 21`)
+   - `engine=edax-avx`: **Edax AVX `4.5.7`** (`edax-reversi-AVX-master/bin/wEdax-avx-native.exe`, `-hash-bits 21`)
+   - `engine=edax-fm` *(optional, Phase 3)*: **Edax FM `4.6`** (distinct adapter + verified `42,500,724`-B FM weights `f81461e0...`; never alias `edax` or `edax-avx`)
+   - `engine=egaroucid-cpp`: **Egaroucid `7.8.4`** (`Egaroucid-main` via `Egaroucid.Runner`, `-hash-bits 21`)
+6. **Git Never-Commit Exclusions:** Never stage or commit `Training data/`, GPU `.pt`/`.onnx`/`.ckpt` files, `Egaroucid-main/`, `edax-reversi-*/`, `Stello.Cpp/ref/`, `Stello.Cpp/build/`, `wwwroot/engine*/`, `.vscode/`, `scratch/`, `*.profraw`, `*.profdata`, or `Plans/benchmark-results/*.games.jsonl`.
