@@ -34,21 +34,23 @@ Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged 
 3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v6`, `edax`, `edax-avx`, and `egaroucid-cpp`.
 4. Record all final tables and verified external versions in `Plans/making-stello-7-0-findings.md`.
 
-### Part B — Version Bump (`7.0.0` / `70000`) & Cross-Platform Release Verification
-1. Bump version to `7.0.0` (`70000`, keep `AbiVersion = 3` unless modified):
+### Part B — Linux Build Fixes, Version Bump (`7.0.0` / `70000`), GGS Check, & Cross-Platform Release Verification
+1. Apply the two Linux clang 21 / libstdc++ 15 build fixes (`Stello.Cpp/src/endgame/bits.hpp`: add `<cstddef>` for `size_t`; `Stello.Cpp/src/endgame/bits_avx2.hpp`: fix `BMI2_LAST_TABLE` exceeding clang's default constexpr step limit under libstdc++'s checked `std::array`).
+2. Bump version to `7.0.0` (`70000`, keep `AbiVersion = 3` unless modified):
    - `Stello.Cpp/CMakeLists.txt` (`VERSION 7.0.0`), `Stello.Cpp/src/core/version.hpp` (`"7.0.0"`, `70000`), `Stello.Cpp/tests/ffi_tests.cpp`, `Stello.Cpp/tests/test_main.cpp`, `Stello.Cpp/tests/wasm/engine.test.mjs` (`/^7\.\d+\.\d+$/`).
    - `Stello.Net/Stello.App/Models/AboutInfo.cs` (`"Stello Version 7.0"`), `Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs` (`70000u`), `Stello.Net/Stello.Net.Tests/ViewModelTests.cs` (`"Stello Version 7.0"`).
-2. Run **full `7.0.0` verification** and capture **exact measured `7.0.0` binary/WASM raw/gzip/brotli sizes**:
+3. Run **full `7.0.0` verification** and capture **exact measured `7.0.0` binary/WASM raw/gzip/brotli sizes**:
    - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `3/3` CTest suites, `stello-cpp.exe version` → `7.0.0 (70000)`.
    - `llvm-objdump -d` `zmm = 0` on `windows-ffi`, `clang-release`, and `clang-native`.
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Stello.Net.Tests`, `Egaroucid.Engine.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs`.
    - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors).
+4. **Pre-release Windows Stello GGS check:** Run `StelloGGS.exe` on Windows with the real bot account (`8`, `s8`, `8k`, and `s8r20`) and verify clocks, GGF archiving, deviation-aware book learning, and the new-game hold.
 
 ### Part C — Documentation (`33` Chapters + `README.md`)
 1. Run `git mv docs/32-references.md docs/33-references.md` FIRST, then `git mv docs/31-glossary.md docs/32-glossary.md`.
 2. Update `docs/32-glossary.md` (`# 32 – Glossary`, footer linking `31` & `33`, Stello 7.0 terms) and `docs/33-references.md` (`# 33 – References`, footer linking `32` & `README.md`, `## 31 Stello 7.0: ...` entries).
-3. Write `docs/31-stello-7-0-*.md` summarizing Phases 0–6, all Phase 7 timed matches (standard Elo), FFO `#40–59`, Level `1/5/10` eval matches, exact `7.0.0` artifact sizes, exact test counts, `Where in the code`, `Tests`, `Further reading`, and footer linking `30` & `32`.
+3. Write `docs/31-stello-7-0-*.md` summarizing Phases 0–6 (including `SP01`–`SP05` and Stello GGS), all Phase 7 timed matches (standard Elo), FFO `#40–59`, Level `1/5/10` eval matches, exact `7.0.0` artifact sizes, exact test counts, `Where in the code`, `Tests`, `Further reading`, and footer linking `30` & `32`.
 4. Update `docs/30-stello-6-0-bugs-speed-threads-search-eval-and-book.md` footer (`Next` → `31`, References → `33-references.md`).
 5. Update `docs/README.md`:
    - **CRITICAL:** Preserve `<!-- GameShell lists chapters in the order of their first link; keep these tables before other chapter links. -->` — keep **ZERO `.md` chapter links** inside any intro/preface above `## Chapters`!
