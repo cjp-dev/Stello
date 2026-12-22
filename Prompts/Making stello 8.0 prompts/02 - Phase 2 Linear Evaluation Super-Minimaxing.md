@@ -30,6 +30,8 @@ You are executing **Phase 2 (Track 1: Super-Minimaxing of Linear Pattern Evaluat
 - Train `R_v8` (`stello16`, Format v4 `48 × 48` 2D mobility, `60` stages, `u=16`) on the full combined `~120–190M` clean corpus (`Training data/v8-corpus/v8_corpus_manifest.json`) + `sp05-bin-v7` background using the proven `SP05` winning recipe:
   - `--dedup best`, widened multi-dir `--val-lab-data`, `W3_clean6`, `--pair-focus-norm parent`, `--min-discs 11`, `--mobility 2d`, `--units 16`, `--lr-mode egaroucid`, `--prior 1`, `--mob2d-prior 100`, `--pair-weight 1`, `--pair-norm off`, `--reset-adam off`, `--bg-weight 1.0`, `--parity-min-support -1`, post `k=30` & `k=50` multi-hop shrinkage.
 - Evaluate `R_v8` vs `A` (`P5.1`) and `SP05`'s `s2_c2_supm1_k30mh` on `VAL_DEV` (`Eval-Val` early/mid/late, tie-neutral `VAL_DEV_EXACT d=1/2/3/5`, `VAL_DEV_MID d=1/2/3`, plus `val_dev_play_200.txt` `500 ms 1t` dev play) to verify the `10.7×` midgame volume gap closed cleanly.
+- Also report validation MAE and regret averaged with the Phase 0 evaluation shares as stage weights. This explains results; it does not replace any gate metric.
+- Archive the final per-source weights and the exact row list: Phase 4a trains on the same data.
 
 ### Step 2 — Isolated Single-Factor Ablations (One Factor at a Time vs `R_v8`)
 1. **Source/depth reliability weighting (`d14/16` vs `d18/22e` vs background):** Hold total scalar mass and parent pair mass constant; never dilute exact `<= 22e` rows with noisy game-end background.

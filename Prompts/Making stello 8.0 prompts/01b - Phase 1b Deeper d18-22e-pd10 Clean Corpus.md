@@ -29,6 +29,7 @@ You are executing **Phase 1b (Dataset 2: Deeper `d18 / 22e` Exact / `pd10` Clean
   - `d18` midgame relabels (`d=14..37`, respecting the `empties - 9` cap; `d16/d15/d14` at `d=38..41`).
   - Complete cold exact `22e` (`d=42`) and bounded sampled `23e` (`d=41`) solves (recording any censored/hard outliers visibly — never filtering out hard boards).
   - Keyed `play-depth 10` self-play trajectories (`0.05` random / `0.15` alternative, `0` book/`starts-v6` seeding) with `d16 / 22e` complete sibling groups.
+- Distribute the rows with the same ranking as Phase 1a (evaluation share × missing share, Phase 0 target table updated with Dataset 1's counts), within the depth limits above.
 - Build the exact shard plan for `Training data/v8-corpus/tier2_deep_d18_22e_pd10/` (`d01..d09`, targeting `~14–18 h` per resumable shard, `~30–40M` total rows, `~2.5–3.5 GB` disk).
 
 ### Step 2 — Mandatory `> 24 h` Owner Approval Gate
@@ -45,7 +46,7 @@ You are executing **Phase 1b (Dataset 2: Deeper `d18 / 22e` Exact / `pd10` Clean
 1. Run `verify-split-v6 --check-mpc on --strict on` over the **entire** `~120–190M` combined clean deep corpus (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`, `v8-corpus/tier1_mid_d14_d16`, `v8-corpus/tier2_deep_d18_22e_pd10`) + `sp05-bin-v7` confirming **`0/0/0` leaks** and `inventoried == checked`.
 2. Run `crosscheck-a1 --audit-stored on` on a stratified sample across `d01..d09` (covering `d18`, exact `22e`/`23e`, `pd10` roots, and `d16/22e` siblings) against cold `Edax AVX 4.5.7` & `Egaroucid 7.8.4`. Save curated report to `Plans/benchmark-results/v8_p1b_crosscheck.md` (`0` exact discrepancies required).
 3. Run a fast 1-stage (`d=32` or `d=42`) `Stello.Trainer` multi-dir `--dedup best` ingestion dry-run verifying that deeper `d18/22e` records cleanly supersede shallower `d14/16` labels on any overlapping boards without double-counting and that `StageLedger` prints exact per-source/per-stage effective counts.
-4. Freeze `Training data/v8-corpus/v8_corpus_manifest.json` and `Training data/v8-corpus/manifest_sha256.txt` recording all clean paths, exact row/sibling counts, per-stage totals, and SHA-256 hashes for Phases 2, 3, and 4.
+4. Freeze `Training data/v8-corpus/v8_corpus_manifest.json` and `Training data/v8-corpus/manifest_sha256.txt` recording all clean paths, exact row/sibling counts, per-stage totals, and SHA-256 hashes for Phases 2, 3, and 4. Record the row layout of every file type (`24`-byte `.lab`/`.sib` rows, `17`-byte background rows, `56`-byte `.prov`), because Phase 4a's GPU exporter reads them from this manifest.
 
 ---
 
