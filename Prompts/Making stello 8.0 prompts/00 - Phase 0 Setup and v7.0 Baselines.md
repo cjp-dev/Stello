@@ -3,7 +3,7 @@
 - **Recommended Agent:** **Neon** (`Medium` effort)
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** Create `feature/stello-8.0` from `main` (`v7.0`)
-- **Phase Gate:** **Gate P8** (clean branch, `stello-v7` wired & tested, `v7.0-ref/` + `microbench` + WASM + eval baselines recorded, manifests & RTX 4080 verified, exposure table + time-odds curve recorded, external baseline copied from the `v7.0` release, snapshot updated & committed)
+- **Phase Gate:** **Gate P8** (clean branch, `stello-v7` wired & tested, `v7.0-ref/` + `microbench` + WASM + eval baselines recorded, manifests & RTX 4080 verified, exact-solving share measured before the freeze, exposure table + time-odds curve recorded, external baseline copied from the `v7.0` release, snapshot updated & committed)
 
 ---
 
@@ -38,6 +38,18 @@ You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` test projects (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests` incl. `14/14` `Sp05AuditTests`, `Stello.Net.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs` (`20/20`).
    - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors).
+
+### Step A2 — Would a Faster Solver Pay for Itself? (Before the Freeze, About `15–30 min`)
+Phase 1 spends `~240–320 h` on data, part of it on exact solving. This step decides whether to speed up the solver first. After the freeze it is too late.
+1. With `clang-release` on an idle CPU, run `Stello.Trainer bench-gen` for both campaigns, with the worker count the campaigns will use and `--hash-bits 19` (its default is `20`):
+   - Phase 1a: `--mid-depth 14` and `--mid-depth 16`, `--exact-empties 21`;
+   - Phase 1b: `--mid-depth 18`, `--exact-empties 22`, and a small separate run with `--exact-empties 23` for `d=41`.
+   - Choose `--discs` to cover every stage range in the plan, and `--per-discs` so that each run lasts a few minutes. `bench-gen` reads training rows only for timing and writes nothing.
+2. Multiply seconds per position by the planned rows per stage, including sibling groups (`<= 20e` exact in 1a, `22e` in 1b). Add self-play time from the `SP05` generation logs. Report hours for exact and heuristic labels separately, and the exact share `E` of the total. Midgame searches also solve endgames inside their tree; name that as an uncounted extra.
+3. Read the `Equal-hash solver comparison` table in `Plans/making-stello-7-0-findings.md` and choose a realistic speed-up `s`: the `1t`, `32 MiB` rows are the relevant ones, because generation runs many single-threaded engines. If the table is missing, make it now by the rules in the 7.0 Phase 7 prompt, Part A item 2.
+4. Saving = `E × (1 − 1/s)`. Record `E`, `s`, the saving in percent and hours, and the decision in the findings (created in Step D).
+   - **About `20 %` or more (`50–60 h`): STOP and ask the owner** whether to do a short solver phase first (Phases 1 and 4A of [making-stello-9-0-plan.md](../../Plans/making-stello-9-0-plan.md)), with your estimate of the work against the hours saved. If yes, this prompt restarts afterwards from the improved release, and every `v7.0` / `70000` check below uses that version instead.
+   - **Below that:** go on to Step B.
 
 ### Step B — Freeze `stello_engine_v7.dll` & Wire `engine=stello-v7`
 1. Copy `Stello.Cpp/build/clang-release/stello_engine.dll` to git-ignored `Stello.Cpp/ref/stello_engine_v7.dll` and record its exact byte size and `SHA-256` (`Get-FileHash -Algorithm SHA256`). Also verify `Stello.Net/Book/stello-eval.bin` (`6840E3C0...`, `9,154,938` B) and preserve it as immutable Control `A`.

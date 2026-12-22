@@ -8,6 +8,8 @@ Stello 8.0 is a **pure evaluation milestone**: it holds the accepted Stello 7.0 
 2. **Track 2 (Phase 3) — Factorization Machine (FM) evaluation**, moved from second-pass Phase 6 (`SP06`) and [Stello 7 Edax FM Evaluation.md](Stello%207%20Edax%20FM%20Evaluation.md).
 3. **Track 3 (Phase 4) — NNUE / neural evaluation experiment** (RTX 4080 GPU offline training, zero-dependency C++20 SIMD / WebAssembly runtime inference), moved from Stello 7.0 Phase 5.2 (`05b`). Runs as two prompts: `04a` (offline training and selection) and `04b` (engine integration and gate).
 
+*Next milestone: [making-stello-9-0-plan.md](making-stello-9-0-plan.md) (outline) covers speed, threads, search and endgame. Decided 2026-12-22: evaluation first, except for a possible short solver phase before the freeze (Phase 0 item 1).*
+
 *Reviewed and updated 2026-12-22: external NNUE evidence (Kuroobi, neural-reversi), evaluation-exposure measurement, time-odds curve, evaluator roles, model packaging, and the `04a`/`04b` split.*
 
 ---
@@ -83,6 +85,10 @@ Stello 8.0 is a **pure evaluation milestone**: it holds the accepted Stello 7.0 
 
 0. **Prerequisite — the AVX-512 DLL blocker is fixed in `v7.0`:** [making-stello-7-0-findings.md](making-stello-7-0-findings.md) ("Open blocker", 2026-12-21) describes `stello_engine.dll` crashing with `0xC000001D` on CPUs without AVX-512. Confirm the fix is in the released `v7.0`. If it is not, stop and ask the owner: the frozen `stello_engine_v7.dll` and every NNUE kernel added later would inherit it.
 1. **Create branch & verify clean `main` (`v7.0`) baseline:** Branch `feature/stello-8.0` from `main` (tagged `v7.0`, `7.0.0` / `70000`). Verify all 5 C++ presets (`0` warnings, `3/3` CTest, `0` ASan/UBSan findings), `zmm = 0` across all native binaries, `.NET -c Release -warnaserror -p:StelloWasmThreads=required` across all 4 test projects (including `Stello.Ggs.Tests` and `14/14` `Sp05AuditTests`), WASM ST/MT `20/20` Node tests, and `Stello.BookTool verify` (`0` warnings).
+   - **Then, before the freeze, measure what a faster solver would save (added 2026-12-22):** run `bench-gen` (about `15 min`) with the Phase 1a and 1b settings and calculate, from the planned rows per stage, the share `E` of the `~240–320 h` that goes to exact solving.
+     - Take the realistic speed-up `s` from the `Equal-hash solver comparison` table in the 7.0 findings. The saving is `E × (1 − 1/s)`: with `s = 1.5`, a `20 %` saving needs `E = 60 %`; with `s = 2`, it needs `E = 40 %`.
+     - **At about `20 %` or more (`50–60 h`): stop and ask the owner** whether to do a short solver phase first (Phases 1 and 4A of [making-stello-9-0-plan.md](making-stello-9-0-plan.md)). Its result would be released as its own version and frozen in place of `v7.0`; exact scores stay the same. Weigh the hours saved against the work itself.
+     - **Below that:** freeze `v7.0` now. The solver work waits for Stello 9.0.
 2. **Freeze `stello_engine_v7.dll` & wire `engine=stello-v7`:** Copy `Stello.Cpp/build/clang-release/stello_engine.dll` (`7.0.0` / `70000`, `AbiVersion == 3`) to git-ignored `Stello.Cpp/ref/stello_engine_v7.dll`, record its exact byte size and SHA-256, preserve `stello-eval.bin` (`6840E3C0...`) as immutable Control `A`, and wire `engine=stello-v7` cleanly in `Stello.Benchmark` ([MatchCommands.cs](../Stello.Net/tools/Stello.Benchmark/MatchCommands.cs), [BenchSearcher.cs](../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs), [StelloLibraryMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/StelloLibraryMatchPlayer.cs)) with unit tests in [StelloLibraryMatchTests.cs](../Stello.Net/Egaroucid.Engine.Tests/StelloLibraryMatchTests.cs).
    - **Confirm the external match engines from Stello 7.0 Phase 7:** `engine=edax-fm`, `engine=kuroobi` and `engine=neural-reversi` were planned there ([07 - Phase 7 Final Matches, Docs and v7.0 Release.md](../Prompts/Making%20stello%207.0%20prompts/07%20-%20Phase%207%20Final%20Matches%2C%20Docs%20and%20v7.0%20Release.md), Part A0, which has the adapter rules). Run their tests and check the recorded binary and weight SHA-256. If one is missing, build it now by the same rules.
      - Time limits: Kuroobi takes any `time-ms`; neural-reversi takes only whole seconds per move (`time_settings 0 <s> 0`). Both take `game-s`.
@@ -102,7 +108,7 @@ Stello 8.0 is a **pure evaluation milestone**: it holds the accepted Stello 7.0 
    - Only if a result is missing because its adapter was not ready, play it now with the same settings, after an estimate and under Working Rule #1.
    - The results set expectations for Phases 3 and 4 and nothing else. They are never a gate.
 
-**Gate P8 (Setup):** `engine=stello-v7` loads with verified SHA-256 and `70000` check; `v7.0-ref/` baselines, verified manifest hashes, RTX 4080 probe, the exposure table, the time-odds curve, the external baseline table, `Plans/making-stello-8-0-findings.md`, and updated dated snapshot are committed cleanly on `feature/stello-8.0`.
+**Gate P8 (Setup):** `engine=stello-v7` loads with verified SHA-256 and `70000` check; `v7.0-ref/` baselines, verified manifest hashes, RTX 4080 probe, the exact-solving share with the resulting decision, the exposure table, the time-odds curve, the external baseline table, `Plans/making-stello-8-0-findings.md`, and updated dated snapshot are committed cleanly on `feature/stello-8.0`.
 
 ---
 
@@ -299,7 +305,7 @@ Follow this order. Prompt `04a` covers everything that needs no engine change; p
 
 | Phase | Gate & Required Evidence |
 |---|---|
-| **Phase 0** (Setup & `v7.0` freeze) | **Gate P8:** `feature/stello-8.0` clean, `stello-v7` (`SHA-256` & `70000`) tested, `v7.0-ref/` baselines + `microbench` + WASM + `v7.0` eval reference logged, all 20 `sp05-manifests` hashes & RTX 4080 CUDA verified, AVX-512 blocker confirmed fixed, exposure table + time-odds curve recorded, external engines confirmed and their `v7.0` release results copied as the baseline, `0` warnings / `zmm = 0` |
+| **Phase 0** (Setup & `v7.0` freeze) | **Gate P8:** `feature/stello-8.0` clean, `stello-v7` (`SHA-256` & `70000`) tested, `v7.0-ref/` baselines + `microbench` + WASM + `v7.0` eval reference logged, all 20 `sp05-manifests` hashes & RTX 4080 CUDA verified, AVX-512 blocker confirmed fixed, exact-solving share measured before the freeze (owner asked if a faster solver could save `~20 %`), exposure table + time-odds curve recorded, external engines confirmed and their `v7.0` release results copied as the baseline, `0` warnings / `zmm = 0` |
 | **Phase 1a** (Dataset 1, `~100–180 h`) | **Gate D8a:** Upfront owner `> 24 h` approval; `~70–130M` `d14/d16` clean midgame rows with lockstep `.prov`, `verify-split-v6 --check-mpc on --strict on` `0/0/0` leaks (`inventoried == checked`), `crosscheck-a1 --audit-stored on` `0` exact diffs, SHA-256 shard manifests |
 | **Phase 1b** (Dataset 2, `~140 h`) | **Gate D8b / D8:** Upfront owner `> 24 h` approval; `~30–40M` `d18/22e/pd10` clean rows with lockstep `.prov`, full `~120–190M` clean corpus `0/0/0` leaks, `0` exact diffs vs Edax AVX & Egaroucid, verified `--dedup best` multi-dir ingestion & `StageLedger` |
 | **Phase 2** (Track 1: Linear) | **Gate E8-Linear:** Quantized validation win on `~120–190M` corpus; `sp05_sealed_quality_663` exact `d=3` regret & static MAE/RMSE; `MPC_SP05_CONFIRM` live directional cut audit; `sp05_primary_5500` `500 ms 1t` lower 95 % family CI `> 50 %`; `sp05_check_587` `2 s 1t` / `8t` & interleaved `Edax AVX`; 5 presets, 4 `.NET` suites, WASM `20/20`, `zmm = 0`, 5-path `105/105` parity |

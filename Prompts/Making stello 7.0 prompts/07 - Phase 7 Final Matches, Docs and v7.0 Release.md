@@ -3,7 +3,7 @@
 - **Recommended Agent:** **Orchestrator** *(Primary: **Neon** `High` · Subagents: **Hydrogen** `Medium`)*
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** `feature/stello-7.0` → `main` (tag `v7.0`)
-- **Phase Gate:** **Stello 7.0 Release Gate** (`33` timed matches, FFO `#40–59`, Level `1/5/10`, `7.0.0` build, 33-chapter docs `0` broken links, `v7.0` push, Azure SWA deploy, live browser check, final snapshot)
+- **Phase Gate:** **Stello 7.0 Release Gate** (`33` timed matches, FFO `#40–59` with the equal-hash solver comparison, Level `1/5/10`, `7.0.0` build, 33-chapter docs `0` broken links, `v7.0` push, Azure SWA deploy, live browser check, final snapshot)
 
 ---
 
@@ -59,6 +59,21 @@ These adapters live in `Stello.Net/tools/Stello.Benchmark` only. **Do not touch 
    - In the **final visible chat message** of every waiting turn (never collapsed mid-turn text), always report **(a) the just-finished match's exact result** (score %, W/D/L, Elo + 95 % CI, LOS, discs/g, NPS, actual duration) whenever one completed, AND **(b) the newly started match's purpose, start time, estimated duration, and estimated end time**.
    - Score all timed matches using **standard Elo**.
 2. Run Final `solve-bench` FFO `#40–49` (`Passes=3`) and `#50–59` (`Passes=1`) at `1t`, `8t`, and `16t` (`100 %` exact moves & scores).
+   - **Then the equal-hash solver comparison (about `1–2 h`, list it in the same approval):** FFO `#40–59`, one engine at a time on an idle CPU, at `1t`, `8t` and `16t`, with two hash sizes. Two passes for `#40–49`, one for `#50–59`.
+
+     | Engine | How | `32 MiB` | `1 GiB` |
+     |---|---|---|---|
+     | `stello` | `solve-bench` | `--hash-bits 19` | `--hash-bits 24` |
+     | `edax` (`4.7`) and `edax-avx` | `solve-bench` | `--hash-bits 21` | `--hash-bits 26` |
+     | `egaroucid-cpp` | `solve-bench` | `--hash-bits 21` | `--hash-bits 26` |
+     | neural-reversi | its own CLI: `solve --exact --threads <n> --hash-size <MB> neural-reversi-main/problem/fforum-40-59.obf` | `--hash-size 32` | `--hash-size 1024` |
+     | Kuroobi | small driver on its engine crate, solving `kuroobi-main/problems/fforum-40-59.obf` | set in the driver | set in the driver |
+
+     - Confirm the real table size of each engine from its output or source before the runs, and correct the settings if one differs.
+     - Kuroobi's FFO benchmark is not in its public repository, and no public command for solving a file was found. Keep a driver outside the Stello repository. If it takes more than about half a day, skip it and record the author's own figures, marked as such.
+     - neural-reversi can use large memory pages and falls back silently. Record whether it got them: it is a likely part of its speed.
+     - Report total seconds, nodes, nodes per second and speed-up from `1t`, plus the ratio to Edax `4.7`. Engines count nodes differently, so compare times first. Check every score against the known results; a wrong score makes that run invalid.
+     - No result is required. Put the table in the findings under the heading `Equal-hash solver comparison`: Stello 8.0 Phase 0 and Stello 9.0 read it.
 3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v6`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi` (neural-reversi cannot switch its selective search off).
 4. Record all final tables and verified external versions in `Plans/making-stello-7-0-findings.md`.
 

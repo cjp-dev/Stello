@@ -4,6 +4,8 @@
 >
 > **Purpose:** These items do **not** improve the opening book's stored content or accuracy directly; they are play-time UX, safety-net, and search-engine features evaluated carefully against [Possible remaining Stello book improvements.md](Possible%20remaining%20Stello%20book%20improvements.md). Because Stello 7.0 Phase 6 introduces `v3` stored deviation records (each position's best unbooked move), Items 1 and 2 below can read those deviation values as certified alternatives when revisited.
 
+> **Related:** [making-stello-9-0-plan.md](making-stello-9-0-plan.md) is the outline for Stello 9.0 itself (speed, threads, search and endgame).
+
 ---
 
 ## 1. Opt-in Varied Opening Play (UX / Replayability)
