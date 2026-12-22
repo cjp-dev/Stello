@@ -379,10 +379,23 @@ Focuses strictly on improving the opening book itself: the deviation-aware book 
 
 ## Phase 7: the Stello 7.0 release
 
-- **Final matches on all `587` starts (`1,174` games per match, `starts-v6.txt`, `book=off`, `clang-release`, `hash-bits=19` vs `21` external; runs up to `24 h` may start autonomously after stating purpose, estimated duration, and estimated end time in chat):**
-  - **Stello lineage (`100 ms`, `500 ms`, and `2,000 ms`; `8t` where supported):** `Stello 7.0` vs **Stello 6.0 (`engine=stello-v6`)**, **Stello 5.0 (`stello-v5`)**, **Stello 4.0 (`stello-v4`)**, **Stello 2.0 (`stello-v2`)**, and **Stello 1.0 (`stello-v1`)**.
-  - **External reference engines (`100 ms`, `500 ms`, and `2,000 ms`; `1t` and `8t`):** `Stello 7.0` vs **Egaroucid `7.8.4` (`engine=egaroucid-cpp`)**, **Edax `4.7` (`engine=edax`)**, and **Edax AVX `4.5.7` (`engine=edax-avx`)** — verifying that `Stello 7.0` finishes ahead of Edax on both `1t` and `8t`.
-  - **Endgame `solve-bench` & non-selective eval suite:** FFO `#40–49` & `#50–59` (`1t`, `8t`, `16t`), plus Level `1, 5, 10` (`std-level`, Game Elo + Pair-Disc W/D/L) vs `stello-v6`, `edax`, `edax-avx`, and `egaroucid-cpp`.
+- **Match adapters for three new engines (added 2026-12-22, build before the matches):** `engine=edax-fm` (Edax FM `4.6`), `engine=kuroobi` and `engine=neural-reversi`, match-only, in `Stello.Benchmark`. No change to `Stello.Cpp` or the search. Details in [07 - Phase 7 Final Matches, Docs and v7.0 Release.md](../Prompts/Making%20stello%207.0%20prompts/07%20-%20Phase%207%20Final%20Matches%2C%20Docs%20and%20v7.0%20Release.md), Part A0. Stello 8.0 reuses them.
+- **Final match matrix (changed 2026-12-22: `33` timed matches, about `73 h`; `starts-v6.txt`, `book=off`, `clang-release`, `hash-bits=19` vs `21` external):** a baseline against the strongest known engines, each with a different kind of evaluation. The matches are a record, **not a release condition**.
+
+  | `Stello 7.0` against | Conditions | Estimate |
+  |---|---|---:|
+  | **Stello 6.0** (`stello-v6`) | `100` / `500` / `2,000 ms`, `1t` + `8t` | `~13 h` |
+  | **Egaroucid `7.8.4`** (`egaroucid-cpp`) | same six | `~13 h` |
+  | **Edax AVX `4.5.7`** (`edax-avx`) | same six | `~13 h` |
+  | **Edax FM `4.6`** (`edax-fm`, factorization machine) | same six | `~13 h` |
+  | **Kuroobi** (`kuroobi`, NNUE) | same six | `~13 h` |
+  | **neural-reversi** (`neural-reversi`, NNUE) | `2,000 ms` `1t` + `8t`, and `game-s=15` `1t` | `~9 h` |
+
+  - All `587` starts (`1,174` games) per match, except **`2,000 ms 8t`: `--max-starts 300`** (`600` games). `starts-v6.txt` is already shuffled, so the first `300` are a fair mix, and the 6.0 release games on the same `300` starts can be compared directly.
+  - neural-reversi takes only whole seconds per move, so `100` and `500 ms` are not possible.
+  - **Dropped:** Edax `4.7` (in the six 6.0 release conditions Stello scored within `6` Elo of its Edax AVX result) and Stello `5.0`, `4.0`, `2.0` and `1.0` (Stello 6.0 already played them all).
+  - **Approval:** the campaign exceeds `24 h`. Present every match with an estimate and the total, and get the owner's approval **once for the whole campaign** before the first run; do not split it into batches to avoid asking.
+  - **Endgame `solve-bench` & non-selective eval suite:** FFO `#40–49` & `#50–59` (`1t`, `8t`, `16t`), plus Level `1, 5, 10` (`std-level`, Game Elo + Pair-Disc W/D/L) vs `stello-v6`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi`. neural-reversi cannot switch its selective search off, so it is left out.
 - **Stello GGS:** merged into `feature/stello-7.0` on 2026-12-21 (`eccf31c`), with no conflicts (additive: new projects, `Stello.Net.slnx`, `BookLearner`, `docs/11`). Add `Stello.Ggs.Tests` to the `.NET` suites. Before release, run `StelloGGS.exe` on Windows with the real bot account: play `8`, `s8`, `8k` and `s8r20`, and check the clocks, GGF files, learning and the hold. Document it in Chapter `31`.
 - **Linux clang/libstdc++ build:** `Stello.Cpp` 7.0 needs two fixes to build with clang 21 and libstdc++ 15 (found 2026-12-20; the Windows presets are unaffected):
   - `src/endgame/bits.hpp` uses `size_t` without `<cstddef>`;
@@ -408,11 +421,11 @@ Focuses strictly on improving the opening book itself: the deviation-aware book 
 | Phase 4 (Endgame) | Gate EG7: correct exact margins and optimal moves; repeatable whole-solve or warm-turn improvement with all preparation charged; no selective or interrupted proof promoted |
 | Phase 5.1 & `SP05` (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; `05a` adopted `p51-s16-t3pure-k50mh.bin` (`stello-eval.bin`) with owner approval; `SP05` hardened provenance/audits and retained incumbent `A` (huge-corpus Linear, FM, & NNUE moved to [making-stello-8-0-plan.md](making-stello-8-0-plan.md)); 0 warnings / `zmm = 0` |
 | Phase 6 (Book `v3` deviations, learner, bridges, & `10k` `v7`) | Deviation format `v3` + deviation-aware learner (Items 1–2: `0` stale deviations, `0` searches on an unchanged book, repeated-opponent learning test, GGS hold within budget); offline bridge discovery evaluated; `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated, `TryGetMove` unchanged (play-time variety, live verify, & `book_feed_hash` moved to [Stello 9 possible book improvments.md](Stello%209%20possible%20book%20improvments.md)); 0 warnings / `zmm = 0` |
-| Phase 7 (Release `v7.0`) | Final timed `100/500/2,000 ms` (`1t`/`8t`) matches on `starts-v6.txt`, FFO `#40–59` (`1t`/`8t`/`16t`), L1/L5/L10 eval matches, `7.0.0` bump across all 5 C++ presets + `.NET` + WASM + `BookTool verify`, docs updated (`0` broken/stale links), `main` ff + `v7.0` tag + live Azure SWA check + updated snapshot doc |
+| Phase 7 (Release `v7.0`) | `edax-fm` / `kuroobi` / `neural-reversi` adapters tested; final `33`-match timed matrix on `starts-v6.txt` (approved once, no result required) vs Stello 6.0, Egaroucid, Edax AVX, Edax FM, Kuroobi and neural-reversi; FFO `#40–59` (`1t`/`8t`/`16t`), L1/L5/L10 eval matches, `7.0.0` bump across all 5 C++ presets + `.NET` + WASM + `BookTool verify`, docs updated (`0` broken/stale links), `main` ff + `v7.0` tag + live Azure SWA check + updated snapshot doc |
 
 **Tools:**
 - `Stello.Trainer` (`relabel-a1`, `selfplay-a1`, `verify-split-v6`, `train`, `eval-regret`, `audit-2b`, `report`, `mpc`, `mpc-end`);
-- `Stello.Benchmark` `mid-bench`, `solve-bench`, `mid-quality`, and `match` (`--resume`, `opt=`, `threads=`, `engine=stello-v6|stello-v5|egaroucid-cpp|edax`);
+- `Stello.Benchmark` `mid-bench`, `solve-bench`, `mid-quality`, and `match` (`--resume`, `opt=`, `threads=`, `engine=stello-v6|stello-v5|egaroucid-cpp|edax|edax-avx|edax-fm|kuroobi|neural-reversi`; the last three are built in Phase 7);
 - `Stello.BookTool` (`verify`, `stats`, `match`, `repair`, `recalc`, `calclib`, `expand`, `fill`, `exits`, `exit-repair`, `make-panel`);
 - `ctest --preset clang-release|clang-native|msvc-release|msvc-native|clang-sanitized --output-on-failure`;
 - `dotnet test Stello.Net/Stello.Net.slnx -c Release` (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`, and `Stello.Ggs.Tests` after the merge);

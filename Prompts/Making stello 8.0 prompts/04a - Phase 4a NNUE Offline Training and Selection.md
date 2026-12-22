@@ -16,7 +16,7 @@ You are executing **Phase 4a** of [making-stello-8-0-plan.md](../../Plans/making
 
 ## 1. Mandatory Onboarding & Controls
 
-1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Context` including *External NNUE evidence*, `## Decisions`, all of `## Phase 4`), `Plans/making-stello-8-0-findings.md` (`Phases 0–3`, especially the exposure table, the time-odds curve and the external diagnostics), and [README.md](README.md).
+1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Context` including *External NNUE evidence*, `## Decisions`, all of `## Phase 4`), `Plans/making-stello-8-0-findings.md` (`Phases 0–3`, especially the exposure table, the time-odds curve and the external baseline), and [README.md](README.md).
 2. Read these external sources. Their numbers are the authors' own; treat them as hypotheses to test:
    - Kuroobi (`kuroobi-main/`, MIT): `docs/eval.md`, `docs/learning.md`, and `web/src/content/notes/en/` `nnue.mdx`, `patterns.mdx`, `training.mdx`, `gpu-training.mdx`, `wasm.mdx`.
    - neural-reversi (`neural-reversi-main/`, GPL-3.0): `crates/reversi-core/src/eval/`.

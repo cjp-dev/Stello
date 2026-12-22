@@ -46,8 +46,8 @@ Before fitting a large model, replay an unbiased `VAL_DEV` sample of `A_lin` dec
 - **Full search integration:** Map semantic IDs to permuted parity slots (handling baked sub-offsets and `swap12`) across **every** scoring site: direct, incremental, bounded leaf (`eval1_nws`/`eval2_nws`), sibling ordering (`eval_and_sort`), mid-MPC, end-MPC, and endgame whole-disc ordering. Verify D4 invariance, colour-with-side swaps, passes, double passes, wipeouts, restricted roots, retained TT, and managed/native numerical equality.
 - **Optimize only after parity:** Benchmark full recomputation first; only if profiling warrants it, test fused SIMD / cached norms / sibling deltas across `Portable`, `V3` (AVX2), `V4` (256-bit EVEX, **`zmm = 0`**), and `WASM SIMD128`. Revalidate `SP01` layout specialization cleanly.
 
-### 3. Optional External `Edax FM 4.6` Reference
-- If practical, build `Yoka0014/edax-fm-reversi` from audited local source with the verified `42,500,724`-B FM weights (`f81461e0...`, `K=32`, 1 phase, 12 types) in git-ignored storage and add a **distinct match-only `engine=edax-fm`** adapter (never aliasing `edax` `4.7` or `edax-avx` `4.5.7`). Test XBoard setup, clocks, legality, and thread count; use only as an extra reference on `sp06_reserve_check_587.txt`. Document skip if unavailable.
+### 3. External `Edax FM 4.6` Reference
+- Use the **distinct match-only `engine=edax-fm`** adapter from Stello 7.0 Phase 7 (verified `42,500,724`-B FM weights, `f81461e0...`, `K=32`, 1 phase, 12 types; never aliasing `edax` `4.7` or `edax-avx` `4.5.7`), only as an extra reference on `sp06_reserve_check_587.txt`. If it does not exist, build it by the plan's item 3.4 or document the skip.
 
 ---
 

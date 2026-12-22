@@ -3,13 +3,13 @@
 - **Recommended Agent:** **Orchestrator** *(Primary: **Neon** `High` · Subagents: **Hydrogen** `Medium`)*
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** `feature/stello-7.0` → `main` (tag `v7.0`)
-- **Phase Gate:** **Stello 7.0 Release Gate** (`36+` timed matches, FFO `#40–59`, Level `1/5/10`, `7.0.0` build, 33-chapter docs `0` broken links, `v7.0` push, Azure SWA deploy, live browser check, final snapshot)
+- **Phase Gate:** **Stello 7.0 Release Gate** (`33` timed matches, FFO `#40–59`, Level `1/5/10`, `7.0.0` build, 33-chapter docs `0` broken links, `v7.0` push, Azure SWA deploy, live browser check, final snapshot)
 
 ---
 
 ## Role & Mission
 
-You are executing **Phase 7: The Stello 7.0 Release** of `Plans/making-stello-7-0-plan.md`. Your mission is to benchmark the complete **Stello 7.0** engine head-to-head against the Stello lineage (`v1`, `v2`, `v4`, `v5`, `v6`), **Egaroucid `7.8.4`**, **Edax `4.7`**, and **Edax AVX `4.5.7`**, bump the codebase cleanly to `7.0.0` (`70000`), write **Chapter 31** and update documentation across `docs/` and `README.md`, release `v7.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
+You are executing **Phase 7: The Stello 7.0 Release** of `Plans/making-stello-7-0-plan.md`. Your mission is to benchmark the complete **Stello 7.0** engine head-to-head against **Stello 6.0** and the strongest known engines (**Egaroucid `7.8.4`**, **Edax AVX `4.5.7`**, **Edax FM `4.6`**, **Kuroobi** and **neural-reversi**), bump the codebase cleanly to `7.0.0` (`70000`), write **Chapter 31** and update documentation across `docs/` and `README.md`, release `v7.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
 
 ---
 
@@ -18,20 +18,48 @@ You are executing **Phase 7: The Stello 7.0 Release** of `Plans/making-stello-7-
 1. Read the **latest** `"Content and state of the Stello project as of *.md"` in the repository root.
 2. Read `Plans/making-stello-7-0-findings.md` (all accepted Phases `0–6` & `SP01`–`SP05` work, frozen `stello_engine_v6.dll` `SHA-256`, and settled `P5.1` linear eval / `v7` book outcomes).
 3. Read `Plans/making-stello-7-0-plan.md` **`## Phase 7: the Stello 7.0 release`** and `Plans/making-stello-6-0-findings.md` Phase 8 (exact report/table format reference).
-4. Read `docs/README.md`, `docs/30-stello-6-0-bugs-speed-threads-search-eval-and-book.md`, `docs/31-glossary.md`, and `docs/32-references.md` before updating documentation.
+4. For the new match adapters, read `Stello.Net/tools/Stello.Benchmark/EdaxMatchPlayer.cs`, `MatchCommands.cs`, `Stello.Net/Egaroucid.Engine.Tests/MatchAdapterTests.cs`, `Plans/Stello 7 Edax FM Evaluation.md` (section 2: which weights are the FM ones), `kuroobi-main/docs/cli.md` (`kuroobi-gtp`), `kuroobi-main/crates/gtp/src/main.rs`, and `neural-reversi-main/crates/cli/src/gtp.rs`.
+5. Read `docs/README.md`, `docs/30-stello-6-0-bugs-speed-threads-search-eval-and-book.md`, `docs/31-glossary.md`, and `docs/32-references.md` before updating documentation.
 
 ---
 
 ## 2. Phase 7 Checklist
 
-### Part A — Final Phase 7 Benchmarks & Release Matrix (Working Rule #1: Autonomous up to `24 h`)
-Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged into `Stello.Benchmark`'s output, CPU is idle, and external engine versions are accurately verified (`Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, `hash-bits=21`):
-1. Run the timed match batches (`starts-v6.txt`, `587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1` where supported). You may autonomously start any match or batch estimated up to **24 hours** (ask the user first only if a batch is estimated `> 24 h`). In the **final visible chat message** of every waiting turn (never collapsed mid-turn text), always report **(a) the just-finished match's exact result** (score %, W/D/L, Elo + 95 % CI, LOS, discs/g, NPS, actual duration) whenever one completed, AND **(b) the newly started match's purpose, start time, estimated duration, and estimated end time**:
-   - Opponents (`1t`): `v1`, `v2`, `v4`, `v5`, `v6`, `egaroucid-cpp`, `edax`, `edax-avx`.
-   - Opponents (`8t`): `v4`, `v5`, `v6`, `egaroucid-cpp`, `edax`, `edax-avx`.
+### Part A0 — Match Adapters for Three New Engines (Before Any Match)
+These adapters live in `Stello.Net/tools/Stello.Benchmark` only. **Do not touch `Stello.Cpp` or the search for them.** Stello 8.0 reuses them.
+
+1. **`engine=edax-fm`** (Edax FM `4.6`, GPL-3.0): a third variant beside `edax` and `edax-avx`, never an alias.
+   - Build `edax-fm-reversi-master` for AVX-512 (`ARCH=x86-64-v4`), and take `eval.dat` from the **fork's** v4.6 release, not from stock Edax: `42,500,724` bytes, SHA-256 `f81461e05b41f5aed12a7df7d3b3cb0d3795f46124f76c7b0cdc965716d9ccdc`. A missing or different file must stop the match, with no fallback.
+2. **`engine=kuroobi`** (MIT) and **`engine=neural-reversi`** (GPL-3.0): one shared GTP adapter, books off.
+   - *Kuroobi:* `time-ms` → `--time-ms`, `game-s` → `time_settings <s> 0 0`, `depth` → `-l`, `selective=off` → `--no-mpc`, threads → `-t`. Always pass `--solve-empties`; otherwise it equals the depth. `std-level=L` → `-l L --solve-empties <the tool's exact threshold for L> --no-mpc`.
+   - *Kuroobi with `--time-ms`:* the search is cut when the time is up, so set a high `-l`. Before the matches, choose one `--solve-empties` value per clock and thread count on positions outside `starts-v6.txt`, and record it. If this mode plays clearly worse than its own game clock, tell the owner before starting its matches.
+   - *neural-reversi:* `game-s` → `time_settings <s> 0 0`; `time-ms` in whole seconds → `time_settings 0 <s> 0`; reject any other `time-ms`, and reject `depth` and `std-level`. Pass `--threads`, and `--hash-size 32` (MB) to match `hash-bits=21` for Edax. Kuroobi's GTP program has no hash option: record its table size as a difference.
+   - Build both from the local source (neural-reversi pins a nightly Rust toolchain). **Ask the owner before downloading any weights.**
+3. **Tests** beside `MatchAdapterTests.cs`: board sync, passes, illegal or missing replies, time use, shutdown, and missing or wrong weight files. Record source commit, build flags, and binary and weight SHA-256 in every report.
+4. **Memory:** every Kuroobi and neural-reversi process loads its own weights (Kuroobi about `1.5 GB`). Measure free RAM and the engine's speed with `1` worker and with `8`; use fewer workers if it slows down, and correct the estimate.
+5. If one engine cannot be made to work, report it and go on with the others. It does not hold up the release.
+
+### Part A — Final Phase 7 Benchmarks & Release Matrix (One Approval, About `73 h`)
+**First** confirm that the AVX-512 DLL blocker ("Open blocker" in `Plans/making-stello-7-0-findings.md`) is fixed, so that the matches use the final search code. Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged into `Stello.Benchmark`'s output, CPU is idle, and external engine versions are accurately verified (`Edax AVX 4.5.7`, `Edax FM 4.6`, `Egaroucid 7.8.4`, `hash-bits=21`; Kuroobi and neural-reversi by commit):
+
+**Approval:** the campaign exceeds `24 h`. Present every match below as a numbered list with an estimate each and the total, and wait for the owner's approval of the whole campaign. Do not split it into batches to avoid asking. The results are a baseline, **not a release condition**: a loss to a new engine is recorded and reported, not a reason to stop.
+
+1. Run the timed matches (`starts-v6.txt`, `1t` `--workers 8`, `8t` `--workers 1`):
+
+   | Opponent | Conditions | Matches | Estimate |
+   |---|---|---:|---:|
+   | `stello-v6` | `100` / `500` / `2,000 ms`, `1t` + `8t` | 6 | `~13 h` |
+   | `egaroucid-cpp` | same six | 6 | `~13 h` |
+   | `edax-avx` | same six | 6 | `~13 h` |
+   | `edax-fm` | same six | 6 | `~13 h` |
+   | `kuroobi` | same six | 6 | `~13 h` |
+   | `neural-reversi` | `2,000 ms` `1t` + `8t`, and `game-s=15` `1t` | 3 | `~9 h` |
+
+   - Use all `587` starts (`1,174` games), except **`2,000 ms 8t`: `--max-starts 300`** (`600` games, about `6.4 h` each). Compare those with the 6.0 release games on the same `300` starts.
+   - In the **final visible chat message** of every waiting turn (never collapsed mid-turn text), always report **(a) the just-finished match's exact result** (score %, W/D/L, Elo + 95 % CI, LOS, discs/g, NPS, actual duration) whenever one completed, AND **(b) the newly started match's purpose, start time, estimated duration, and estimated end time**.
    - Score all timed matches using **standard Elo**.
 2. Run Final `solve-bench` FFO `#40–49` (`Passes=3`) and `#50–59` (`Passes=1`) at `1t`, `8t`, and `16t` (`100 %` exact moves & scores).
-3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v6`, `edax`, `edax-avx`, and `egaroucid-cpp`.
+3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v6`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi` (neural-reversi cannot switch its selective search off).
 4. Record all final tables and verified external versions in `Plans/making-stello-7-0-findings.md`.
 
 ### Part B — Linux Build Fixes, Version Bump (`7.0.0` / `70000`), GGS Check, & Cross-Platform Release Verification
@@ -59,7 +87,7 @@ Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged 
 7. Run a script verifying **`0` broken relative links and `0` stale `30/31-glossary` / `31/32-references` links** across `docs/*.md` and `README.md`, rebuild `Stello.Web` (`0` warnings), and re-run `Stello.Net.Tests`.
 
 ### Part D — Release, Deploy, Live Site Verification, & Final Snapshot
-1. Check `git status` cleanly (never stage `.vscode/`, `.games.jsonl`, `Stello.Cpp/ref/`, `build/`, `wwwroot/engine*`, `Training data/`, or checkpoints).
+1. Check `git status` cleanly (never stage `.vscode/`, `.games.jsonl`, `Stello.Cpp/ref/`, `build/`, `wwwroot/engine*`, `Training data/`, `edax-fm-reversi-master/`, `kuroobi-main/`, `neural-reversi-main/`, external engines' weights, or checkpoints).
 2. With explicit user approval for release: commit on `feature/stello-7.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + `Co-Authored-By: Antigravity <noreply@google.com>`), `git fsck --no-dangling`, push `feature/stello-7.0`, `git checkout main`, `git merge --ff-only feature/stello-7.0`, `git tag -a v7.0 -m "Stello 7.0"`, `git push origin main v7.0`.
 3. Watch GitHub Actions `"Deploy web version"` via `gh run list` / `gh run watch` until `completed / success`.
 4. Verify live <https://othello.clauspedersen.net> via the **`browser` subagent** (if Chrome remote debugging requires confirmation, prompt the user rather than using curl/scripts):
