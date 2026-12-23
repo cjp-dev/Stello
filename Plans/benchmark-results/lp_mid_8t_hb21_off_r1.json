@@ -1,0 +1,252 @@
+{
+  "Command": "mid-bench",
+  "Date": "2026-12-23 15:43",
+  "ProcessorCount": 16,
+  "Limits": "depth 20, 8 threads",
+  "HashBits": 21,
+  "Passes": 3,
+  "Results": [
+    {
+      "Id": "g01e48",
+      "Empties": 48,
+      "Move": "c4",
+      "Score": 31,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1202809,
+      "Ms": 12.223
+    },
+    {
+      "Id": "g01e42",
+      "Empties": 42,
+      "Move": "c3",
+      "Score": 637,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 5658765,
+      "Ms": 51.7338
+    },
+    {
+      "Id": "g01e36",
+      "Empties": 36,
+      "Move": "b6",
+      "Score": 1831,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 2118262,
+      "Ms": 23.5498
+    },
+    {
+      "Id": "g03e48",
+      "Empties": 48,
+      "Move": "f5",
+      "Score": -112,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 2137893,
+      "Ms": 22.4332
+    },
+    {
+      "Id": "g03e42",
+      "Empties": 42,
+      "Move": "e3",
+      "Score": -12,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 5447863,
+      "Ms": 50.3711
+    },
+    {
+      "Id": "g03e36",
+      "Empties": 36,
+      "Move": "h3",
+      "Score": 275,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1855213,
+      "Ms": 20.4951
+    },
+    {
+      "Id": "g06e48",
+      "Empties": 48,
+      "Move": "b4",
+      "Score": 6,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 841644,
+      "Ms": 10.7921
+    },
+    {
+      "Id": "g06e42",
+      "Empties": 42,
+      "Move": "f2",
+      "Score": 506,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 3070357,
+      "Ms": 34.313
+    },
+    {
+      "Id": "g06e36",
+      "Empties": 36,
+      "Move": "a3",
+      "Score": 693,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1430347,
+      "Ms": 16.427
+    },
+    {
+      "Id": "g08e48",
+      "Empties": 48,
+      "Move": "g6",
+      "Score": -325,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1907008,
+      "Ms": 19.8819
+    },
+    {
+      "Id": "g08e42",
+      "Empties": 42,
+      "Move": "c4",
+      "Score": -525,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1325827,
+      "Ms": 13.7543
+    },
+    {
+      "Id": "g08e36",
+      "Empties": 36,
+      "Move": "g4",
+      "Score": -843,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 7205389,
+      "Ms": 70.6326
+    },
+    {
+      "Id": "g11e48",
+      "Empties": 48,
+      "Move": "c2",
+      "Score": -137,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1158641,
+      "Ms": 12.7426
+    },
+    {
+      "Id": "g11e42",
+      "Empties": 42,
+      "Move": "d8",
+      "Score": -393,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 8061473,
+      "Ms": 72.5988
+    },
+    {
+      "Id": "g11e36",
+      "Empties": 36,
+      "Move": "d2",
+      "Score": -1075,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 642943,
+      "Ms": 8.8376
+    },
+    {
+      "Id": "g13e48",
+      "Empties": 48,
+      "Move": "b6",
+      "Score": -337,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1938121,
+      "Ms": 21.5529
+    },
+    {
+      "Id": "g13e42",
+      "Empties": 42,
+      "Move": "d7",
+      "Score": 1031,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 658597,
+      "Ms": 8.6434
+    },
+    {
+      "Id": "g13e36",
+      "Empties": 36,
+      "Move": "g4",
+      "Score": 1650,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1061972,
+      "Ms": 12.7688
+    },
+    {
+      "Id": "g16e48",
+      "Empties": 48,
+      "Move": "c7",
+      "Score": -537,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 2381038,
+      "Ms": 23.3791
+    },
+    {
+      "Id": "g16e42",
+      "Empties": 42,
+      "Move": "f4",
+      "Score": -787,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 3426016,
+      "Ms": 31.6276
+    },
+    {
+      "Id": "g16e36",
+      "Empties": 36,
+      "Move": "e2",
+      "Score": -1337,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1398580,
+      "Ms": 17.0357
+    },
+    {
+      "Id": "g19e48",
+      "Empties": 48,
+      "Move": "e7",
+      "Score": -193,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 2881266,
+      "Ms": 28.3788
+    },
+    {
+      "Id": "g19e42",
+      "Empties": 42,
+      "Move": "e2",
+      "Score": -412,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1413017,
+      "Ms": 16.3414
+    },
+    {
+      "Id": "g19e36",
+      "Empties": 36,
+      "Move": "g4",
+      "Score": 262,
+      "Kind": "Heuristic",
+      "Depth": 20,
+      "Nodes": 1117152,
+      "Ms": 11.886
+    }
+  ],
+  "Engine": "stello",
+  "LargePages": false
+}

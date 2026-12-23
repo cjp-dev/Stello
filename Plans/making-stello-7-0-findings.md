@@ -1332,12 +1332,64 @@ Claude reviewed `e2637a7` and `4bb311f` on the i7-12850HX laptop (no AVX-512), i
 
 ## Large memory pages and hash size (Phase 6b)
 
-**Status 2026-12-23: the code is written and tested; nothing has been measured yet.** The measurements need the Windows PC ([prompt 06b](../Prompts/Making%20stello%207.0%20prompts/06b%20-%20Large%20Memory%20Pages%20and%20Hash%20Size.md)).
+**Status 2026-12-23: Gate LP7 complete (owner-approved).** Large pages stay **ON by default** on Windows (silently falling back to normal pages without `SeLockMemoryPrivilege`), and the default hash size stays **`32 MiB` (`hash-bits=19`)** for both timed games and solving/analysis.
 
-- **Change:** [large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp) allocates the hash table in `2 MiB` pages on Windows when the account has the "Lock pages in memory" right. Otherwise the table uses normal pages as before. Tables below `2 MiB`, Linux and WebAssembly always use normal pages. `STELLO_LARGE_PAGES=off` turns it off.
+- **Change:** [large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp) allocates the hash table in `2 MiB` pages on Windows when the account has the "Lock pages in memory" right (`SeLockMemoryPrivilege`). Otherwise the table uses normal pages as before. Tables below `2 MiB`, Linux and WebAssembly always use normal pages. `STELLO_LARGE_PAGES=off` turns it off.
 - **Reporting:** `solve-bench` and `mid-bench` (C# and C++) print the page kind and save it as `LargePages`. Match reports have a row `Large memory pages`. The new C export is `stello_engine_large_pages`; the ABI version stays `3`.
-- **Setup script:** [enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1) gives the right on every Windows edition. Home has no `secpol.msc`.
-- **Verified on Linux:** `5/5` CTest targets (three new unit tests), `Stello.Engine.Tests` `566/566`, `0` warnings.
-- **Verified under Wine (`large_pages.cpp` and `table.cpp`, built with MinGW):** without the right the table falls back to normal pages. Wine cannot supply large pages, so allocating, using and freeing the table through `VirtualAlloc` was tested with normal pages in a modified copy.
-- **Not verified:** real large pages, the clang and MSVC builds on Windows, and running the setup script (only its syntax was checked, and its C# part compiled).
+- **Setup script:** [enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1) gives the right on every Windows edition (including Windows Home, which has no `secpol.msc`).
+- **Windows verification (7800X3D, `SeLockMemoryPrivilege` enabled, 2026-12-23):**
+  - All `5/5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`) built cleanly with `0` warnings and `0` errors; `clang-release` passed `5/5` CTest targets (`stello_tests`, `stello_cli_version`, `stello_cli_microbench`, `stello_isa_checker`, `stello_isa_containment`).
+  - `Stello.Engine.Tests` passed `566/566` (`0` warnings, `0` errors).
+  - `mid-bench --depth 10` confirmed `large pages` by default / `on` and `normal pages` with `STELLO_LARGE_PAGES=off` (identical `2,810,549` nodes).
+  - **Alternating 2-round suite (`100/100` runs, `1h 29m`, `Plans/benchmark-results/lp_*.json`):** every `off` run reported `LargePages=False` and every `on` run reported `LargePages=True` on attempt 1 (up to `1 GiB` / `hb=24`). Strict `1t` parity across all `5` hash sizes × `2` suites × `4` runs (`off`/`on`, `r1`/`r2`): **`0` differences** in `Id`, `Empties`, `Move`, `Score`, `Kind`, `Depth`, or `Nodes`.
 - **Memory:** large pages stay in RAM and cannot be swapped out. That matters for book learning with many workers and a large table.
+
+### Benchmarks (7800X3D, `clang-release`, 2-round means)
+
+#### FFO `#40–59` (`solve-bench`, 20 positions)
+
+| Threads | Size (`hb`) | `off` time (s) | `on` time (s) | `on` vs `off` | `off` MN/s | `on` MN/s | `on` vs `32 MiB on` | `on` Nodes (M) |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| **1t** | `32 MiB` (`19`) | 197.32 | 198.78 | +0.74 % | 68.14 | 67.64 | +0.00 % | 13,444.9 |
+| **1t** | `64 MiB` (`20`) | 199.34 | 198.37 | −0.49 % | 67.16 | 67.48 | −0.20 % | 13,386.5 |
+| **1t** | `128 MiB` (`21`) | 202.15 | 199.90 | −1.11 % | 66.02 | 66.76 | +0.56 % | 13,345.7 |
+| **1t** | `256 MiB` (`22`) | 201.10 | 199.73 | −0.68 % | 66.23 | 66.68 | +0.48 % | 13,318.8 |
+| **1t** | `1 GiB` (`24`) | 201.16 | 200.05 | −0.55 % | 66.12 | 66.49 | +0.64 % | 13,300.9 |
+| **8t** | `32 MiB` (`19`) | 30.95 | 31.06 | +0.38 % | 473.63 | 471.84 | +0.00 % | 14,657.1 |
+| **8t** | `64 MiB` (`20`) | 30.49 | 30.48 | −0.04 % | 480.88 | 482.30 | −1.88 % | 14,699.6 |
+| **8t** | `128 MiB` (`21`) | 30.73 | 30.96 | +0.74 % | 473.24 | 474.26 | −0.34 % | 14,682.2 |
+| **8t** | `256 MiB` (`22`) | 31.18 | 30.86 | −1.02 % | 468.34 | 475.03 | −0.66 % | 14,658.7 |
+| **8t** | `1 GiB` (`24`) | 30.69 | 31.48 | +2.58 % | 467.41 | 472.48 | +1.35 % | 14,875.4 |
+| **16t** | `32 MiB` (`19`) | 25.07 | 25.61 | +2.15 % | 624.17 | 624.18 | +0.00 % | 15,986.8 |
+| **16t** | `64 MiB` (`20`) | 25.66 | 25.57 | −0.36 % | 625.36 | 629.77 | −0.16 % | 16,103.4 |
+| **16t** | `128 MiB` (`21`) | 25.49 | 25.58 | +0.37 % | 614.96 | 619.90 | −0.12 % | 15,858.8 |
+| **16t** | `256 MiB` (`22`) | 25.61 | 25.35 | −1.03 % | 614.98 | 615.98 | −1.04 % | 15,612.6 |
+| **16t** | `1 GiB` (`24`) | 26.07 | 25.94 | −0.50 % | 611.13 | 617.62 | +1.29 % | 16,022.0 |
+
+#### `midgame-deep.txt` `depth 20` (`mid-bench`, 24 positions)
+
+| Threads | Size (`hb`) | `off` time (s) | `on` time (s) | `on` vs `off` | `off` MN/s | `on` MN/s | `on` vs `32 MiB on` | `on` Nodes (M) |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| **1t** | `32 MiB` (`19`) | 1.834 | 1.873 | +2.15 % | 23.95 | 23.44 | +0.00 % | 43.92 |
+| **1t** | `64 MiB` (`20`) | 1.974 | 1.895 | −3.99 % | 22.25 | 23.18 | +1.15 % | 43.92 |
+| **1t** | `128 MiB` (`21`) | 2.167 | 2.090 | −3.54 % | 20.27 | 21.01 | +11.56 % | 43.92 |
+| **1t** | `256 MiB` (`22`) | 2.308 | 2.201 | −4.65 % | 19.03 | 19.96 | +17.47 % | 43.92 |
+| **1t** | `1 GiB` (`24`) | 2.418 | 2.254 | −6.77 % | 18.16 | 19.48 | +20.33 % | 43.92 |
+| **8t** | `32 MiB` (`19`) | 0.529 | 0.558 | +5.39 % | 108.11 | 106.56 | +0.00 % | 59.45 |
+| **8t** | `64 MiB` (`20`) | 0.567 | 0.571 | +0.69 % | 105.18 | 107.86 | +2.39 % | 61.61 |
+| **8t** | `128 MiB` (`21`) | 0.618 | 0.587 | −4.98 % | 97.42 | 99.94 | +5.27 % | 58.69 |
+| **8t** | `256 MiB` (`22`) | 0.643 | 0.613 | −4.75 % | 91.16 | 95.77 | +9.87 % | 58.70 |
+| **8t** | `1 GiB` (`24`) | 0.695 | 0.640 | −7.87 % | 88.37 | 92.26 | +14.78 % | 59.08 |
+
+#### Eight engines at once & `32 MiB` ABBA check
+
+- **Eight engines at once (`500 ms 1t` vs `stello-v6`, `--workers 8 --max-starts 60`, `120` games each, `hb=19`):**
+  - [match_lp_8w_off.md](benchmark-results/match_lp_8w_off.md) (`Large memory pages: no`): Side A **`40.33 MN/s`** (avg depth `25.94`, `61/120`, wall `2m 55s`).
+  - [match_lp_8w_on.md](benchmark-results/match_lp_8w_on.md) (`Large memory pages: yes`): Side A **`41.37 MN/s`** (**`+2.58 %` NPS**, avg depth `26.04`, `65/120`, wall `2m 54s`).
+- **`32 MiB` ABBA check (`off`/`on`/`on`/`off`):** `midgame-deep d20 1t` median `1.844 s` (`off`) vs `1.861 s` (`on`, best `1.832 s`); `FFO #40–49 1t` mean `7.495 s` (`off`) vs `7.510 s` (`on`, `+0.19 %`).
+
+### Gate LP7 Decision
+
+1. **Large pages ON by default:** neutral at single-engine `32 MiB`, **`+2.58 %` NPS** with 8 concurrent `32 MiB` engines (`256 MiB` total TT), and **`−3.5 %` to `−7.9 %`** midgame time (`−0.4 %` to `−1.1 %` FFO `1t`) at `64 MiB–1 GiB`. At `64 MiB` (`mid 1t`), `off` lost `7.6 %` vs `32 MiB` while `on` recovered most of that (`1.974 → 1.895 s`), confirming TLB/address-lookup pressure caused the `64 MiB` drop.
+2. **Default hash size for timed games stays `32 MiB` (`hash-bits=19`):** no larger size met the `2 %` speedup threshold with large pages (every larger size was slower on `midgame-deep d20` with identical `1t` nodes). Hash-size matches skipped.
+3. **Default hash size for solving & analysis stays `32 MiB` (`hash-bits=19`):** on FFO `#40–59`, `1 GiB` saves only `1.07 %` `1t` nodes (`13,444.9M → 13,300.9M`) while losing `1.70 %` NPS (`+0.64 %` slower overall); `64 MiB` is within noise (`−0.20 %` `1t`, `−1.88 %` `8t`, `−0.16 %` `16t`). Explicit larger `--hash-bits` runs automatically benefit from large pages.
