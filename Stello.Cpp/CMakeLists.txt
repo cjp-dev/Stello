@@ -80,6 +80,9 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_SYSTEM_PROCESSOR MA
     # 1-byte relaxed loads out-of-line on every leaf evaluation instead of folding to movb.
     target_compile_options(stello_core_config INTERFACE -mcx16)
 endif()
+if(WIN32)
+    target_link_libraries(stello_core_config INTERFACE advapi32) # the privilege calls of large_pages.cpp
+endif()
 if(NOT WIN32 AND NOT EMSCRIPTEN)
     find_package(Threads REQUIRED)
     target_link_libraries(stello_core_config INTERFACE Threads::Threads)
@@ -93,6 +96,7 @@ add_library(stello_core_base OBJECT
     "${STELLO_EMBEDDED_EVAL_CPP}"
     src/core/board.cpp
     src/core/cpu.cpp
+    src/core/large_pages.cpp
     src/eval/gzip.cpp
     src/eval/patterns.cpp
     src/eval/weights.cpp

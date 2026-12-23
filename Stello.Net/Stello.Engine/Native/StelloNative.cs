@@ -40,6 +40,9 @@ internal static unsafe partial class StelloNative
     [LibraryImport(Library, EntryPoint = "stello_engine_clear_hash")]
     public static partial int ClearHash(EngineHandle engine);
 
+    [LibraryImport(Library, EntryPoint = "stello_engine_large_pages")]
+    public static partial int LargePages(EngineHandle engine);
+
     [LibraryImport(Library, EntryPoint = "stello_engine_set_threads")]
     public static partial int SetThreads(EngineHandle engine, int threads);
 

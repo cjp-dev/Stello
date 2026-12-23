@@ -1327,3 +1327,17 @@ Claude reviewed `e2637a7` and `4bb311f` on the i7-12850HX laptop (no AVX-512), i
 - **Older timing-dependent test:** `NativeEngineTests.ProgressAndIterations_PreserveMovesAndScores` failed once when three test runs shared the machine, and passed `14/14` repeats. The frozen V2 engine sends an extra progress report after `100 ms`, so the test can fail under heavy load. It is unrelated to these fixes and was not changed.
 - **Not run:** the Windows presets, `Stello.Net.Tests` (it compiles; its new desktop stop test passed in a separate Linux project), WASM and matches. Phase 7 Part B covers them, together with the two Linux build fixes, which were applied only in the review copy.
 - **Not changed:** the learner now uses one hash table per worker with the size from the desktop settings. At the largest setting that is `512 MiB` each, or about `6 GB` with `12` workers.
+
+---
+
+## Large memory pages and hash size (Phase 6b)
+
+**Status 2026-12-23: the code is written and tested; nothing has been measured yet.** The measurements need the Windows PC ([prompt 06b](../Prompts/Making%20stello%207.0%20prompts/06b%20-%20Large%20Memory%20Pages%20and%20Hash%20Size.md)).
+
+- **Change:** [large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp) allocates the hash table in `2 MiB` pages on Windows when the account has the "Lock pages in memory" right. Otherwise the table uses normal pages as before. Tables below `2 MiB`, Linux and WebAssembly always use normal pages. `STELLO_LARGE_PAGES=off` turns it off.
+- **Reporting:** `solve-bench` and `mid-bench` (C# and C++) print the page kind and save it as `LargePages`. Match reports have a row `Large memory pages`. The new C export is `stello_engine_large_pages`; the ABI version stays `3`.
+- **Setup script:** [enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1) gives the right on every Windows edition. Home has no `secpol.msc`.
+- **Verified on Linux:** `5/5` CTest targets (three new unit tests), `Stello.Engine.Tests` `566/566`, `0` warnings.
+- **Verified under Wine (`large_pages.cpp` and `table.cpp`, built with MinGW):** without the right the table falls back to normal pages. Wine cannot supply large pages, so allocating, using and freeing the table through `VirtualAlloc` was tested with normal pages in a modified copy.
+- **Not verified:** real large pages, the clang and MSVC builds on Windows, and running the setup script (only its syntax was checked, and its C# part compiled).
+- **Memory:** large pages stay in RAM and cannot be swapped out. That matters for book learning with many workers and a large table.

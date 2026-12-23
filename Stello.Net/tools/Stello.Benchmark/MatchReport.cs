@@ -89,6 +89,12 @@ internal sealed record MatchReport(
     string? EvalASha256 = null,
     string? EvalBSha256 = null)
 {
+    /// <summary>Whether side A's / B's hash table got large memory pages; null for engines that do not tell.</summary>
+    public bool? LargePagesA { get; init; }
+
+    /// <inheritdoc cref="LargePagesA"/>
+    public bool? LargePagesB { get; init; }
+
     private readonly record struct ScoreOutcome(
         double PointsB, double Score, double ScoreLow, double ScoreHigh,
         double Elo, double EloLow, double EloHigh, double LikelihoodOfSuperiority);
@@ -194,6 +200,11 @@ internal sealed record MatchReport(
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"| Eval SHA-256 | `{EvalASha256 ?? "—"}` | `{EvalBSha256 ?? "—"}` |");
         }
+        if (LargePagesA is not null || LargePagesB is not null)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"| Large memory pages | {YesNo(LargePagesA)} | {YesNo(LargePagesB)} |");
+        }
+
         text.AppendLine(CultureInfo.InvariantCulture, $"| Points | {Games - PointsB:0.#} | **{PointsB:0.#}** ({Score:P1}) |");
         text.AppendLine(CultureInfo.InvariantCulture, $"| Wins / draws / losses | +{LossesB} ={DrawsB} −{WinsB} | +{WinsB} ={DrawsB} −{LossesB} |");
         text.AppendLine(CultureInfo.InvariantCulture, $"| Midgame depth (average) | {A.MidgameDepth:0.00} | {B.MidgameDepth:0.00} |");
@@ -237,6 +248,8 @@ internal sealed record MatchReport(
         double.IsInfinity(elo) ? (elo > 0 ? "+∞" : "−∞") : elo.ToString("+0;-0;0", CultureInfo.InvariantCulture);
 
     /// <summary>The Elo difference that gives the expected score <paramref name="score"/>.</summary>
+    private static string YesNo(bool? value) => value switch { true => "yes", false => "no", null => "—" };
+
     internal static double EloOf(double score) =>
         score <= 0 ? double.NegativeInfinity : score >= 1 ? double.PositiveInfinity : -400 * Math.Log10(1 / score - 1);
 

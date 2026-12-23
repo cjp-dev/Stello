@@ -55,10 +55,10 @@ FFO `#40–59`, whole suite. **Do not compare the rows directly**: they come fro
 
 ## Phase 1: speed (suits any evaluation, except 1.4)
 
-1. **Large memory pages for the hash table. Never tried in Stello, and the first item to test.** On Windows with `4 KiB` pages, going from `32` to `64 MiB` cost `8.4–12.5 %` of the speed ([making-stello-6-0-findings.md](making-stello-6-0-findings.md)), and in Stello 5.0 a larger table lost `9.3 %` speed and `7` Elo. That is why Stello still uses `32 MiB`.
+1. **Large memory pages for the hash table. Moved to Stello 7.0 Phase 6b on 2026-12-23**, so that the 7.0 baseline matches already include it ([making-stello-7-0-plan.md](making-stello-7-0-plan.md#phase-6b-large-memory-pages-and-hash-size)). The code is written; the measurements are still to be done. Background: On Windows with `4 KiB` pages, going from `32` to `64 MiB` cost `8.4–12.5 %` of the speed ([making-stello-6-0-findings.md](making-stello-6-0-findings.md)), and in Stello 5.0 a larger table lost `9.3 %` speed and `7` Elo. That is why Stello still uses `32 MiB`.
    - neural-reversi has an implementation (`crates/reversi-core/src/util/large_pages.rs`, GPL-3.0). On Windows it needs the "Lock pages in memory" right, so normal pages must remain the default fallback, and the program must say which one it got.
    - Large pages may fix address lookups but not the limit of the `96 MB` L3 cache. Test the two effects separately.
-2. **Hash size again, with large pages:** `32 MiB` up to `1 GiB`, for timed games, long solves and analysis separately. A larger default for solves and analysis only is a valid result.
+2. **Hash size again, with large pages (also moved to 7.0 Phase 6b; repeat it here only if the new evaluator changes the picture):** `32 MiB` up to `1 GiB`, for timed games, long solves and analysis separately. A larger default for solves and analysis only is a valid result.
 3. **Last few empties and move generation:** compare the `1–4` empties functions and the `5–12` layers with Kuroobi and neural-reversi on identical positions, in cycles per node. Change only what measures slower.
 4. **Evaluator cost (after Stello 8.0):** prefetching, a small evaluation cache and leaf batching, if a network is adopted.
 

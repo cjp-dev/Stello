@@ -4,6 +4,7 @@
 #include "core/bits.hpp"
 #include "core/board.hpp"
 #include "core/cpu.hpp"
+#include "core/large_pages.hpp"
 #include "core/square.hpp"
 #include "endgame/bits.hpp"
 #include "endgame/local.hpp"
@@ -151,6 +152,45 @@ int32_t exact_bits_minimax(uint64_t own, uint64_t opp, bool passed) {
 } // namespace
 
 // ---- TranspositionTable unit tests ----
+
+STELLO_TEST(large_pages_setting) {
+    STELLO_CHECK(large_pages::allowed_by(nullptr));
+    STELLO_CHECK(large_pages::allowed_by("on"));
+    STELLO_CHECK(!large_pages::allowed_by("off"));
+    STELLO_CHECK(!large_pages::allowed_by("0"));
+}
+
+STELLO_TEST(large_pages_are_zeroed_and_writable_or_refused) {
+    STELLO_CHECK(large_pages::allocate(4096) == nullptr);
+    constexpr size_t bytes = (size_t{4} << 20) + 1;
+    auto* memory = static_cast<unsigned char*>(large_pages::allocate(bytes));
+    if (memory == nullptr) {
+        return; // no right, no free large pages, or not Windows: the table uses normal pages
+    }
+    STELLO_CHECK_EQ(reinterpret_cast<uintptr_t>(memory) % (size_t{2} << 20), uintptr_t{0});
+    STELLO_CHECK_EQ(static_cast<int>(memory[0]) + memory[bytes - 1], 0);
+    memory[bytes - 1] = 7;
+    large_pages::release(memory);
+}
+
+STELLO_TEST(table_of_every_page_kind_starts_empty_and_survives_a_move) {
+    // 64 KiB always has normal pages; 4 MiB has large ones where they are available.
+    for (const uint32_t bits : {10U, 16U}) {
+        search::TranspositionTable first(bits);
+        STELLO_CHECK(bits != 10U || !first.large_pages());
+        for (size_t i = 0; i < (size_t{1} << bits); ++i) {
+            STELLO_CHECK_EQ(first.data()[i].entries[3].data, uint64_t{0});
+        }
+        first.store(1, 2, 0, 5, search::Bound::Exact, 42, 19);
+        const bool large = first.large_pages();
+        search::TranspositionTable second(12);
+        second = std::move(first);
+        STELLO_CHECK_EQ(second.large_pages(), large);
+        const auto entry = second.get(1, 2, 0);
+        STELLO_CHECK(entry.has_value());
+        STELLO_CHECK_EQ(static_cast<int>(entry->lower), 42);
+    }
+}
 
 STELLO_TEST(table_keeps_deeper_entry_and_replaces_other) {
     search::TranspositionTable table(10);

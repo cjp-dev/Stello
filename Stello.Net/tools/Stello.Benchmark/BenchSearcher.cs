@@ -19,7 +19,15 @@ namespace Stello.Benchmark;
 /// <param name="HashBits">Stello: two tables of 2^bits slots of two entries; Egaroucid: one table of 2^bits slots.</param>
 internal sealed record BenchSearcher(string Engine, string Limits, int HashBits, Func<BenchmarkPosition, SearchResult> Search, IDisposable? Resource = null) : IDisposable
 {
-    public string Description => $"{Engine}, {Limits}, hash bits {HashBits}";
+    /// <summary>Whether the hash table lies in large memory pages; null for engines that do not tell.</summary>
+    public bool? LargePages { get; init; }
+
+    public string Description => $"{Engine}, {Limits}, hash bits {HashBits}" + LargePages switch
+    {
+        true => ", large pages",
+        false => ", normal pages",
+        null => "",
+    };
 
     public void Dispose() => Resource?.Dispose();
 
@@ -78,7 +86,10 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                 {
                     stello.ClearHash();
                     return stello.Search(position.Board, position.Player, limits);
-                });
+                })
+                {
+                    LargePages = stello.UsesLargePages,
+                };
 
             case "stello-v3":
                 return NativeReference(engine, options, limits, limitText, StelloLibrary.ResolveV3);

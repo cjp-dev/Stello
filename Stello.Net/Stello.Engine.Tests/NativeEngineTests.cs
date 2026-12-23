@@ -126,6 +126,16 @@ public class NativeEngineTests
     }
 
     [Fact]
+    public void LargePages_AreNeverUsedForSmallTables_AndTheTrialEngineAgrees()
+    {
+        // Tables below 2 MiB always have normal pages. Larger ones depend on the computer.
+        Assert.False(SearchEngine.GetsLargePages(10));
+        var engine = new SearchEngine(16);
+        Assert.Equal(engine.UsesLargePages, SearchEngine.GetsLargePages(16));
+        Assert.Equal(4, engine.Search(Midgame, Player.Black, SearchLimits.FixedDepth(4)).Depth);
+    }
+
+    [Fact]
     public void ExceptionInProgress_IsThrownBySearch_AndTheEngineStillWorks()
     {
         var engine = new SearchEngine(16);

@@ -29,6 +29,7 @@ This plan is in `Plans/making-stello-7-0-plan.md`. Its findings document, `Plans
   4. **Endgame — Reuse certified bounds and test which selective probes and preparation passes repay their cost before the exact proof.**
   5. **Evaluation — Super-minimaxing of the current linear pattern evaluation** (Tier 3+ corpus expansion, deeper teacher relabels/self-play, objective/blend/shrinkage/rounding refinement, and linear feature audit; completed across Phase 5.1 `05a` and Second Pass `SP05`).
   6. **Opening book — Deviation format `v3`, unified learner, offline bridges, & `10,000`-position `v7` expansion:** **a book format that records each position's best unbooked move** (deviation), **one deviation-aware book learner** for the book tool, the desktop app and Stello GGS (decided 2026-12-20), **offline bridge discovery** (`fill` / 1-missing-position transposition checks), and **expanding the master opening book to `10,000` positions (`v7`)** with the settled Stello 7.0 evaluator/engine, built after the format change so the `v7` book carries deviations.
+     - **Phase 6b (added 2026-12-23) — Large memory pages and hash size**, measured before the final matches.
   7. **Phase 7 — Final matches, FFO & Level `1/5/10` suites, `7.0.0` version bump, docs, `v7.0` release & live verification.**
 - **Moved to Stello 8.0 ([making-stello-8-0-plan.md](making-stello-8-0-plan.md), decided 2026-12-21):** Further large-corpus evaluation research — upfront generation of the two `> 24 h` 100 %-provenance clean datasets (`~100–180 h` high-volume midgame + `~140 h` deeper `d18/22e/pd10`, `~120–190M` rows in total; sizing corrected 2026-12-21 from `SP05`'s measured `~0.73M` rows/h), continued **Linear Evaluation Super-Minimaxing**, **Factorization Machine (`SP06`)**, and **NNUE / neural evaluation (`05b`)** — has moved to **Stello 8.0** so Stello 7.0 proceeds straight from completed `SP05` into Phase 6 (Opening Book) and Phase 7 (`v7.0` Release).
 - **Moved to Stello 9 ([Stello 9 possible book improvments.md](Stello%209%20possible%20book%20improvments.md), decided 2026-12-21):** Play-time and engine features that do not improve the book itself — **opt-in varied opening play**, **guarded live unbooked-move NWS verification (`≥ 2 s`)**, and **`book_feed_hash` TT move-ordering hints** — have moved out of Stello 7.0 Phase 6 so Phase 6 focuses strictly on improving the opening book.
@@ -377,6 +378,18 @@ Focuses strictly on improving the opening book itself: the deviation-aware book 
 
 ---
 
+## Phase 6b: large memory pages and hash size
+
+*Added 2026-12-23 (moved from the Stello 9.0 plan, items 1–2 of its Phase 1). Prompt: [06b - Large Memory Pages and Hash Size.md](../Prompts/Making%20stello%207.0%20prompts/06b%20-%20Large%20Memory%20Pages%20and%20Hash%20Size.md).*
+
+- **Why now:** if it helps and came after Phase 7, the roughly `73 h` of baseline matches would describe an engine that is no longer used.
+- **Why it may help:** on Windows, a table of `64 MiB` instead of `32 MiB` cost `8.4–12.5 %` speed, although both fit in the cache of the 7800X3D. That points at address lookups: `32 MiB` takes `8,192` normal pages, but only `16` large ones.
+- **Code (done 2026-12-23, `core/large_pages.cpp`):** the table asks Windows for `2 MiB` pages and silently takes normal ones if it gets none. `STELLO_LARGE_PAGES=off` turns it off. `solve-bench`, `mid-bench` and match reports say which kind was used. The search is unchanged.
+- **Windows right:** "Lock pages in memory", given by `Stello.Net/tools/enable-large-pages.ps1`, also on Windows Home.
+- **Left to do on the PC (about `2 h`, plus about `7 h` of matches only if a larger table wins):** `32 MiB` to `1 GiB`, each with normal and large pages, then **Gate LP7**. A larger default may only apply when the table really got large pages.
+
+---
+
 ## Phase 7: the Stello 7.0 release
 
 - **Match adapters for three new engines (added 2026-12-22, build before the matches):** `engine=edax-fm` (Edax FM `4.6`), `engine=kuroobi` and `engine=neural-reversi`, match-only, in `Stello.Benchmark`. No change to `Stello.Cpp` or the search. Details in [07 - Phase 7 Final Matches, Docs and v7.0 Release.md](../Prompts/Making%20stello%207.0%20prompts/07%20-%20Phase%207%20Final%20Matches%2C%20Docs%20and%20v7.0%20Release.md), Part A0. Stello 8.0 reuses them.
@@ -422,6 +435,7 @@ Focuses strictly on improving the opening book itself: the deviation-aware book 
 | Phase 4 (Endgame) | Gate EG7: correct exact margins and optimal moves; repeatable whole-solve or warm-turn improvement with all preparation charged; no selective or interrupted proof promoted |
 | Phase 5.1 & `SP05` (Super-minimaxing linear) | `0` Stage 0 `Split.Test`/`Split.Mpc` overlap via `verify-split`; `05a` adopted `p51-s16-t3pure-k50mh.bin` (`stello-eval.bin`) with owner approval; `SP05` hardened provenance/audits and retained incumbent `A` (huge-corpus Linear, FM, & NNUE moved to [making-stello-8-0-plan.md](making-stello-8-0-plan.md)); 0 warnings / `zmm = 0` |
 | Phase 6 (Book `v3` deviations, learner, bridges, & `10k` `v7`) | Deviation format `v3` + deviation-aware learner (Items 1–2: `0` stale deviations, `0` searches on an unchanged book, repeated-opponent learning test, GGS hold within budget); offline bridge discovery evaluated; `10,000`-pos `v7` built & verified (`0` warnings, `0` unsupported proofs, `0` unlinked links), desktop/web publish SHA-256 & `localStorage` Base64 budget verified, `v7` vs `v6` book-on match evaluated, `TryGetMove` unchanged (play-time variety, live verify, & `book_feed_hash` moved to [Stello 9 possible book improvments.md](Stello%209%20possible%20book%20improvments.md)); 0 warnings / `zmm = 0` |
+| Phase 6b (Large pages & hash size) | Gate LP7: identical `1t` nodes, moves and scores with both page kinds; every size measured `off` and `on`; a larger default only after matches and only with large pages |
 | Phase 7 (Release `v7.0`) | `edax-fm` / `kuroobi` / `neural-reversi` adapters tested; final `33`-match timed matrix on `starts-v6.txt` (approved once, no result required) vs Stello 6.0, Egaroucid, Edax AVX, Edax FM, Kuroobi and neural-reversi; FFO `#40–59` (`1t`/`8t`/`16t`), the equal-hash solver comparison table, L1/L5/L10 eval matches, `7.0.0` bump across all 5 C++ presets + `.NET` + WASM + `BookTool verify`, docs updated (`0` broken/stale links), `main` ff + `v7.0` tag + live Azure SWA check + updated snapshot doc |
 
 **Tools:**

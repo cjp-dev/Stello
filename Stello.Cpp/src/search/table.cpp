@@ -1,6 +1,7 @@
 #include "search/table.hpp"
 
 #include "core/cpu.hpp"
+#include "core/large_pages.hpp"
 
 #include <cassert>
 #include <cstring>
@@ -24,7 +25,12 @@ void zero_slots(void* dst, size_t bytes) noexcept {
 } // namespace
 
 void TranspositionTable::AlignedDeleter::operator()(Slot* ptr) const noexcept {
-    if (ptr != nullptr) {
+    if (ptr == nullptr) {
+        return;
+    }
+    if (large) {
+        large_pages::release(ptr);
+    } else {
         ::operator delete[](ptr, std::align_val_t{64});
     }
 }
@@ -34,9 +40,14 @@ TranspositionTable::TranspositionTable(uint32_t bits)
       shift_(64U - bits),
       generation_(1) {
     assert(bits >= 1 && bits < 64);
-    void* raw = ::operator new[](count_ * sizeof(Slot), std::align_val_t{64});
-    zero_slots(raw, count_ * sizeof(Slot));
-    slots_.reset(static_cast<Slot*>(raw));
+    const size_t bytes = count_ * sizeof(Slot);
+    void* raw = large_pages::allocate(bytes); // zeroed by the system
+    const bool large = raw != nullptr;
+    if (!large) {
+        raw = ::operator new[](bytes, std::align_val_t{64});
+        zero_slots(raw, bytes);
+    }
+    slots_ = std::unique_ptr<Slot[], AlignedDeleter>(static_cast<Slot*>(raw), AlignedDeleter{large});
     assert((reinterpret_cast<uintptr_t>(slots_.get()) & 63ULL) == 0ULL);
 }
 

@@ -342,8 +342,12 @@ public:
 
     const Slot* data() const noexcept { return slots_.get(); }
 
+    /// Whether the table lies in large pages (`core/large_pages.hpp`) instead of normal ones.
+    bool large_pages() const noexcept { return slots_.get_deleter().large; }
+
 private:
     struct AlignedDeleter {
+        bool large; // false in an empty pointer, which value-initializes its deleter
         void operator()(Slot* ptr) const noexcept;
     };
 

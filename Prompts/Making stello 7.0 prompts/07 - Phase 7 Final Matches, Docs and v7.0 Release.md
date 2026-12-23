@@ -40,7 +40,7 @@ These adapters live in `Stello.Net/tools/Stello.Benchmark` only. **Do not touch 
 5. If one engine cannot be made to work, report it and go on with the others. It does not hold up the release.
 
 ### Part A — Final Phase 7 Benchmarks & Release Matrix (One Approval, About `73 h`)
-**First** confirm that the AVX-512 DLL blocker ("Open blocker" in `Plans/making-stello-7-0-findings.md`) is fixed, so that the matches use the final search code. Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged into `Stello.Benchmark`'s output, CPU is idle, and external engine versions are accurately verified (`Edax AVX 4.5.7`, `Edax FM 4.6`, `Egaroucid 7.8.4`, `hash-bits=21`; Kuroobi and neural-reversi by commit):
+**First** confirm that the AVX-512 DLL blocker ("Open blocker" in `Plans/making-stello-7-0-findings.md`) is fixed, so that the matches use the final search code. Also confirm that Gate LP7 ([06b](06b%20-%20Large%20Memory%20Pages%20and%20Hash%20Size.md)) is decided: if it changed the default hash size, use that instead of `hash-bits=19` below. Run every match from the same kind of terminal, since large memory pages depend on it, and check the row `Large memory pages` in the reports. Ensure `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) is staged into `Stello.Benchmark`'s output, CPU is idle, and external engine versions are accurately verified (`Edax AVX 4.5.7`, `Edax FM 4.6`, `Egaroucid 7.8.4`, `hash-bits=21`; Kuroobi and neural-reversi by commit):
 
 **Approval:** the campaign exceeds `24 h`. Present every match below as a numbered list with an estimate each and the total, and wait for the owner's approval of the whole campaign. Do not split it into batches to avoid asking. The results are a baseline, **not a release condition**: a loss to a new engine is recorded and reported, not a reason to stop.
 
@@ -71,7 +71,7 @@ These adapters live in `Stello.Net/tools/Stello.Benchmark` only. **Do not touch 
 
      - Confirm the real table size of each engine from its output or source before the runs, and correct the settings if one differs.
      - Kuroobi's FFO benchmark is not in its public repository, and no public command for solving a file was found. Keep a driver outside the Stello repository. If it takes more than about half a day, skip it and record the author's own figures, marked as such.
-     - neural-reversi can use large memory pages and falls back silently. Record whether it got them: it is a likely part of its speed.
+     - Large memory pages: Stello and neural-reversi use them when the account has the right, and both fall back silently. Stello 6.0 never does; check the others. Record it for each engine.
      - Report total seconds, nodes, nodes per second and speed-up from `1t`, plus the ratio to Edax `4.7`. Engines count nodes differently, so compare times first. Check every score against the known results; a wrong score makes that run invalid.
      - No result is required. Put the table in the findings under the heading `Equal-hash solver comparison`: Stello 8.0 Phase 0 and Stello 9.0 read it.
 3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v6`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi` (neural-reversi cannot switch its selective search off).

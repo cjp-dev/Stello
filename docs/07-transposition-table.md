@@ -39,6 +39,18 @@ $$2^{19}\text{ buckets} \times 64\text{ bytes} = 32\text{ MiB}\quad (2{,}097{,}1
 
 Historically, Stello 2.0 took 48 MiB at the default size (two tables of 48-byte slots), and Stello 3.0–5.0 took **64 MiB** for half as many entries per table (`1,048,576` per table in two seqlock allocations; [chapter 26](26-phases-5-9-threads.md#the-hash-table-seqlock-spin-lock-or-xor)). Keeping the active default table at `32 MiB` avoids DTLB / cache cliffs on Windows while doubling capacity in half the RAM.
 
+### Large memory pages (Windows)
+
+Normally Windows divides memory into pages of 4 KiB, so a 32 MiB table spans 8,192 of them. The processor remembers only some of the page addresses, and the table is read at random places, so many reads also need an address lookup. With **large pages** of 2 MiB the same table needs only 16.
+
+`TranspositionTable` therefore asks `large_pages::allocate` ([core/large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp)) first, and takes normal memory if it gets nothing. Large pages need three things:
+
+- **Windows and a table of at least 2 MiB.** Linux and the web version always use normal pages.
+- **The "Lock pages in memory" right.** [enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1) gives it to your account, on every Windows edition. Run it once as administrator, then sign out and in. An administrator account must also start the program with "Run as administrator".
+- **Enough unfragmented memory.** After long use there may be none left; restarting the computer helps.
+
+The environment variable `STELLO_LARGE_PAGES=off` turns them off. The search result is the same either way; only the speed can differ. `solve-bench`, `mid-bench` and match reports say which kind was used ([chapter 17](17-measuring-the-engine.md)).
+
 ### The sizes in the settings
 
 In the Settings dialog ([chapter 15](15-gui-and-settings.md)), players pick from 5 power-of-two table capacities. To preserve saved user preferences across upgrades, the stored numeric `TranspositionTableEntries` key (`65_536`–`16_777_216`) and $\text{hashBits} = \log_2(\text{key}) - 1$ remain unchanged, while the UI labels reflect the unified 4-way shared table sizes (`bytes = 64 × 2^hashBits`, `shared entries = 4 × 2^hashBits`):

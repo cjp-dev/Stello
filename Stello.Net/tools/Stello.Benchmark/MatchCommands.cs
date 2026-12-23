@@ -61,6 +61,9 @@ internal static class MatchCommands
             : $"{a.Limits.Threads} threads for A and {b.Limits.Threads} for B";
         Console.WriteLine($"{starts.Count:N0} start positions, 2 games each, {workers} games at a time, {threads}.");
 
+        bool? largePagesA = UsesCurrentNativeStello(sideAText) ? Stello.Engine.SearchEngine.GetsLargePages(a.HashBits) : null;
+        bool? largePagesB = UsesCurrentNativeStello(sideBText) ? Stello.Engine.SearchEngine.GetsLargePages(b.HashBits) : null;
+
         var pairs = journal.Pairs();
         var clock = Stopwatch.StartNew();
         bool completed = cancellable(token => new EngineMatch(a, b, workers).Play(
@@ -95,7 +98,11 @@ internal static class MatchCommands
             startsSha256: startsFileSha256,
             engineDllSha256: engineDllSha256,
             evalASha256: evalASha256,
-            evalBSha256: evalBSha256);
+            evalBSha256: evalBSha256) with
+        {
+            LargePagesA = largePagesA,
+            LargePagesB = largePagesB,
+        };
         string markdown = report.Markdown(completed);
         Console.WriteLine();
         Console.WriteLine(markdown);

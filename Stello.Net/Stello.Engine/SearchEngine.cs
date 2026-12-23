@@ -68,6 +68,22 @@ public sealed class SearchEngine
     /// <summary>Called after each finished midgame iteration with its depth and score (for the Multi-ProbCut fit).</summary>
     internal Action<int, int>? IterationDone { get; set; }
 
+    /// <summary>
+    /// Whether the hash table lies in large (2 MiB) memory pages. That needs Windows, a table of at least 2 MiB and the
+    /// "Lock pages in memory" right (<c>tools/enable-large-pages.ps1</c>); otherwise the table silently uses normal pages.
+    /// </summary>
+    internal bool UsesLargePages => StelloNative.LargePages(Native().Engine) != 0;
+
+    /// <summary>Whether a new engine with this hash size gets large pages now. The trial engine is freed at once.</summary>
+    internal static bool GetsLargePages(int hashBits)
+    {
+        var engine = new SearchEngine(hashBits);
+        bool large = engine.UsesLargePages;
+        engine._engine?.Dispose();
+        engine._signals?.Dispose();
+        return large;
+    }
+
     public void ClearHash()
     {
         // Before the first search the tables are empty.

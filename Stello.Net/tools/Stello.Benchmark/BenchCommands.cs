@@ -15,6 +15,9 @@ internal sealed record BenchRun(string Command, string Date, int ProcessorCount,
 {
     /// <summary>stello or egaroucid; runs saved before the Egaroucid port have no engine and are Stello's.</summary>
     public string Engine { get; init; } = "stello";
+
+    /// <summary>Whether the hash table lay in large memory pages; null for other engines and older runs.</summary>
+    public bool? LargePages { get; init; }
 }
 
 /// <summary>The speed benchmarks: solve-bench, mid-bench, and make-positions for the mid-bench positions.</summary>
@@ -197,6 +200,7 @@ internal static class BenchCommands
         return new BenchRun(command, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Environment.ProcessorCount, searcher.Limits, searcher.HashBits, passes, best)
         {
             Engine = searcher.Engine,
+            LargePages = searcher.LargePages,
         };
     }
 

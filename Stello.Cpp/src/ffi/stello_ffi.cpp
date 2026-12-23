@@ -186,6 +186,10 @@ STELLO_API void stello_engine_destroy(StelloEngine* engine) {
     }
 }
 
+STELLO_API int32_t stello_engine_large_pages(const StelloEngine* engine) {
+    return engine != nullptr && engine->engine.table().large_pages() ? 1 : 0;
+}
+
 STELLO_API int32_t stello_engine_clear_hash(StelloEngine* engine) {
     if (engine == nullptr) {
         return STELLO_INVALID_ARGUMENT;

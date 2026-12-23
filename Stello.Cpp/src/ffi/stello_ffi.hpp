@@ -81,6 +81,8 @@ STELLO_API void stello_engine_destroy(StelloEngine* engine);
 STELLO_API int32_t stello_engine_clear_hash(StelloEngine* engine);
 STELLO_API int32_t stello_engine_set_threads(StelloEngine* engine, int32_t threads);
 STELLO_API int32_t stello_engine_set_ybwc(StelloEngine* engine, int32_t ybwc);
+/// 1 if the hash table lies in large pages, 0 if in normal ones (also for a null engine).
+STELLO_API int32_t stello_engine_large_pages(const StelloEngine* engine);
 STELLO_API int32_t stello_engine_set_iteration_done(
     StelloEngine* engine,
     StelloIterationCallback callback,

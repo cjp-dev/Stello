@@ -261,6 +261,7 @@ std::string bench_run_json(
     std::string_view command,
     std::string_view limits,
     uint32_t hash_bits,
+    bool large_pages,
     uint32_t passes,
     const std::vector<BenchResult>& results
 ) {
@@ -276,6 +277,7 @@ std::string bench_run_json(
     oss << "  \"ProcessorCount\": " << processors << ",\n";
     oss << "  \"Limits\": " << json_quote(limits) << ",\n";
     oss << "  \"HashBits\": " << hash_bits << ",\n";
+    oss << "  \"LargePages\": " << (large_pages ? "true" : "false") << ",\n";
     oss << "  \"Passes\": " << passes << ",\n";
     oss << "  \"Results\": [\n";
     for (size_t i = 0; i < results.size(); ++i) {
@@ -302,6 +304,7 @@ bool save_json(
     std::string_view command,
     std::string_view limits_text,
     uint32_t hash_bits,
+    bool large_pages,
     uint32_t passes,
     const std::vector<BenchResult>& results,
     std::string& error_out
@@ -316,7 +319,7 @@ bool save_json(
         error_out = std::string(*out_opt) + ": cannot open output file.";
         return false;
     }
-    const std::string json = bench_run_json(command, limits_text, hash_bits, passes, results);
+    const std::string json = bench_run_json(command, limits_text, hash_bits, large_pages, passes, results);
     file.write(json.data(), static_cast<std::streamsize>(json.size()));
     if (!file) {
         error_out = std::string(*out_opt) + ": write failed.";
@@ -343,14 +346,15 @@ bool run_benchmark(
     }
 
     std::printf(
-        "%.*s: %zu positions, stello-cpp, %.*s, hash bits %u, %u pass(es).\n",
+        "%.*s: %zu positions, stello-cpp, %.*s, hash bits %u, %u pass(es), %s pages.\n",
         static_cast<int>(command.size()),
         command.data(),
         positions.size(),
         static_cast<int>(limits_text.size()),
         limits_text.data(),
         hash_bits,
-        passes);
+        passes,
+        engine.table().large_pages() ? "large" : "normal");
 
     std::vector<std::optional<BenchResult>> best(positions.size());
     for (uint32_t pass = 1; pass <= passes; ++pass) {
@@ -627,7 +631,7 @@ int cmd_solve_bench(std::span<const std::string_view> args, std::string& error_o
         std::printf("%zu positions have a wrong score or move.\n", wrong);
     }
 
-    if (!save_json(*opts, "solve-bench", limits_text, hash_bits, passes, results, error_out)) {
+    if (!save_json(*opts, "solve-bench", limits_text, hash_bits, engine.table().large_pages(), passes, results, error_out)) {
         return 1;
     }
     if (wrong > 0) {
@@ -729,7 +733,7 @@ int cmd_mid_bench(std::span<const std::string_view> args, std::string& error_out
         format_seconds(total_ms).c_str(),
         format_speed(total_nodes, total_ms).c_str());
 
-    if (!save_json(*opts, "mid-bench", limits_text, hash_bits, passes, results, error_out)) {
+    if (!save_json(*opts, "mid-bench", limits_text, hash_bits, engine.table().large_pages(), passes, results, error_out)) {
         return 1;
     }
     return 0;
