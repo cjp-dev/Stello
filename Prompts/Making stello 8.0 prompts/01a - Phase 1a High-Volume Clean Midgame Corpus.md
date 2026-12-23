@@ -1,7 +1,7 @@
 # Stello 8.0 Prompt 01a — Phase 1a: High-Volume Clean Midgame Corpus (`~100–180 h`)
 
 - **Recommended Agent:** Google Antigravity **Orchestrator**. Planner: **Neon** (`High`); executor: **Neon** (`High`).
-- **Session Mode:** **Fresh conversation** after Prompt `00` on `feature/stello-8.0`.
+- **Session Mode:** **Fresh conversation** after Prompt `00b` (`Gate P8`) on `feature/stello-8.0`.
 - **Phase Gate:** **Gate D8a** (`~70–130M` clean `d14/d16` midgame rows in `Training data/v8-corpus/tier1_mid_d14_d16/`, 56-byte `.prov` sidecars, `0/0/0` leaks, `0` exact teacher diffs, SHA-256 shard manifests)
 
 ---
@@ -16,10 +16,11 @@ Execute **Phase 1a** under the plan's [corpus contract](../../Plans/making-stell
 
 ## 1. Mandatory Onboarding & Pre-Generation Audit
 
-1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 1`), `Plans/making-stello-8-0-findings.md` (`Phase 0`, including the target table with evaluation shares), and [README.md](README.md).
+1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 1`), `Plans/making-stello-8-0-findings.md` (`Phase 0a` and `0b`, including the target table with evaluation shares and the supply table), and [README.md](README.md).
 2. Stage `Stello.Cpp/build/clang-release/stello_engine.dll` (matching frozen `Stello.Cpp/ref/stello_engine_v7.dll` SHA-256) into `Stello.Trainer`'s `bin/Release/net10.0/` and verify its SHA-256.
 3. Confirm `Training data/sp05-manifests/manifests_sha256.txt` (`ply8_family_partition.tsv` `0D985289...`), `Training data/sp05-bin-v7/`, and `SP05`'s `17.43M` clean deep directories (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`) are intact, and check free disk space on `C:` (`>= 50 GB` free).
 4. Pass the contract's explicit `--data`, `--out`, `--eval`, `--hash-bits 19`, `--family-manifest` and `--write-prov on`. Keep early-stop rows out of training. Relabel with `--test-per-discs 0 --write-old off`; `--skip-existing-dirs` is comma-separated and only covers `new` relabel files. Self-play uses `--book-seeds off` and unique keyed seeds. Apply the additional D4 exclusions and whole-group checks to every source.
+5. **Set every depth and cap explicitly**, as the contract lists. The defaults are for older, smaller campaigns (`--play-depth 6`, `--sib-depth 12`, `--sib-exact-empties 18`, `--train-per-discs 150000`, `--roots-per-discs 45000`, `--sibs-per-discs 3500`). Number self-play shards from `1`, in order, and pass `--dedup-existing-max-discs 58`.
 
 ---
 
@@ -27,7 +28,7 @@ Execute **Phase 1a** under the plan's [corpus contract](../../Plans/making-stell
 
 ### Step 1 — Micro-Shard Calibration (`< 15 min`, Autonomous)
 - Use `bench-gen --data <sp05-bin-v7> --hash-bits 19` and a small real calibration shard. Measure gross throughput vs SP05's `~0.73M` rows/h, net new boards and complete groups/hour, bytes, RAM and solve tails per source/stage.
-- **Order by evaluation share × missing fraction**, including sibling deficits. Ranking changes order, not floors. The core alone needs about `69.6M` additional distinct boards at the quoted densities. Check source capacity and present shortfalls, cost and any needed changes to the owner before scheduling.
+- **Order by evaluation share × missing fraction**, including sibling deficits. Ranking changes order, not floors. The core alone needs about `69.6M` additional distinct boards at the quoted densities. Including the rest of `D=16..42`, expect about `125M` distinct boards and **`170 h` or more**. Relabels alone cannot reach the floor at `D=16..18`, so self-play must supply part of it. Check source capacity and present shortfalls, cost and any needed changes to the owner before scheduling.
 - Plan `Training data/v8-corpus/tier1_mid_d14_d16/` (`s01..s10` illustrative, `~12–18 h` per resumable shard, `~6–11 GB` disk):
   - **Relabels:** request `d14/d16` across `D=12..42`, accounting for the `e - 9` cap (`d13` at `D=42`), exact `<= 21e` at `D=43..58`.
   - **Keyed `play-depth 8` self-play & sibling groups (`selfplay-a1`):** `0.05` random / `0.15` alternative exploration, complete `d14 / <= 20e` sibling groups, distinct deterministic seed per shard.

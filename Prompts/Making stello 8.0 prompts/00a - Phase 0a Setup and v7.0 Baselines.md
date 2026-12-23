@@ -1,15 +1,15 @@
-# Stello 8.0 Prompt 00 — Phase 0: Branch Setup, `v7.0` Reference Freeze, & Baselines
+# Stello 8.0 Prompt 00a — Phase 0a: Branch Setup, `v7.0` Reference Freeze, & Baselines
 
 - **Recommended Agent:** **Neon** (`Medium` effort)
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** Create `feature/stello-8.0` from `main` (`v7.0`)
-- **Phase Gate:** **Gate P8** (clean branch, `stello-v7` wired & tested, `v7.0-ref/` + `microbench` + WASM + eval baselines recorded, manifests & RTX 4080 verified, exact-solving share measured before the freeze, exposure table + time-odds curve recorded, external baseline copied from the `v7.0` release, snapshot updated & committed)
+- **Phase Gate:** **Gate P8, first half** (clean branch, `stello-v7` wired & tested, `v7.0-ref/` + `microbench` + WASM + eval baselines recorded, manifests & RTX 4080 verified, exact-solving share measured before the freeze, exposure table + time-odds curve recorded, external baseline copied from the `v7.0` release, snapshot updated & committed). Prompt `00b` closes Gate P8.
 
 ---
 
 ## Role & Mission
 
-You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md). Before generating the clean training corpora or testing any new evaluator, establish a reproducible `v7.0` (`7.0.0` / `70000`) control binary (`engine=stello-v7`), confirm every build and test suite is green on `feature/stello-8.0`, verify all 20 locked manifest hashes and RTX 4080 CUDA availability, create `Plans/making-stello-8-0-findings.md`, capture complete baseline timings and evaluation diagnostics under `Plans/benchmark-results/v7.0-ref/`, and make two measurements the later phases depend on: where the search calls the evaluator, and what a slower evaluator costs in strength. How far the FM and NNUE engines are from `v7.0` is taken from its release matches.
+You are executing **Phase 0, items 0–6** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md). Item 7 (measurement tools and the decision sheet) belongs to [00b](00b%20-%20Phase%200b%20Measurement%20Tools%20and%20Decision%20Sheet.md). Before generating the clean training corpora or testing any new evaluator, establish a reproducible `v7.0` (`7.0.0` / `70000`) control binary (`engine=stello-v7`), confirm every build and test suite is green on `feature/stello-8.0`, verify all 20 locked manifest hashes and RTX 4080 CUDA availability, create `Plans/making-stello-8-0-findings.md`, capture complete baseline timings and evaluation diagnostics under `Plans/benchmark-results/v7.0-ref/`, and make two measurements the later phases depend on: where the search calls the evaluator, and what a slower evaluator costs in strength. How far the FM and NNUE engines are from `v7.0` is taken from its release matches.
 
 ---
 
@@ -67,7 +67,7 @@ Phase 1 spends `~240–320 h` on data, part of it on exact solving. This step de
 ### Step D — Create `Plans/making-stello-8-0-findings.md` & Record `v7.0-ref/` Baselines
 1. Initialize `Plans/making-stello-8-0-findings.md` with:
    - Header (`feature/stello-8.0`, branched from `v7.0`, Ryzen 7 7800X3D + RTX 4080, verified external versions `Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, `stello_engine_v7.dll` SHA-256, `stello-eval.bin` SHA-256, verified manifest ledger, RTX 4080 probe, disk headroom).
-   - Section `## Phase 0: Setup & v7.0 Reference Baselines`.
+   - Section `## Phase 0a: Setup & v7.0 Reference Baselines`.
 2. Stage `clang-release\stello_engine.dll` into `Stello.Benchmark` and `Stello.Trainer` `bin/Release/net10.0/`, verify CPU idle, and record under `Plans/benchmark-results/v7.0-ref/`:
    - `stello-cpp microbench` (`v4`, `v3`, `portable`), `mid-bench` (`d10`, `d12`, `d14`, `d16`, `d16-8t`, `d16-16t`, `handover-d12`), `deep24` (`d16/18/20/22` `1t`/`8t` + `hold36`), `ffo-40-49` & `ffo-50-59` (`1t/8t/15t/16t`), `endgame-random-14-24`, warmed WASM ST/MT (`mid-d10/d12`, `ffo-40-44` + raw/gzip/brotli sizes, cold init ms, peak RAM).
    - `v7.0` `A_P51` evaluation baseline on `VAL_DEV` (`val_dev_exact_1000.sib`, `val_dev_mid_600.sib`), `midgame-exact.txt`, and `100 ms 1t` `A/A` file/file & file/embedded nulls (`sp05_pilot_500.txt`, `50` pairs).
@@ -86,15 +86,11 @@ Estimate each run first and follow Working Rule #1. Use exposed development pane
 
 ---
 
-### Step F — Prove the gates before spending data or reserves
+## 3. Guardrails & End-of-Phase Handoff
 
-Complete **Phase 0 item 7** of the plan. Rehearse the [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns), full-ID parity, family analysis and sealed-label recipe on synthetic/development inputs. Implement missing tooling now, including the capped MPC row/sidecar alignment check above `500,000` rows. Separate `MPC_EXPOSED` fit/audit families; never use confirmation families to test the harness. Record the exposure ledger and agree the [decision sheet](../../Plans/making-stello-8-0-plan.md#common-promotion-protocol) with the owner, including numeric materiality limits, the browser regression schedule, size definition and smaller-web margin. No P8 pass without these.
-
-## 3. Guardrails & End-of-Phase Handoff (`Gate P8`)
-
-- **Bounded scope:** Do NOT start Phase 1 corpus generation or modify any evaluator yet.
+- **Bounded scope:** Do NOT start Phase 1 corpus generation, modify any evaluator, or start `00b`'s tool work.
 - Before finishing:
   1. Revert the diagnostic build switch, then re-verify all `5` C++ presets, `zmm = 0`, `.NET -c Release -warnaserror` (all `4` test suites), WASM ST/MT `20/20`, `StelloLibraryMatchTests` (`stello-v7`), and the external engine adapter tests.
-  2. Complete `## Phase 0` in `Plans/making-stello-8-0-findings.md`.
-  3. Update the dated project snapshot (`git mv` if the date changed) pointing to [01a - Phase 1a High-Volume Clean Midgame Corpus.md](01a%20-%20Phase%201a%20High-Volume%20Clean%20Midgame%20Corpus.md) as next.
+  2. Complete `## Phase 0a` in `Plans/making-stello-8-0-findings.md`.
+  3. Update the dated project snapshot (`git mv` if the date changed) pointing to [00b - Phase 0b Measurement Tools and Decision Sheet.md](00b%20-%20Phase%200b%20Measurement%20Tools%20and%20Decision%20Sheet.md) as next.
   4. Commit cleanly on `feature/stello-8.0` (`--author="cjp-dev <cjp230364@gmail.com>"` + the running agent's own `Co-Authored-By` trailer, see [README.md](README.md) §3A), run `git fsck --no-dangling`, and ask the user whether to push `feature/stello-8.0`.

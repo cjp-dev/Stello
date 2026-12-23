@@ -15,3 +15,24 @@ I read the December 23 project snapshot first, then reviewed the [8.0 plan](maki
 ## Verification boundary
 
 Documentation only. Checked local links, tables, arithmetic and whitespace. The ignored SP05 checksum manifest was unavailable in this checkout, so the 20 hashes and reserve status remain Phase 0 checks. No engine changes, training, matches or release actions were performed.
+
+## Second review (Claude, 2026-12-23)
+
+**Verdict: the review above is sound and I kept its structure.** Five things needed correcting. The owner decided the first and the last.
+
+**Checked:** every linked code line, the trainer flags I looked up, and the arithmetic (69.6 million boards, 1,056,000 groups, 38 matches and 41,168 games). I found no errors there.
+
+| # | Problem | Change |
+|---:|---|---|
+| 1 | **The gates could reject a stronger evaluator by chance.** The plan required the primary match and also lower `d=3` regret, lower static errors and a score above 50% on 300 pairs at 2 s. A truly +7 Elo evaluator passes the primary 96% of the time, but that 2 s check only 80%. The shipped evaluator `A` itself had worse `d=3` regret than Tier 2 on both test sets, although it plays better. | The primary match proves strength. Every other check is a guardrail that rejects only a clear regression. The 2 s check uses all 587 pairs; with a limit of 49%, a +7 Elo evaluator passes 99% of the time. See [protocol item 6](making-stello-8-0-plan.md#common-promotion-protocol). |
+| 2 | **Finding 1 above sounds more serious than it is.** The row misalignment is real, but only above 500,000 rows per disc count. The current files have about 0.2 million. | The plan says that no result is affected. The fix stays in Phase 0. |
+| 3 | **The data targets had no supply or time check.** The floors need about 125 million distinct boards, so 170 hours or more, not 100. Relabelling cannot reach the floor at 16 to 18 discs, because there are too few source boards. | Supply table and time added to [Phase 1a](making-stello-8-0-plan.md#corpus-contract-for-both-campaigns). Self-play must supply part of every floor. |
+| 4 | **The generator defaults are too low for these campaigns** (for example play depth 6 and 45,000 roots per disc count). | The corpus contract lists the flags that must be set. |
+| 5 | **Prompt `00` was too large for one conversation.** It mixed long baseline runs with new audit code and owner decisions. | Split into `00a` (setup and baselines) and `00b` (tools, rehearsals, decision sheet). |
+
+Two smaller changes are my own judgement:
+
+- **Phase 2 tests the data weighting first,** because the new corpus reverses the ratio of deep to background rows.
+- **An enumerated `4A` table may also qualify by Phase 2's development rule,** because it costs no speed.
+
+**Not checked:** the SP05 files are not in this checkout, so the 20 hashes, the reserve status and the real board counts remain Phase 0 checks. The supply numbers are calculated from the conversion rules, which predict the total training rows to within 1%. The pass rates are calculated from the pair spread measured in 7.0. I ran no builds, tests or matches.

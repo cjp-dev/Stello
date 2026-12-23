@@ -57,9 +57,9 @@ Follow the [common promotion protocol](../../Plans/making-stello-8-0-plan.md#com
 
 1. Before lock, calibrate `mpc` and `mpc-end` on exposed-only views (`--split mpc --family-manifest <partition> --allowed-roles MPC_EXPOSED --model <file>`). Cross any refit with the weights on development data.
 2. Strip probes; run A/A nulls and interleaved whole passes across midgame/`deep24`/handover/FFO/random/pass (`1t`/`8t`/`16t`), full seven-field parity at `1t`, exact solves and native/browser budget checks. Freeze one `B_fm` including code, weights and tables.
-3. Use the P8 recipe on `sp06_reserve_sealed_quality_663.txt` starts. Require lower tie-neutral `d=3` exact regret vs `A_lin`, no material `d=5` or severe-loss regression, and lower static MAE and RMSE. Run the live directional audit on `MPC_SP06_CONFIRM` (`29` families, handover included), never a refit.
+3. Use the P8 recipe on `sp06_reserve_sealed_quality_663.txt` starts. Report tie-neutral `d=3` and `d=5` exact regret, severe losses and static MAE and RMSE vs `A_lin`. Each is a guardrail: no clear regression. Run the live directional audit on `MPC_SP06_CONFIRM` (`29` families, handover included), never a refit.
 4. Check precision only on `sp06_reserve_pilot_500.txt`, then run all `5,500` pairs in `sp06_reserve_primary_5500.txt` (`500 ms 1t`, `--workers 8`, `H_play`, `book=off`, same `engine=stello` build with explicit `eval=` files). Require lower two-sided 95% family **game-score** bound **`> 50%`** vs `A_lin`. Include a real-browser regression check on the check panel.
-5. On untouched **`sp06_reserve_check_587.txt`**, run `500 ms 8t` (`--workers 1`), `2,000 ms 1t/8t` (`300`-pair subset), and interleaved `A_lin` & `B_fm` vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2,000 ms 1t` (plus optional `engine=edax-fm` separately). Require positive `2 s 1t` confirmation and no material `8t` or external regression.
+5. On untouched **`sp06_reserve_check_587.txt`**, run `500 ms 8t` (`--workers 1`), `2,000 ms 1t` (all `587` pairs), `2,000 ms 8t` (`300`-pair subset), and interleaved `A_lin` & `B_fm` vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2,000 ms 1t` (plus optional `engine=edax-fm` separately). All are guardrails: no clear regression.
 
 ---
 

@@ -2,7 +2,7 @@
 
 - **Recommended Agent:** Google Antigravity **Orchestrator**. Planner: **Neon** (`Extra High`); executor: **Neon** (`High`).
 - **Session Mode:** **Fresh conversation** after Prompt `01b` (`Gate D8`) on `feature/stello-8.0`.
-- **Phase Gate:** **Gate E8-Linear** — sealed exact `d=3` regret & static MAE/RMSE, live `MPC_SP05_CONFIRM` risk audit, fresh family-separated `sp05_primary_5500.txt` (`500 ms 1t`, lower 95 % family CI `> 50 %`), `sp05_check_587.txt` (`2 s` / `8t` / interleaved `Edax AVX 4.5.7`), and full cross-platform verification.
+- **Phase Gate:** **Gate E8-Linear** — sealed exact regret & static MAE/RMSE guardrails, live `MPC_SP05_CONFIRM` risk audit, fresh family-separated `sp05_primary_5500.txt` (`500 ms 1t`, lower 95 % family CI `> 50 %`), `sp05_check_587.txt` (`2 s` / `8t` / interleaved `Edax AVX 4.5.7`), and full cross-platform verification.
 
 ---
 
@@ -32,10 +32,10 @@ Execute [Phase 2](../../Plans/making-stello-8-0-plan.md#phase-2-evaluation-track
 - Report raw metrics and the plan's horizon-aligned exposure diagnostics. Archive effective rows, labels, transforms, source weights, complete groups and pair mass for FM/NNUE controls even if `A` stays.
 
 ### Step 2 — Isolated Single-Factor Ablations (One Factor at a Time vs `R_v8`)
-1. **Source/depth reliability weighting (`d14/16` vs `d18/22e` vs background):** Hold total scalar mass and parent pair mass constant; never dilute exact `<= 22e` rows with noisy game-end background.
+1. **Source/depth reliability weighting (`d14/16` vs `d18/22e` vs background), first:** the new corpus reverses the deep/background ratio that `W3_clean6` was tuned on, so its settings may no longer fit. Hold total scalar mass and parent pair mass constant; never dilute exact `<= 22e` rows with noisy game-end background.
 2. **Near-best sibling emphasis:** Test upweighting reliable sibling pairs with a child within `<= 4` discs of parent best and gap `<= 6` discs (normalized back to constant parent pair weight; exact or uncertainty-cleared gaps only).
 3. **Shrinkage & coordinate rounding:** From unpruned `.raw`/`.counts` (`--parity-min-support -1`), compare `k ∈ {20, 30, 50}` multi-hop vs single-hop, plus stratified coordinate integer-rounding hill-climb passes (reporting sampled/eligible rows, attempted vs retained flips, and quantized regret).
-4. **Full-scale 2-fold OOF `stello18_teacher` (`bg25`) auxiliary denoising:** Apply `SP05`'s proven strict 2-fold ply-8 family OOF `stello18_teacher` (`25 %` OOF target on `Background` rows only, exact targets untouched) across `d=12..40` and verify whether denoising persists at `~120–190M` volume.
+4. **Full-scale 2-fold OOF `stello18_teacher` (`bg25`) auxiliary denoising:** Apply `SP05`'s strict 2-fold ply-8 family OOF `stello18_teacher` (`25 %` OOF target on `Background` rows only, exact targets untouched) across `d=12..40` and test whether it helps at `~120–190M` volume.
 5. **Residual-gated 64-slot geometry check:** Measure out-of-family residuals on the best `~120–190M` `stello16` model. Re-check isolated `stello17` substitutions (`stello16_cw`, `stello16_cc`) ONLY if high-volume late-midgame residuals justify it; keep `+own_discs` and `+pot_mob` closed (already rejected by the repaired 137-slot quantized audit in `sp05_audit_features.md`).
 
 ---
@@ -45,10 +45,10 @@ Execute [Phase 2](../../Plans/making-stello-8-0-plan.md#phase-2-evaluation-track
 Follow the [common promotion protocol](../../Plans/making-stello-8-0-plan.md#common-promotion-protocol), including P8 limits, campaign approval, family bootstrap and separate adjusted intervals. If nothing qualifies, keep `A` and do not open reserves.
 
 1. **Before lock:** remove each winning change in turn. Calibrate `mpc` and `mpc-end` on the exposed-only views (`--split mpc --family-manifest <partition> --allowed-roles MPC_EXPOSED --model <file>`). Cross any refit with the weights on development data. Verify `8`-worker nulls, interleaved whole passes, full seven-field parity, exact solves and platform budgets. A novel geometry must pass managed/native round-trip and fallback tests.
-2. **Lock once:** freeze `B_lin`, build, effective evaluation and tables, recipe, panel hashes and stopping rule. Generate sealed truth from `sp05_sealed_quality_663.txt` starts per P8. Require lower tie-neutral `d=3` regret, no material `d=5` or severe-loss regression and lower static MAE and RMSE vs `A`. Defer historical Test reports to `04b`.
+2. **Lock once:** freeze `B_lin`, build, effective evaluation and tables, recipe, panel hashes and stopping rule. Generate sealed truth from `sp05_sealed_quality_663.txt` starts per P8. Report tie-neutral `d=3` and `d=5` regret, severe losses and static MAE and RMSE vs `A`. Each is a guardrail: no clear regression. Defer historical Test reports to `04b`.
 3. **Audit only:** `MPC_SP05_CONFIRM` (`28` families) is for the locked live directional false-cut/reversal check. No fitting. Include the predeclared real-browser regression check in the check schedule.
 4. **Primary:** `sp05_primary_5500.txt` (`5,500` pairs / `11,000` games, `500 ms/move 1t`, `--workers 8`, `H_play`, `book=off`, two compatible `engine=stello` sides with explicit `eval=` files). Require lower two-sided 95% family **game-score** bound **`> 50%`**.
-5. **Prearranged check & Edax AVX comparison:** On untouched `sp05_check_587.txt`, run `500 ms 8t` (`--workers 1`), `2,000 ms 1t/8t` (`300`-pair subset), and interleaved `A` & `B_lin` vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2,000 ms 1t`. Require positive `2 s 1t` confirmation and no material `8t` or external regression. Report `starts-v6.txt` separately for continuity.
+5. **Prearranged check & Edax AVX comparison:** On untouched `sp05_check_587.txt`, run `500 ms 8t` (`--workers 1`), `2,000 ms 1t` (all `587` pairs), `2,000 ms 8t` (`300`-pair subset), and interleaved `A` & `B_lin` vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2,000 ms 1t`. All are guardrails: no clear regression. Report `starts-v6.txt` separately for continuity.
 
 ---
 

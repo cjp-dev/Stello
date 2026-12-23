@@ -10,7 +10,7 @@
 
 You are executing **Phase 1b (Dataset 2: Deeper `d18 / 22e` Exact / `pd10` Clean Corpus)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-1-huge-clean-training-corpus-generation-100180-h--140-h). Your mission is to generate **~30–40M** deeper 100 %-provenance rows (`d18` midgame relabels where `empties - 9 >= 18`, complete cold exact `22e` + bounded sampled `23e` solves with `0` timeout censorship bias, `play-depth 10` self-play trajectories, and deeper `d16/22e` complete sibling groups) using frozen `v7.0` `clang-release` (`stello_engine_v7.dll`), then freeze the combined `~120–190M` Stello 8.0 clean corpus manifest shared by Phases 2, 3, and 4.
 
-**Do not fit models, modify search/eval code, or open a confirmation panel.** Use the [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns) including explicit `--data`, `--out`, `--eval`, `--hash-bits 19`, `--family-manifest`, `--write-prov on`, relabel `--test-per-discs 0 --write-old off` and self-play `--book-seeds off`. Namespace shards and seeds across both tiers.
+**Do not fit models, modify search/eval code, or open a confirmation panel.** Use the [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns) including explicit `--data`, `--out`, `--eval`, `--hash-bits 19`, `--family-manifest`, `--write-prov on`, relabel `--test-per-discs 0 --write-old off` and self-play `--book-seeds off`. Set every depth and cap explicitly; the defaults are too low. Namespace shards and seeds across both tiers. For new boards, list the Phase 1a directory in `--skip-existing-dirs`; for deliberate label upgrades, leave it out.
 
 ---
 

@@ -10,7 +10,7 @@
 
 You are executing **Phase 4a** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-4-evaluation-track-3--nnue--neural-evaluation-experiment): train and select neural evaluators **offline** on the workstation's **NVIDIA GeForce RTX 4080**, on exactly the data Phase 2 used, and decide whether any of them is good enough to integrate. Compete against the best surviving incumbent from Phases 2–3 (`B_fm` if Phase 3 promoted it, else `A_lin`; keep `A_lin` alongside for attribution).
 
-**Do not change `Stello.Cpp` or the search, do not touch `05b_reserve_*`, `MPC_05B_CONFIRM` or `TEST_SEALED`, and do not play timed matches with a network here.** Engine work belongs to [04b](04b%20-%20Phase%204b%20NNUE%20Engine%20Integration%20and%20Gate.md). A **no-go is a valid outcome.**
+**Do not change `Stello.Cpp` or the search, do not touch `05b_reserve_*`, `MPC_05B_CONFIRM` or `TEST_SEALED`, and do not play timed matches with a network here.** (Section 5 allows one kind of play for `4A` tables.) Engine work belongs to [04b](04b%20-%20Phase%204b%20NNUE%20Engine%20Integration%20and%20Gate.md). A **no-go is a valid outcome.**
 
 ---
 
@@ -82,7 +82,8 @@ For each finalist, record table size, cache lines per evaluation and the integer
 ## 5. Go/No-Go
 
 - **Go** needs a quantized finalist whose tie-neutral `VAL_DEV_EXACT` regret is lower than the incumbent's at `d=1`, `d=2` and `d=3`, with the family-bootstrap 95 % interval of the `d=3` difference below zero for **both seeds**, and no material regression on `VAL_DEV_MID`.
-- A strictly smaller separate web candidate may advance on P8's development non-regression and size limits. No offline result establishes a browser win. A qualifying `4A` table needs no new runtime.
+- A strictly smaller separate web candidate may advance on P8's development non-regression and size limits. No offline result establishes a browser win.
+- A `4A` table needs no new runtime and costs no speed. It may also qualify by Phase 2's development rule: best quantized file on `VAL_DEV`, with no clear regression there or in play on `val_dev_play_200.txt`. This is the only play allowed in `04a`.
 - **No-go:** record the evidence. `04b` then skips the engine work and only runs the final `TEST_SEALED` table and the closure.
 - Hand over at most **two** desktop finalists (different rungs) and **one** web finalist.
 
