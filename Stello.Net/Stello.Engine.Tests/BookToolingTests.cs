@@ -55,16 +55,16 @@ public class BookToolingTests
         Assert.True(reloaded.TryGet(key, canonMask, SearchLimits.FixedDepth(3), board.EmptyCount - 1, out BookDeviationEntry roundTripped));
         Assert.Equal(first.Value, roundTripped.Value);
 
-        // BookCalclib reuses cached result cleanly.
+        // BookCalclib reuses cached results cleanly across rounds (both initial mask and post-add deviation mask).
         OpeningBook calclibBook = BookTestData.ReadText(Header + "d3 e3:-5000:H:2ply:d2:v5\n");
         var calclibCache = new BookDeviationCache();
         new BookCalclib(calclibBook, SearchLimits.FixedDepth(3), threshold: 500, maxPly: 6, maxAdds: 1, workers: 1, hashBits: 10, deviationCache: calclibCache)
             .Run(null, null, 0, CancellationToken.None);
-        Assert.Equal(1, calclibCache.Count);
+        Assert.Equal(2, calclibCache.Count);
         OpeningBook secondCalclibBook = BookTestData.ReadText(Header + "d3 e3:-5000:H:2ply:d2:v5\n");
         new BookCalclib(secondCalclibBook, SearchLimits.FixedDepth(3), threshold: 500, maxPly: 6, maxAdds: 1, workers: 1, hashBits: 10, deviationCache: calclibCache)
             .Run(null, null, 0, CancellationToken.None);
-        Assert.Equal(1, calclibCache.Hits);
+        Assert.Equal(2, calclibCache.Hits);
     }
 
     [Fact]
@@ -271,10 +271,114 @@ public class BookToolingTests
         Assert.Equal(0, pair.BFirst.BookMovesB);
 
         BookStatistics stats = BookAnalysis.Statistics(BookTestData.Master);
+        Assert.Equal(10_010, stats.Positions);
         Assert.Equal(0, stats.UnsupportedProofs);
-        Assert.Equal(2, stats.DirectExact);
-        Assert.Equal(13, stats.DirectWinLossDraw);
+        Assert.Equal(5, stats.DirectExact);
+        Assert.Equal(19, stats.DirectWinLossDraw);
+        Assert.Equal(0, stats.MissingDeviations);
+        Assert.Equal(0, stats.StaleDeviations);
+        Assert.Equal(0, stats.BeatingDeviations);
+        Assert.Equal(0, stats.UnlinkedKnownChildren);
         Assert.True(stats.IncompletePositions > 0);
         Assert.True(stats.PreferredLeafExits > 0);
+    }
+
+    [Fact]
+    public void BookAnalysis_And_BookDeviationFiller_DetectAndFixStaleMissingAndBeatingDeviations()
+    {
+        int v = OpeningBook.EngineVersion;
+        OpeningBook book = BookTestData.ReadText(Header + $"""
+            d3 c5:100:B ~e3:250:H:2ply:d2:v{v - 1}
+            d3c5 f6:-100:H:2ply:d2:v{v}
+            """);
+
+        Assert.Single(BookAnalysis.StaleDeviations(book));
+        Assert.Single(BookAnalysis.BeatingDeviations(book));
+        Assert.Single(BookAnalysis.MissingDeviations(book));
+
+        var filler = new BookDeviationFiller(book, SearchLimits.FixedDepth(2), workers: 2, hashBits: 10);
+        DeviationFillResult result = filler.Run(null, null, 0, CancellationToken.None);
+
+        Assert.True(result.Searched >= 1);
+        Assert.True(result.Promoted >= 1);
+        Assert.Empty(BookAnalysis.StaleDeviations(book));
+        Assert.Empty(BookAnalysis.BeatingDeviations(book));
+        Assert.Empty(BookAnalysis.MissingDeviations(book));
+        Assert.True(BookAnalysis.Consistency(book).IsConsistent);
+        Assert.Equal(2, book.PositionCount);
+    }
+
+    [Fact]
+    public void BookFiller_FindBridgesAndFillBridges_EvaluatesOfflineAndAddsOnlyImprovingBridges()
+    {
+        // Use BookTestData.Transposition() (`first` and `second` reach the same board G).
+        // Add `first + next` (so G is in book) AND `second[..^2]` (the grandparent P along `second`, reachable from d3),
+        // omitting `second[^2]` (bridge M) so `P --second[^2]--> M --second[^1]--> G` is a true 1-missing-position bridge!
+        (string first, string second, string next) = BookTestData.Transposition();
+        string[] secondParts = second.Split(' ');
+        string grandparentLine = string.Join(' ', secondParts[..^2]);
+        string move1Name = secondParts[^2];
+
+        OpeningBook book = OpeningBook.CreateEmpty();
+        var learner = new BookLearner(book, new SearchEngine(hashBits: 10), SearchLimits.FixedDepth(1), new Random(0));
+        learner.AddGame(BookTestData.Moves(first + " " + next), GameResult.Draw);
+
+        // Make sure grandparent P is reachable from d3 via a different move than move1Name (so M stays off-book).
+        Game gpGame = GameRecordFormat.Parse(grandparentLine);
+        Square altSq = Square.InMask(gpGame.Board.LegalMoves(gpGame.ToMove)).First(s => s.ToString() != move1Name);
+        learner.AddGame(BookTestData.Moves($"{grandparentLine} {altSq}"), GameResult.Draw);
+
+        // Set grandparent's existing moves low (-5000) and G's reply high (+5000) so bridge M looks promising.
+        foreach ((_, BookEntry e) in BookTestData.Replies(book, grandparentLine))
+        {
+            e.Set(-5000, BookOrigin.Heuristic, new BookEffort(EffortKind.Depth, 2, 2, OpeningBook.EngineVersion));
+        }
+
+        BookTestData.Entry(book, first, next)
+            .Set(5000, BookOrigin.Heuristic, new BookEffort(EffortKind.Depth, 2, 2, OpeningBook.EngineVersion));
+        BookMinimax.Run(book);
+
+        BookBridgeStats diag = BookFiller.FindBridges(book, maxPly: 10);
+        Assert.True(diag.TotalBridges >= 1);
+
+        // Dry run must not mutate the book.
+        int posBefore = book.PositionCount;
+        BookBridgeFillResult dry = BookFiller.FillBridges(book, SearchLimits.FixedDepth(2), maxPly: 10, workers: 1, hashBits: 10, dryRun: true);
+        Assert.Equal(0, dry.Evaluated);
+        Assert.Equal(posBefore, book.PositionCount);
+
+        // Live FillBridges evaluates promising bridges without breaking consistency.
+        BookBridgeFillResult live = BookFiller.FillBridges(book, SearchLimits.FixedDepth(2), maxPly: 10, workers: 1, hashBits: 10, dryRun: false);
+        Assert.Equal(live.VerifiedAdded + live.VerifiedRejected, live.Evaluated);
+        Assert.True(BookAnalysis.Consistency(book).IsConsistent);
+    }
+
+    [Fact]
+    public void BookGameReader_ParsesGgfAndTextArchivesAndSkipsNonStandardGames()
+    {
+        string ggf = """
+            (;GM[Othello]PC[GGS/os]TY[8]RE[+4.000]BO[8 ---------------------------O*------*O--------------------------- *]B[D3/0.00/1.00]W[C5/0.10/1.00]B[F6];)
+            (;GM[Othello]PC[GGS/os]TY[s8r16]RE[+2.000]BO[8 ---------------------------O*------*O--------------------------- *]B[D3]W[C5];)
+            (;GM[Othello]PC[GGS/os]TY[8a]RE[-2.000]BO[8 ---------------------------O*------*O--------------------------- *]B[D3]W[C5];)
+            """;
+        (List<LearnedGame> ggfGames, int ggfSkipped) = BookGameReader.ParseGgf(ggf, "test.ggf");
+        LearnedGame parsedGgf = Assert.Single(ggfGames);
+        Assert.Equal(2, ggfSkipped);
+        Assert.Equal(GameResult.BlackWins, parsedGgf.Result);
+        Assert.Equal(["d3", "c5", "f6"], parsedGgf.Moves.Select(m => m.ToString()));
+
+        string txt = """
+            # comment line
+            2026-12-20 10:02 .31.0 s8 p1-p2 -4 d3c5f6
+            2026-12-20 10:05 .32.0 s8r16 p1-p2 +2 d3c5f6
+            d3c5e6 0
+            d3 c5 d6 +6
+            """;
+        (List<LearnedGame> txtGames, int txtSkipped) = BookGameReader.ParseText(txt, "games.txt");
+        Assert.Equal(3, txtGames.Count);
+        Assert.Equal(1, txtSkipped);
+        Assert.Equal(GameResult.WhiteWins, txtGames[0].Result);
+        Assert.Equal(GameResult.Draw, txtGames[1].Result);
+        Assert.Equal(GameResult.BlackWins, txtGames[2].Result);
     }
 }

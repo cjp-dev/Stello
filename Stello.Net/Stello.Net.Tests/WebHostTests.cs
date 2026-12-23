@@ -127,7 +127,7 @@ public sealed class WebHostTests
         await freshStartup.LoadAsync();
         Assert.Null(freshStartup.Notice);
         Assert.Equal(1, httpRequests);
-        Assert.Equal(6_000, freshStartup.Book.PositionCount);
+        Assert.Equal(10_010, freshStartup.Book.PositionCount);
         Assert.False(js.Storage.ContainsKey("stello.book"));
 
         // Upgrade with saved user games: preserves localStorage book without hitting HTTP or overwriting it.
@@ -145,6 +145,34 @@ public sealed class WebHostTests
         Assert.True(upgradeStartup.Book.TryGetMove(GameRecordFormat.Parse("d3").Board, Player.White, new Random(0), out BookMove move));
         Assert.Equal(Square.Parse("c5"), move.Square);
         Assert.Equal(123, move.Value);
+
+        // Upgrade from a legacy STBK format-2 binary user book stored in localStorage preserves user games cleanly.
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write("STBK"u8);
+            w.Write((byte)2);
+            w.Write(1);
+            w.Write(1);
+            w.Write((byte)1);
+            w.Write((byte)Square.Parse("c3").Index);
+            w.Write((short)321);
+            w.Write((byte)1); // Heuristic
+            w.Write((byte)1); // Time
+            w.Write7BitEncodedInt(60_000);
+            w.Write((byte)16);
+            w.Write((byte)6);
+            w.Write7BitEncodedInt(0);
+        }
+
+        js.Storage["stello.book"] = Convert.ToBase64String(ms.ToArray());
+        var v2Upgrade = new StartupBook(http, store);
+        await v2Upgrade.LoadAsync();
+        Assert.Null(v2Upgrade.Notice);
+        Assert.Equal(1, v2Upgrade.Book.PositionCount);
+        Assert.True(v2Upgrade.Book.TryGetMove(GameRecordFormat.Parse("d3").Board, Player.White, new Random(0), out BookMove v2Move));
+        Assert.Equal(Square.Parse("c3"), v2Move.Square);
+        Assert.Equal(321, v2Move.Value);
     }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

@@ -1207,6 +1207,89 @@ All legacy corpora (`stello-bin-v6`, `stello-a1-v6`, `stello-v6-flagship`, `stel
   - **Next for Stello 7.0:** **[06 - Phase 6 Opening Book.md](../Prompts/Making%20stello%207.0%20prompts/06%20-%20Phase%206%20Opening%20Book.md)** (Stello GGS already merged into `feature/stello-7.0` on 2026-12-21 (`eccf31c`)), using the settled Stello 7.0 engine (`SP04` search `873B0280...` + `P5.1` linear `stello-eval.bin` `6840E3C0...`), followed by **[07 - Phase 7 Final Matches, Docs and v7.0 Release.md](../Prompts/Making%20stello%207.0%20prompts/07%20-%20Phase%207%20Final%20Matches%2C%20Docs%20and%20v7.0%20Release.md)**.
   - **Moved to Stello 8.0 ([making-stello-8-0-plan.md](making-stello-8-0-plan.md), prompts in [Prompts/Making stello 8.0 prompts/README.md](../Prompts/Making%20stello%208.0%20prompts/README.md)):** Upfront clean corpus generation sized to close the midgame volume gap (`~100–180 h` + `~140 h`, `~120–190M` rows; corrected 2026-12-21 from the `~0.73M` rows/h measured here), continued Linear Evaluation Super-Minimaxing, Factorization Machine (`SP06`), and NNUE (`05b`) — inheriting the clean `17.43M` SP05 corpus + lockstep `.prov` pipeline and **100 % untouched** `sp05_*`, `sp06_reserve_*`, `05b_reserve_*`, `TEST_SEALED`, and `MPC_{SP05,SP06,05B}_CONFIRM` manifests (`Training data/sp05-manifests/`).
 
+---
+
+## Phase 6: Opening Book (Gate B7 — Format `v3`, Unified Learner, Offline Bridges, & `10,010`-Position `v7` Master Book)
+
+Executed **Phase 6: Opening Book** of [making-stello-7-0-plan.md](making-stello-7-0-plan.md) per [06 - Phase 6 Opening Book.md](../Prompts/Making%20stello%207.0%20prompts/06%20-%20Phase%206%20Opening%20Book.md) on branch `feature/stello-7.0` using the settled Stello 7.0 engine (`SP04` search `Stello.Cpp/build/clang-release/stello_engine.dll`, SHA-256 `873B028081E16CBE1EA7ADDD876E9BB52D5712E0BEDF6EED608BE7B973639DB9`, `zmm = 0`, + `P5.1` linear `stello-eval.bin`, SHA-256 `6840E3C0...3AE`; zero changes to `Stello.Cpp/`, `OpeningBook.TryGetMove`, or `Data/starts-v6.txt`).
+
+### 1. Item 1 — Book Format `v3` (Best Unbooked Move / Deviation)
+
+- **Schema & backward compatibility:**
+  - Added `BookDeviation(Square Move, short Value, BookOrigin Origin, BookEffort Effort)` in [BookEntry.cs](../Stello.Net/Stello.Engine/BookEntry.cs) and per-position `_deviations` storage in [OpeningBook.cs](../Stello.Net/Stello.Engine/OpeningBook.cs) (bumped `OpeningBook.EngineVersion` `6 -> 7`; `TryGetMove` is **100 % untouched** and never plays a deviation).
+  - Bumped text format to `# Stello opening book, format 3` ([BookTextFormat.cs](../Stello.Net/Stello.Engine/BookTextFormat.cs), still reading `format 2`), encoding at most one `~move:value:origin[:limit:d<depth>:v<engine>]` per incomplete position, and binary format to `STBK` v3 ([BookBinaryFormat.cs](../Stello.Net/Stello.Engine/BookBinaryFormat.cs), still reading v2; 17-byte header adding deviation count, bit 7 `0x80` of move-count byte flags a stored deviation).
+  - Deviations are dropped only when their own move becomes a book move (`InvalidateDeviationIfBooked`) or `EngineVersion` changes. [BookTrimmer.cs](../Stello.Net/Stello.Engine/BookTrimmer.cs) prunes disallowed hero/opp moves while keeping reachable children (`0` unlinked links) and soundly preserving/promoting removed best moves as deviations.
+  - [BookCalclib.cs](../Stello.Net/Stello.Engine/BookCalclib.cs), [BookExpander.cs](../Stello.Net/Stello.Engine/BookExpander.cs) (with `PromoteDeviationTask`), [BookExitRepair.cs](../Stello.Net/Stello.Engine/BookExitRepair.cs), and [BookDeviationFiller.cs](../Stello.Net/Stello.Engine/BookDeviationFiller.cs) (`Stello.BookTool deviations`) all write and maintain `v3` deviations; [BookDeviationCache.cs](../Stello.Net/Stello.Engine/BookDeviationCache.cs) keys entries by `(BookKey, ulong RemainingMask)` across multi-round `calclib`.
+  - [BookAnalysis.cs](../Stello.Net/Stello.Engine/BookAnalysis.cs) and `Stello.BookTool verify` / `stats` report `Deviations`, `MissingDeviations`, `StaleDeviations`, `BeatingDeviations`, and `UnlinkedKnownChildren`.
+
+### 2. Item 2 — Unified Deviation-Aware Book Learner & Depth-Limit Study
+
+- **Architecture & critical bottom-up fix:**
+  - Replaced the legacy C++ `minmaxlib` rule across `Stello.BookTool` (`learn --games <ggf|txt|dir>` via [BookGameReader.cs](../Stello.Net/Stello.Engine/BookGameReader.cs)), desktop *Evaluate Book* / self-play ([LocalEngineHost.cs](../Stello.Net/Stello.App/Services/LocalEngineHost.cs)), and Stello GGS ([GgsLearning.cs](../Stello.Net/Stello.Ggs/GgsLearning.cs), [GgsSettings.cs](../Stello.Net/Stello.Ggs/GgsSettings.cs), [GgsSession.cs](../Stello.Net/Stello.Ggs/GgsSession.cs), [SettingsWindow.xaml](../Stello.Net/Stello.Ggs.App/Views/SettingsWindow.xaml) — dropped `addedOnly`, added configurable `LearningBudgetMinutes = 3` default, kept the hold on new games).
+  - Added strict post-order DFS `BookMinimax.RunAndPromoteBeatingDeviations` in [BookMinimax.cs](../Stello.Net/Stello.Engine/BookMinimax.cs) and wired it into [BookLearner.cs](../Stello.Net/Stello.Engine/BookLearner.cs) and [BookDeviationFiller.cs](../Stello.Net/Stello.Engine/BookDeviationFiller.cs): deep blunders are repaired at their actual node before propagating upward, preventing false shallow beating-deviation promotions.
+  - Runs like `recalc` (`EvaluatePositionsInParallel`, `60 s`, `1t`/pos, `ProcessorCount / 2 = 8` workers, clean `hb=19`, deterministic commits). Unchanged `v7` master book requires **`0` searches** (`CountSearches() == 0`).
+- **Repeated-opponent & depth-limit study (`LearnerStudy`, `2m 11s` — `v6` trimmed to `max-ply 10` with `d8` leaves/deviations, `16` lost starts [`7` in-book + `9` `panel-ply5`], Stello `d6` vs deterministic `Edax AVX 4.5.7` `sd 8`, learning at `d8`, up to `6` rounds):**
+
+| Config | Recovered | Avg Games | Med Games | Avg Searches/Game | Pos+ | Moves+ | Est `60s/8w` (`v6` ply-18 exit) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `Legacy addedOnly (ply 56)` | `8/16` | `5.81` | `6.5` | `32.1` | `+155.2` | `+305.6` | `3.1 min` (`0.0m` DOE) |
+| `New v3 (ply 56, DOE 8)` | `8/16` | `5.19` | `6.5` | `61.8` | `+189.0` | `+233.0` | `3.1 min` (`0.0m` DOE) |
+| `New v3 (ply 36, DOE 8)` | `8/16` | `5.19` | `6.5` | `39.7` | `+104.8` | `+135.4` | `3.0 min` (`0.0m` DOE) |
+| **`New v3 (exit+10, cap 36)` (Default)** | **`8/16`** | **`5.38`** | **`6.5`** | **`28.3`** | **`+68.1`** | **`+89.7`** | **`2.0 min` (`1.0m` DOE)** |
+| `New v3 (exit+6, cap 36)` | `8/16` | `5.56` | `7.0` | `25.8` | `+59.8` | `+79.8` | `1.0 min` (`2.0m` DOE) |
+
+  Locked `BookLearningOptions.Default` at `MaxGamePly = 36, MaxPliesAfterBookExit = 10` (`exit+10, cap 36`): matches peak recovery (`8/16`), recovers faster than legacy `addedOnly` (`5.38` vs `5.81` avg games) with fewer searches/game (`28.3` vs `32.1`) and **3.4× less move bloat**, while leaving `1.0 min` of Lincke DOE headroom inside GGS's 3-minute per-game budget.
+
+### 3. Item 3 — Offline 1-Missing-Position Bridge Discovery (`fill --bridges`)
+
+- Added `BookFiller.FindBridges` and `BookFiller.FillBridges` ([BookFiller.cs](../Stello.Net/Stello.Engine/BookFiller.cs)) and `Stello.BookTool fill --bridges [--dry-run]`.
+- On the `10,000`-position post-`expand` `v7` book: `94,071` off-book moves (`4,717` ply `1–8`), `561` total 1-missing-position bridges (`138` ply `1–8`, `26` on preferred-leaf exits), `152` promising bridges. Offline `60 s / 8w` verification evaluated `151` promising bridges -> **`10` verified improving bridges added** (`141` rejected), lifting the book cleanly to **`10,010` positions**.
+
+### 4. Item 4 — `10,010`-Position `v7` Master Book Pipeline & Footprint
+
+Built from frozen `v6` (`6,000` pos, verified byte-identical to `git show v6.0`) using `clang-release/stello_engine.dll` (`873B0280...`) at `60 s / pos`, `1t`/pos, `8` workers, `hb=19`:
+
+| Stage | Command / Settings | Actual Duration | Book State / Key Output |
+|---|---|---:|---|
+| 1. Dev Exits | `make-panel 5` (`322`) & `6` (`dev 820`, `eval 953`, family-disjoint, shuffled seed `1`); `empty` vs `v6` (`250` pairs @ `500 ms 1t`) -> `exits` | `15m 07s` | `61` unique canonical exits across all 7 dev families |
+| 2. Trim | `trim --hero-loss 100 --opp-loss unlimited --max-ply 30` (with v3 move pruning) | `< 1 s` | `6,000 -> 4,431` pos, `12,787 -> 8,007` moves, `6,666 -> 3,498` leaves (`-1,540` dead hero leaves) |
+| 3. Recalc | `recalc --time-s 60 --workers 8 --save-every 10 --hash-bits 19` (`3,478` leaves) | `~7h 05m` | `4,431` pos, `8,007` moves, `3,498` `60 s:v7` leaves, `5` Exact / `14` WLD proofs |
+| 4. Calclib | `calclib --time-s 60 --threshold 100 --max-ply 30 --workers 8 --fresh` (`4,412` pos) | `10h 05m 46s` | `5,090` probes (`7.14 s` wall/search), `+678` moves -> `8,685` moves, `4,412/4,412` devs (`0/0/0`) |
+| 5. Exit-Repair & Priority Audit | `exit-repair` (`61` dev exits) + `fill`/`deviations` (`19` new pos) + `+500` pos `d12` `doe` vs `uncertainty` pilot (`200`-pair `500 ms 1t` match: `unc 49.7%`, `0.0` d/g -> kept `doe`) | `22m 29s` | `4,450` pos, `8,707` moves, `4,431/4,431` devs (`0/0/0`); `doe` retained (`2.41` vs `2.46` srch/pos) |
+| 6. Expand | `expand --time-s 60 --omega 50 --max-ply 28 --max-positions 10000 --priority doe --workers 8` | `~26h 04m` | `10,000` pos, `16,864` moves, `6,621` `60 s` leaves, `9,974/9,974` devs (`0` missing, `0` stale, `2` beating), `13,216` devcache |
+| 7. Bridges, Deviations, Build & Verify | `fill --verify-beats --bridges` (`54` linked, `1` beat promoted, `10` verified bridges added) -> `deviations` (`6` srch, `1` promoted, `1` linked) -> final `fill`/`deviations` (`0` srch) -> `format`/`build`/`verify` | `50m 11s` | **`10,010` pos, `16,944` moves, `6,626` `60 s` leaves, `9,984/9,984` devs (`0/0/0`), `0` unlinked, `0` unsupported, `5` Exact / `19` WLD; `verify` exit `0`** |
+
+- **Adopted master book ([opening-book.txt](../Stello.Net/Book/opening-book.txt), [opening-book.bin](../Stello.Net/Book/opening-book.bin)):**
+  - Replies to `d3`: `c5 (181, BackedUp)`, `c3 (0, BackedUp)`, `e3 (-543, BackedUp)`.
+  - Shallow coverage vs `v6` (`6,000` pos): ply 5 `24 -> 50`, ply 6 `67 -> 126`, ply 7 `83 -> 237`, ply 8 `160 -> 417`, ply 10 `255 -> 807`, ply 12 `419 -> 1,115`.
+  - **Footprint:** text **`717,235` B**, binary raw **`234,645` B** (`229.1 KB`), gzip-9 **`88,793` B** (`86.7 KB`), brotli-11 **`74,338` B** (`72.6 KB`), Base64 **`312,860` chars** (`~611 KB` UTF-16 in browser `localStorage`).
+  - **Publish SHA-256 parity (`1580DF8B5B5487938868122B34B8667316ECAE7B25E7DC979821033C6A88B728`) & `BookTool verify` exit `0`:** Verified byte-identical across all 7 built and published targets (`Stello.Net/Book/opening-book.bin`, built & published WPF `Data/OPENING`, built & published GGS `Data/OPENING`, built & published Web `-p:StelloWasmThreads=required` `wwwroot/data/OPENING.bin`).
+
+### 5. Gate B7 Book-On `500 ms 1t` Matches & Post-Learning Verification
+
+All matches played on staged `clang-release/stello_engine.dll` (`873B0280...`), `500 ms / move`, `1t`/engine, `8` workers, `hb=19`:
+
+| Match (`A` vs `B`) | Panel | Pairs (Games) | `B` Score (95% CI) | Discs/Game (`B`) | Book Moves/Game (`A -> B`) | Time Saved |
+|---|---|---:|---|---:|---|---:|
+| `v6` vs **`v7`** | `panel-ply5` (all ply-5) | `322` (`644`) | `320.0 / 644` (`49.7%`, `48.6%–50.8%`) | `+0.1` | `0.50 -> 0.63` (`+26%`) | `+0.06 s/g` |
+| `v6` vs **`v7`** | `panel-ply6-eval` (unseen disjoint) | `300` (`600`) | `300.0 / 600` (`50.0%`, `48.5%–51.5%`) | `-0.1` | `0.19 -> 0.24` (`+26%`) | `0.00 s/g` |
+| `v6` vs **`v7`** | `compare-v6-to-v7` (all `636` changed) | `636` (`1,272`) | `637.5 / 1,272` (`50.1%`, `48.6%–51.6%`) | `+0.1` | `1.15 -> 1.30` (`+13%`) | `+0.07 s/g` |
+| `v7` vs **`v7-learned`** *(15 archived games learned @ `60s / 3m`)* | `panel-ply6-eval` (unseen disjoint) | `300` (`600`) | **`304.5 / 600` (`50.7%`, `49.2%–52.3%`)** | `+0.1` | `0.24 -> 0.27` (`+13%`) | `+0.04 s/g` |
+
+- Learning `15` archived `panel-ply5` games into `v7-learned.txt` via `Stello.BookTool learn` (`48m 14s`, `175` searches, `3.2 min/game` avg) grew the book cleanly to `10,140` pos / `17,121` moves / `10,112/10,112` deviations (`verify` exit `0`, `0` missing/stale/beating, `0` unlinked links, `+1` Exact proof) with zero independent-panel regression (`50.7%`, `+0.1` discs/g).
+
+### 6. Gate B7 Full Verification & Handoff (`06 → 07`)
+
+- **Scope:** `git diff Stello.Cpp/` empty; `git diff Stello.Net/tools/Stello.Benchmark/Data/starts-v6.txt` empty; `OpeningBook.TryGetMove` untouched.
+- **All `5/5` C++ presets** (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized` ASan+UBSan): **`0` warnings, `3/3` CTest targets passed** (`89/89` `stello_tests`, `stello_cli_version`, `stello_cli_microbench`).
+- **`zmm = 0` audit (`llvm-objdump -d`):** **`zmm = 0`** across all `9/9` checked native binaries (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `windows-ffi`).
+- **`.NET` Release build & tests (`-c Release -warnaserror -p:NuGetAudit=false -p:StelloWasmThreads=required`):** **`0` warnings, `0` errors** *(pre-existing transitive `NU1903` on `Microsoft.Extensions.Validation` 10.0.12 verified still present without `-p:NuGetAudit=false`)*; `Stello.Engine.Tests` **`559/559`**, `Stello.Ggs.Tests` **`88/88`** *(incl. `371bb30` & `d435d61` after sync)*, `Stello.Net.Tests` **`130/130`**, `Egaroucid.Engine.Tests` **`148` passed / `0` failed / `8` optional skipped**.
+- **WASM ST/MT Node.js tests (`engine.test.mjs`, `engine-mt.test.mjs`):** **`20/20` passed**.
+- **`Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin`:** exit **`0`** (`0` warnings, `0` errors).
+- **Handoff Target (fresh conversation):** Resolve the open AVX-512 blocker below before any Windows release check, then run **[07 - Phase 7 Final Matches, Docs and v7.0 Release.md](../Prompts/Making%20stello%207.0%20prompts/07%20-%20Phase%207%20Final%20Matches%2C%20Docs%20and%20v7.0%20Release.md)** (final `v7.0` timed/FFO/L1-L5-L10 match matrix, docs & `7.0.0` version bump, and release to `main`).
+
+---
+
 ## Open blocker (found 2026-12-21): the Windows `stello_engine.dll` crashes on CPUs without AVX-512
 
 **Status: open — fix before Phase 6 book builds and before any Windows release check. Owner: the 7.0 agent (diagnosis by Claude while testing Stello GGS).**

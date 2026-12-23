@@ -61,6 +61,8 @@ public sealed class SettingsForm(SavedSettings current)
 
     public int LearningWorkers { get => _ggs.LearningWorkers; set => _ggs.LearningWorkers = value; }
 
+    public double LearningBudgetMinutes { get => _ggs.LearningBudgetMinutes; set => _ggs.LearningBudgetMinutes = value; }
+
     public int Open { get => _ggs.Open; set => _ggs.Open = value; }
 
     public double MinMinutes { get => _ggs.MinTime.TotalMinutes; set => _ggs.MinTime = TimeSpan.FromMinutes(value); }
@@ -132,6 +134,11 @@ public sealed class SettingsForm(SavedSettings current)
         if (LearningWorkers is < 1 or > 256)
         {
             return "Positions learned at once must be 1–256.";
+        }
+
+        if (LearningBudgetMinutes is < 0.1 or > 120)
+        {
+            return "Learning budget per game must be 0.1–120 minutes.";
         }
 
         return null;

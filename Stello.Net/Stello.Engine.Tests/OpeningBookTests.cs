@@ -29,7 +29,7 @@ public class OpeningBookTests
         Assert.True(BookTestData.Master.TryGetMove(board, Player.White, new Random(0), out BookMove move));
 
         Assert.Equal(Square.Parse(reply), move.Square);
-        Assert.Equal(200, move.Value);
+        Assert.Equal(181, move.Value);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class OpeningBookTests
             game.Play(move.Square);
         }
 
-        Assert.Equal("f5 d6 c3 d3 c4 f4 f6 f3 e6 e7 d7 g6 d8 c5 c6 c7 c8 f7 g8 b3 e3 d2 g5", GameRecordFormat.Format(game));
+        Assert.Equal("f5 d6 c3 d3 c4 f4 c5 b3 c2 e6 c6 b4 b5 d2 e3 a6 c1 b6 f3 f6 f7 e2", GameRecordFormat.Format(game));
     }
 
     [Fact]
@@ -232,8 +232,8 @@ public class OpeningBookTests
     [Fact]
     public void LoadBinary_RejectsUnknownVersion()
     {
-        byte[] data = File.ReadAllBytes(BookTestData.BinaryPath);
-        data[4] = 3;
+        byte[] data = BookTestData.WriteBinary(BookTestData.ReadText(Header + "d3 c5:-39:U\n"));
+        data[4] = 4;
 
         Assert.Throws<InvalidDataException>(() => OpeningBook.Load(new MemoryStream(data)));
     }
@@ -243,10 +243,115 @@ public class OpeningBookTests
     {
         byte[] data = BookTestData.WriteBinary(BookTestData.ReadText(Header + "d3 c5:-39:U\n"));
 
-        // Magic, version, two counts, the number of moves, then the first square.
-        data[4 + 1 + 4 + 4 + 1] = (byte)Square.Parse("a1").Index;
+        // Magic (4), version (1), three counts (12), the number of moves (1), then the first square.
+        data[4 + 1 + 4 + 4 + 4 + 1] = (byte)Square.Parse("a1").Index;
 
         Assert.Throws<InvalidDataException>(() => OpeningBook.Load(new MemoryStream(data)));
+    }
+
+    [Fact]
+    public void Save_KeepsDeviationsAcrossTextAndBinaryRoundTrips()
+    {
+        string text = Header +
+            $"d3 c5:-39:B c3:-40:H:60s:d14:v{OpeningBook.EngineVersion} ~e3:-512:H:60s:d24:v{OpeningBook.EngineVersion}\n" +
+            $"d3c5 f6:39:H:60s:d20:v{OpeningBook.EngineVersion} ~e6:-15:W:60s:d22:v{OpeningBook.EngineVersion}\n";
+        OpeningBook book = BookTestData.ReadText(text);
+
+        Assert.Equal(2, book.DeviationCount);
+        Assert.True(book.TryGetDeviation(OpeningBook.RootBoard, OpeningBook.RootPlayer, out BookDeviation rootDev, out OpeningBook.Symmetry sym));
+        Assert.Equal(Square.Parse("e3"), OpeningBook.Transform(rootDev.Move, sym));
+        Assert.Equal(-512, rootDev.Value);
+        Assert.Equal(BookOrigin.Heuristic, rootDev.Origin);
+        Assert.Equal(new BookEffort(EffortKind.Time, 60_000, 24, OpeningBook.EngineVersion), rootDev.Effort);
+
+        OpeningBook fromBinary = OpeningBook.Load(new MemoryStream(BookTestData.WriteBinary(book)));
+        Assert.Equal(BookTestData.WriteText(book), BookTestData.WriteText(fromBinary));
+        Assert.Equal(2, fromBinary.DeviationCount);
+    }
+
+    [Fact]
+    public void Load_ReadsFormat2TextAndBinaryBackwardsCompatibly()
+    {
+        string v2Text = BookTextFormat.Format2FirstLine + "\nd3 c5:123:H:60s:d14:v6\n";
+        OpeningBook fromV2Text = BookTestData.ReadText(v2Text);
+        Assert.Equal(1, fromV2Text.PositionCount);
+        Assert.Equal(0, fromV2Text.DeviationCount);
+        Assert.True(fromV2Text.TryGetMove(OpeningBook.RootBoard, OpeningBook.RootPlayer, new Random(0), out BookMove moveFromText));
+        Assert.Equal(Square.Parse("c5"), moveFromText.Square);
+
+        // Hand-craft a minimal valid STBK version-2 binary file (d3 -> c5:123:H:60s:d14:v6).
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write("STBK"u8);
+            w.Write((byte)2); // version 2
+            w.Write(1); // positions
+            w.Write(1); // moves
+            w.Write((byte)1); // 1 reply at d3
+            w.Write((byte)Square.Parse("c5").Index);
+            w.Write((short)123);
+            w.Write((byte)BookOrigin.Heuristic);
+            w.Write((byte)EffortKind.Time);
+            w.Write7BitEncodedInt(60_000);
+            w.Write((byte)14);
+            w.Write((byte)6);
+            w.Write7BitEncodedInt(0); // leaf
+        }
+
+        OpeningBook fromV2Binary = OpeningBook.Load(new MemoryStream(ms.ToArray()));
+        Assert.Equal(1, fromV2Binary.PositionCount);
+        Assert.Equal(0, fromV2Binary.DeviationCount);
+        Assert.True(fromV2Binary.TryGetMove(OpeningBook.RootBoard, OpeningBook.RootPlayer, new Random(0), out BookMove moveFromBin));
+        Assert.Equal(Square.Parse("c5"), moveFromBin.Square);
+        Assert.Equal(123, moveFromBin.Value);
+    }
+
+    [Theory]
+    [InlineData("d3 c5:0:H ~c5:-10:H:60s:d10:v6", "already a book move")]
+    [InlineData("d3 c5:0:H ~a1:-10:H:60s:d10:v6", "is not legal")]
+    [InlineData("d3 c5:0:H ~e3:-10:U", "not a searched deviation origin")]
+    [InlineData("d3 c5:0:H ~e3:-10:B", "not a searched deviation origin")]
+    [InlineData("d3 c5:0:H ~e3:-10:H ~c3:-20:H", "more than one deviation")]
+    [InlineData("d3 ~e3:-10:H", "has no book moves")]
+    public void LoadText_RejectsInvalidDeviations(string lines, string message)
+    {
+        var exception = Assert.Throws<InvalidDataException>(() => BookTestData.ReadText(Header + lines + "\n"));
+        Assert.Contains(message, exception.Message);
+    }
+
+    [Fact]
+    public void LoadText_RejectsDeviationInFormat2()
+    {
+        string v2 = BookTextFormat.Format2FirstLine + "\nd3 c5:0:H ~e3:-10:H\n";
+        var exception = Assert.Throws<InvalidDataException>(() => BookTestData.ReadText(v2));
+        Assert.Contains("format 3", exception.Message);
+    }
+
+    [Fact]
+    public void TryGetMove_NeverPlaysADeviation()
+    {
+        // Even if a deviation has a much higher score than the sole book move, TryGetMove only plays book moves.
+        OpeningBook book = BookTestData.ReadText(Header + $"d3 e3:-500:H:60s:d20:v{OpeningBook.EngineVersion} ~c5:900:H:60s:d20:v{OpeningBook.EngineVersion}\n");
+
+        Assert.True(book.TryGetMove(OpeningBook.RootBoard, OpeningBook.RootPlayer, new Random(0), out BookMove move));
+        Assert.Equal(Square.Parse("e3"), move.Square);
+        Assert.Equal(-500, move.Value);
+    }
+
+    [Fact]
+    public void AddingOtherMoveKeepsDeviation_AddingDeviationMoveInvalidatesIt()
+    {
+        OpeningBook book = BookTestData.ReadText(Header + $"d3 c5:100:H:60s:d20:v{OpeningBook.EngineVersion} ~c3:-10:H:60s:d20:v{OpeningBook.EngineVersion}\n");
+        (BookKey rootKey, OpeningBook.Symmetry sym) = OpeningBook.Canonical(OpeningBook.RootBoard, OpeningBook.RootPlayer);
+
+        // Adding e3 (not the deviation c3) must keep ~c3 valid.
+        book.AddReply(rootKey, new BookEntry(OpeningBook.Transform(new Move(Square.Parse("e3")), sym), -500, BookOrigin.Heuristic));
+        Assert.True(book.TryGetDeviation(rootKey, out BookDeviation kept));
+        Assert.Equal(Square.Parse("c3"), OpeningBook.Transform(kept.Move, sym));
+
+        // Adding c3 (the deviation itself) must drop ~c3.
+        book.AddReply(rootKey, new BookEntry(OpeningBook.Transform(new Move(Square.Parse("c3")), sym), -10, BookOrigin.Heuristic));
+        Assert.False(book.TryGetDeviation(rootKey, out _));
     }
 
     [Theory]

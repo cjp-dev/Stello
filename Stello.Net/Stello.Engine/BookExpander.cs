@@ -129,7 +129,6 @@ internal sealed class BookExpander
 
                 bool allowLeaves = _book.PositionCount + _inFlightTargets.Count < _maxPositions;
                 if (stopSignalled
-                    || (!allowLeaves && _pendingDeviations.Count == 0 && _inFlightTargets.Count == 0)
                     || iterationsStarted >= _maxIterations
                     || (_maxTime is { } cap && clock.Elapsed >= cap))
                 {
@@ -147,6 +146,14 @@ internal sealed class BookExpander
                     else if (task is LeafTask leaf)
                     {
                         _inFlightTargets.Add(leaf.ChildKey);
+                    }
+                    else if (task is PromoteDeviationTask promote)
+                    {
+                        _inFlightDeviations.Add(promote.ParentKey);
+                        if (promote.ExpandChild)
+                        {
+                            _inFlightTargets.Add(promote.ChildKey);
+                        }
                     }
 
                     return task;
@@ -188,6 +195,9 @@ internal sealed class BookExpander
                             break;
                         case LeafTask leaf:
                             ExecuteLeaf(engine, leaf, start, gate, stepped, checkpoint, saveEvery, ref completions, cancellationToken);
+                            break;
+                        case PromoteDeviationTask promote:
+                            ExecutePromoteDeviation(engine, promote, start, gate, stepped, checkpoint, saveEvery, ref completions, cancellationToken);
                             break;
                     }
                 }
@@ -231,7 +241,6 @@ internal sealed class BookExpander
         {
             if (_book.TryGetReplies(dev.Key, out List<BookEntry>? replies))
             {
-                short bestRaw = replies.Max(e => e.Value);
                 foreach (Square sq in Square.InMask(remaining))
                 {
                     (Board child, Player opp) = OpeningBook.Play(dev.Board, dev.Player, new Move(sq));
@@ -243,17 +252,14 @@ internal sealed class BookExpander
                     remaining &= ~sq.Bit;
                     short childVal = BookMinimax.Clamp(-childReplies.Max(e => (int)e.Value));
                     Move canonical = OpeningBook.Transform(new Move(sq), dev.Symmetry);
-                    if (!replies.Exists(e => e.Move == canonical))
+                    if (_book.AddReply(dev.Key, new BookEntry(canonical, childVal, BookOrigin.BackedUp)))
                     {
-                        replies.Add(new BookEntry(canonical, childVal, BookOrigin.BackedUp));
                         if (linkedBest is null || childVal > linkedBestVal)
                         {
                             linkedBest = sq;
                             linkedBestVal = childVal;
                         }
                     }
-
-                    _ = bestRaw;
                 }
             }
         }
@@ -262,6 +268,7 @@ internal sealed class BookExpander
         {
             lock (gate)
             {
+                _book.ClearDeviation(dev.Key);
                 _pendingDeviations.Remove(dev.Key);
                 _inFlightDeviations.Remove(dev.Key);
                 BookMinimax.Run(_book);
@@ -286,23 +293,41 @@ internal sealed class BookExpander
 
         lock (gate)
         {
+            bool keepPending = false;
             if (_book.TryGetReplies(dev.Key, out List<BookEntry>? replies))
             {
+                short bestRaw = replies.Max(e => e.Value);
                 Move canonical = OpeningBook.Transform(new Move(square), dev.Symmetry);
-                if (!replies.Exists(e => e.Move == canonical))
+                if (clamped > bestRaw)
                 {
-                    replies.Add(new BookEntry(canonical, clamped, origin, effort));
+                    _book.AddReply(dev.Key, new BookEntry(canonical, clamped, origin, effort));
+                    if ((remaining & ~square.Bit) != 0)
+                    {
+                        keepPending = true;
+                    }
+                    else
+                    {
+                        _book.ClearDeviation(dev.Key);
+                    }
+                }
+                else if (!replies.Exists(e => e.Move == canonical))
+                {
+                    _book.SetDeviation(dev.Key, new BookDeviation(canonical.Square!.Value, clamped, origin, effort));
                 }
             }
 
-            _pendingDeviations.Remove(dev.Key);
+            if (!keepPending)
+            {
+                _pendingDeviations.Remove(dev.Key);
+            }
+
             _inFlightDeviations.Remove(dev.Key);
             BookMinimax.Run(_book);
             completions++;
             stepped?.Invoke(new ExpandProgress(
                 _book.PositionCount, _maxPositions, dev.Ply, dev.Line, ExpandStepKind.Deviation,
                 square, clamped, origin, effort, dev.Priority,
-                null, dev.Key, Stopwatch.GetElapsedTime(start)));
+                keepPending ? dev.Key : null, keepPending ? null : dev.Key, Stopwatch.GetElapsedTime(start)));
             if (saveEvery > 0 && completions % saveEvery == 0)
             {
                 checkpoint?.Invoke();
@@ -402,6 +427,87 @@ internal sealed class BookExpander
         }
     }
 
+    private void ExecutePromoteDeviation(
+        SearchEngine engine,
+        PromoteDeviationTask promote,
+        long start,
+        object gate,
+        Action<ExpandProgress>? stepped,
+        Action? checkpoint,
+        int saveEvery,
+        ref int completions,
+        CancellationToken cancellationToken)
+    {
+        BookKey? parentPending = null;
+        lock (gate)
+        {
+            if (_book.TryGetReplies(promote.ParentKey, out List<BookEntry>? parentReplies))
+            {
+                _book.AddReply(promote.ParentKey, new BookEntry(
+                    new Move(promote.Deviation.Move),
+                    promote.Deviation.Value,
+                    promote.Deviation.Origin,
+                    promote.Deviation.Effort));
+
+                ulong inBook = 0;
+                foreach (BookEntry e in parentReplies)
+                {
+                    if (OpeningBook.Transform(e.Move, promote.ParentSymmetry).Square is { } sq)
+                    {
+                        inBook |= sq.Bit;
+                    }
+                }
+
+                if (promote.ParentPly < _maxPly && (promote.ParentBoard.LegalMoves(promote.ParentPlayer) & ~inBook) != 0)
+                {
+                    _pendingDeviations.Add(promote.ParentKey);
+                    parentPending = promote.ParentKey;
+                }
+            }
+
+            if (!promote.ExpandChild)
+            {
+                _inFlightDeviations.Remove(promote.ParentKey);
+                BookMinimax.Run(_book);
+                completions++;
+                stepped?.Invoke(new ExpandProgress(
+                    _book.PositionCount, _maxPositions, promote.ParentPly, promote.Line, ExpandStepKind.Deviation,
+                    promote.ParentMove.Square, promote.Deviation.Value, promote.Deviation.Origin, promote.Deviation.Effort,
+                    promote.Priority, parentPending, null, Stopwatch.GetElapsedTime(start)));
+                if (saveEvery > 0 && completions % saveEvery == 0)
+                {
+                    checkpoint?.Invoke();
+                }
+
+                Monitor.PulseAll(gate);
+                return;
+            }
+        }
+
+        try
+        {
+            var leaf = new LeafTask(
+                promote.ParentKey,
+                promote.ParentMove,
+                promote.Child,
+                promote.ChildPlayer,
+                promote.ChildKey,
+                promote.ParentSymmetry,
+                promote.Ply,
+                promote.Line,
+                promote.Priority);
+            ExecuteLeaf(engine, leaf, start, gate, stepped, checkpoint, saveEvery, ref completions, cancellationToken);
+        }
+        finally
+        {
+            lock (gate)
+            {
+                _inFlightDeviations.Remove(promote.ParentKey);
+                Monitor.PulseAll(gate);
+            }
+        }
+    }
+
     private void PruneStalePendingDeviations()
     {
         if (_pendingDeviations.Count == 0)
@@ -451,15 +557,18 @@ internal sealed class BookExpander
         {
             _inFlightTargets.Remove(leaf.ChildKey);
         }
+        else if (task is PromoteDeviationTask promote)
+        {
+            _inFlightDeviations.Remove(promote.ParentKey);
+            if (promote.ExpandChild)
+            {
+                _inFlightTargets.Remove(promote.ChildKey);
+            }
+        }
     }
 
     private ExpandTask? SelectNextTask(bool allowLeaves)
     {
-        if (!allowLeaves && _pendingDeviations.Count == 0)
-        {
-            return null;
-        }
-
         (BookKey rootKey, _) = OpeningBook.Canonical(OpeningBook.RootBoard, OpeningBook.RootPlayer);
         var best = new Dictionary<BookKey, (long Priority, int Ply, string Line, Board Board, Player Player)>();
         var queue = new PriorityQueue<BookKey, (long Priority, int Ply, string Line)>(PriorityComparer.Instance);
@@ -479,10 +588,10 @@ internal sealed class BookExpander
                 continue;
             }
 
-            if (bestTask is not null && curPriority.Priority > bestTask.Priority)
+            if (bestTask is not null && curPriority.Priority > bestTask.Priority && bestTask.Priority >= 0)
             {
-                // Dijkstra yields nodes in non-decreasing Priority; no later node can yield a smaller task priority.
-                break;
+                // Dijkstra yields nodes in non-decreasing Priority; no later node can yield a smaller non-urgent task priority.
+                // Continue scanning if there may still be a beating deviation elsewhere, which gets negative priority.
             }
 
             if (!_book.TryGetReplies(key, out List<BookEntry>? replies) || replies.Count == 0)
@@ -525,13 +634,53 @@ internal sealed class BookExpander
                 }
             }
 
+            short bestRaw = replies.Max(e => e.Value);
+            short? secondBestRaw = SecondBest(replies);
+
+            if (_book.TryGetDeviation(key, out BookDeviation storedDev) && !_inFlightDeviations.Contains(key))
+            {
+                Move devMove = OpeningBook.Transform(new Move(storedDev.Move), symmetry);
+                (Board devChild, Player devOpp) = OpeningBook.Play(state.Board, state.Player, devMove);
+                BookKey devChildKey = OpeningBook.Canonical(devChild, devOpp).Key;
+                bool beatsBest = storedDev.Value > bestRaw;
+                if (beatsBest && !_book.Contains(devChildKey) && !_inFlightTargets.Contains(devChildKey))
+                {
+                    bool expandChild = allowLeaves && state.Ply < _maxPly && !_terminalLeaves.Contains(devChildKey);
+                    var candidate = new PromoteDeviationTask(
+                        key, state.Board, state.Player, state.Ply, devMove, storedDev, devChild, devOpp, devChildKey, symmetry,
+                        state.Ply + 1, state.Line + BookTextFormat.MoveText(devMove),
+                        long.MinValue / 4 + curPriority.Priority, expandChild);
+                    if (IsBetter(candidate, bestTask))
+                    {
+                        bestTask = candidate;
+                    }
+                }
+                else if (allowLeaves
+                    && state.Ply < _maxPly
+                    && !_book.Contains(devChildKey)
+                    && !_inFlightTargets.Contains(devChildKey)
+                    && !_terminalLeaves.Contains(devChildKey))
+                {
+                    long nextPriority = curPriority.Priority + _omega + EdgeLoss(bestRaw, storedDev.Value);
+                    long devPriority = _priorityMode == ExpandPriorityMode.Uncertainty
+                        ? Math.Max(0L, nextPriority + UncertaintyAdjustment(storedDev.Origin, storedDev.Effort, bestRaw, secondBestRaw))
+                        : nextPriority;
+                    var candidate = new PromoteDeviationTask(
+                        key, state.Board, state.Player, state.Ply, devMove, storedDev, devChild, devOpp, devChildKey, symmetry,
+                        state.Ply + 1, state.Line + BookTextFormat.MoveText(devMove),
+                        devPriority, ExpandChild: true);
+                    if (IsBetter(candidate, bestTask))
+                    {
+                        bestTask = candidate;
+                    }
+                }
+            }
+
             if (state.Ply >= _maxPly)
             {
                 continue;
             }
 
-            short bestRaw = replies.Max(e => e.Value);
-            short? secondBestRaw = SecondBest(replies);
             foreach (BookEntry entry in replies)
             {
                 Move move = OpeningBook.Transform(entry.Move, symmetry);
@@ -582,14 +731,17 @@ internal sealed class BookExpander
         return replies.Select(e => e.Value).OrderDescending().Skip(1).First();
     }
 
-    internal static long UncertaintyAdjustment(BookEntry entry, short bestRaw, short? secondBestRaw)
+    internal static long UncertaintyAdjustment(BookEntry entry, short bestRaw, short? secondBestRaw) =>
+        UncertaintyAdjustment(entry.Origin, entry.Effort, bestRaw, secondBestRaw);
+
+    internal static long UncertaintyAdjustment(BookOrigin origin, BookEffort effort, short bestRaw, short? secondBestRaw)
     {
-        if (entry.Origin is BookOrigin.Exact or BookOrigin.WinLossDraw)
+        if (origin is BookOrigin.Exact or BookOrigin.WinLossDraw)
         {
             return 10_000;
         }
 
-        long bonus = Math.Clamp(32 - entry.Effort.DepthReached, 0, 32) * 5L;
+        long bonus = Math.Clamp(32 - effort.DepthReached, 0, 32) * 5L;
         if (secondBestRaw is { } second && EdgeLoss(bestRaw, second) <= 150)
         {
             bonus += 100;
@@ -660,4 +812,20 @@ internal sealed class BookExpander
         int Ply,
         string Line,
         long Priority) : ExpandTask(Ply, Line, Priority);
+
+    private sealed record PromoteDeviationTask(
+        BookKey ParentKey,
+        Board ParentBoard,
+        Player ParentPlayer,
+        int ParentPly,
+        Move ParentMove,
+        BookDeviation Deviation,
+        Board Child,
+        Player ChildPlayer,
+        BookKey ChildKey,
+        OpeningBook.Symmetry ParentSymmetry,
+        int Ply,
+        string Line,
+        long Priority,
+        bool ExpandChild) : ExpandTask(Ply, Line, Priority);
 }

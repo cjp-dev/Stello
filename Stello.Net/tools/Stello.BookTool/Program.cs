@@ -24,8 +24,12 @@ internal static class Program
                                            Search unbooked legal moves (`onlyMoves`) and add moves within threshold.
           expand <book.txt> [--time-s 60 | --depth N] [--omega 50] [--max-ply 28] [--max-positions 6000] [--iterations N] [--max-time-min M] [--priority doe|uncertainty] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
                                            Expand promising leaves with Lincke Drop-Out Expansion (DOE) or uncertainty priority.
-          fill <book.txt> [--verify-beats] [--time-s 60 | --depth N] [--hash-bits 19] [--dry-run]
-                                           Link unlisted moves whose child positions already exist in the book.
+          fill <book.txt> [--verify-beats] [--bridges] [--max-ply 28] [--max-bridges 500] [--time-s 60 | --depth N] [--workers N] [--hash-bits 19] [--fresh] [--dry-run]
+                                           Link unlisted moves whose child positions already exist in the book, and optionally evaluate 1-missing-position bridges offline.
+          deviations <book.txt> [--time-s 60 | --depth N] [--workers N] [--save-every 10] [--hash-bits 19] [--fresh]
+                                           Populate missing/stale deviations and resolve beating deviations without adding positions.
+          learn <book.txt> --games <ggf|txt|dir> [--time-s 60 | --depth N] [--budget-min M] [--max-ply 36] [--max-after-exit 10] [--doe-steps 8] [--omega 50] [--threshold 100] [--workers N] [--save-every 1] [--hash-bits 19]
+                                           Learn archived standard games into the book using the deviation-aware learner.
           make-panel <ply> --out <panel.txt> [--max-starts N] [--seed 1] [--split-dev <dev.txt>] [--split-eval <eval.txt>]
                                            Enumerate symmetry-deduplicated shallow openings independent of any book.
           exits <book.txt> --games <games.txt> [--out <exits.txt>] [--top 30]
@@ -56,12 +60,12 @@ internal static class Program
             string[] flags = args[0] switch
             {
                 "trim" or "repair" => ["dry-run"],
-                "fill" => ["dry-run", "verify-beats"],
-                "calclib" or "expand" or "exit-repair" => ["fresh"],
+                "fill" => ["dry-run", "verify-beats", "bridges", "fresh"],
+                "calclib" or "expand" or "exit-repair" or "deviations" => ["fresh"],
                 _ => [],
             };
             Options options = Options.Parse(args[1..], flags);
-            if (args[0] is not ("trim" or "repair" or "fill" or "make-panel" or "exits" or "exit-repair" or "recalc" or "calclib" or "expand" or "compare" or "match"))
+            if (args[0] is not ("trim" or "repair" or "fill" or "deviations" or "learn" or "make-panel" or "exits" or "exit-repair" or "recalc" or "calclib" or "expand" or "compare" or "match"))
             {
                 options.Allow();
             }
@@ -77,6 +81,8 @@ internal static class Program
                 ("trim", 1) => Trim(options),
                 ("repair", 1) => Repair(options),
                 ("fill", 1) => Fill(options),
+                ("deviations", 1) => SearchCommands.Deviations(options),
+                ("learn", 1) => SearchCommands.Learn(options),
                 ("make-panel", 1) => MakePanel(options),
                 ("exits", 1) => Exits(options),
                 ("exit-repair", 1) => SearchCommands.ExitRepair(options),
@@ -176,6 +182,33 @@ internal static class Program
             Report("Warning: solved leaf entries with unsupported inherited depth", unsupportedProofs);
         }
 
+        IReadOnlyList<string> staleDeviations = BookAnalysis.StaleDeviations(book);
+        if (staleDeviations.Count > 0)
+        {
+            warnings++;
+            Report("Warning: stale or invalid deviations", staleDeviations);
+        }
+
+        IReadOnlyList<string> beatingDeviations = BookAnalysis.BeatingDeviations(book);
+        if (beatingDeviations.Count > 0)
+        {
+            warnings++;
+            Report("Warning: deviations beating the best book move", beatingDeviations);
+        }
+
+        List<BookFillLink> unlinked = BookFiller.FindUnlinkedKnownChildren(book);
+        if (unlinked.Count > 0)
+        {
+            warnings++;
+            Report(
+                "Warning: unlinked moves whose child positions already exist in the book",
+                unlinked.Select(l => $"{l.Line} {BookTextFormat.MoveText(l.Move)}").ToList());
+        }
+
+        BookStatistics stats = BookAnalysis.Statistics(book);
+        Console.WriteLine(
+            $"Deviations: {stats.Deviations:N0} / {stats.IncompletePositions:N0} incomplete positions ({stats.MissingDeviations:N0} missing).");
+
         if (binaryPath is not null)
         {
             if (ToText(OpeningBook.Load(binaryPath)) == normal)
@@ -203,6 +236,7 @@ internal static class Program
         Console.WriteLine($"Passes:               {stats.PassMoves:N0}");
         Console.WriteLine($"Longest line:         {stats.LongestLine} plies");
         Console.WriteLine($"Incomplete positions: {stats.IncompletePositions:N0}");
+        Console.WriteLine($"Deviations:           {stats.Deviations:N0} (missing {stats.MissingDeviations:N0}, stale {stats.StaleDeviations:N0}, beating {stats.BeatingDeviations:N0})");
         Console.WriteLine($"Preferred-leaf exits: {stats.PreferredLeafExits:N0}");
         Console.WriteLine($"Unlinked known links: {stats.UnlinkedKnownChildren:N0}");
         Console.WriteLine($"Direct proofs:        Exact {stats.DirectExact:N0}, WinLossDraw {stats.DirectWinLossDraw:N0}");
@@ -294,27 +328,32 @@ internal static class Program
 
     private static int Fill(Options options)
     {
-        options.Allow("verify-beats", "time-s", "depth", "hash-bits", "dry-run");
+        options.Allow("verify-beats", "bridges", "max-ply", "max-bridges", "workers", "time-s", "depth", "hash-bits", "fresh", "dry-run");
         string path = options[0];
         bool dryRun = options.Flag("dry-run");
         bool verifyBeats = options.Flag("verify-beats");
+        bool bridges = options.Flag("bridges");
+        bool fresh = options.Flag("fresh");
+        int maxPly = options.Number("max-ply", 28, 1, 60);
+        int maxBridges = options.Number("max-bridges", 500, 1, 100_000);
+        int workers = options.Number("workers", Math.Max(1, Environment.ProcessorCount / 2), 1, 256);
         int hashBits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
-        SearchLimits? limits = verifyBeats ? options.Limits(SearchLimits.TimePerMove(TimeSpan.FromSeconds(60))) : null;
+        SearchLimits? limits = (verifyBeats || bridges) ? options.Limits(SearchLimits.TimePerMove(TimeSpan.FromSeconds(60))) : null;
+
+        string cachePath = path + ".devcache.txt";
+        BookDeviationCache cache = !fresh ? BookDeviationCache.Load(cachePath) : new BookDeviationCache();
 
         OpeningBook book = OpeningBook.Load(path);
-        BookFillResult result = BookFiller.Fill(book, limits, hashBits, dryRun);
+        BookFillResult result = BookFiller.Fill(book, limits, hashBits, dryRun, cache);
         Console.WriteLine(
             $"{(dryRun ? "Dry run fill" : "Filled")} {path}: {result.Links.Count:N0} unlinked known children " +
             $"({result.BeatBest:N0} beat current best).");
+        bool modified = false;
         if (!dryRun)
         {
             Console.WriteLine(
                 $"  Linked: {result.Linked:N0}, verified promoted: {result.VerifiedPromoted:N0}, verified rejected: {result.VerifiedRejected:N0}.");
-            if (result.Linked > 0)
-            {
-                WriteText(book, path);
-                Console.WriteLine($"Wrote {path}. Run build to update the binary book.");
-            }
+            modified |= result.Linked > 0;
         }
         else if (result.BeatBest > 0)
         {
@@ -322,6 +361,47 @@ internal static class Program
             {
                 Console.WriteLine($"  Beat candidate: {link.Line} {link.Move} ({link.BackedUpValue} > {link.PreviousBestValue})");
             }
+        }
+
+        if (bridges)
+        {
+            BookBridgeFillResult bridgeResult = BookFiller.FillBridges(
+                book, limits!, maxPly, maxBridges, workers, hashBits, dryRun, cache);
+            BookBridgeStats diag = bridgeResult.Diagnostics;
+            Console.WriteLine($"Offline 1-missing-position bridges (max-ply={maxPly}):");
+            Console.WriteLine($"  Off-book moves:       {diag.TotalOffBookMoves:N0} (ply 1-8 unbooked: {diag.Ply1To8OffBookMoves:N0})");
+            Console.WriteLine($"  Total bridges:        {diag.TotalBridges:N0} (ply 1-8 unbooked: {diag.Ply1To8Bridges:N0})");
+            Console.WriteLine($"  Preferred-leaf exits: {diag.PreferredLeafExits:N0} (with bridge: {diag.PreferredLeafBridges:N0})");
+            Console.WriteLine($"  Promising bridges:    {diag.PromisingBridges:N0} (known replies do not refute parent best)");
+            if (!dryRun)
+            {
+                Console.WriteLine(
+                    $"  Evaluated: {bridgeResult.Evaluated:N0}, verified added: {bridgeResult.VerifiedAdded:N0}, verified rejected: {bridgeResult.VerifiedRejected:N0}.");
+                modified |= bridgeResult.VerifiedAdded > 0;
+            }
+            else if (diag.PromisingBridges > 0)
+            {
+                foreach (BookBridgeCandidate cand in diag.Candidates.Where(c => c.CanImproveParent).Take(10))
+                {
+                    Console.WriteLine(
+                        $"  Promising bridge: {cand.ParentLine} {cand.Move1} (ply {cand.BridgePly}, upper {cand.ParentUpperBound} > best {cand.ParentBestValue}, {cand.KnownBookReplies} book replies)");
+                }
+            }
+        }
+
+        if (!dryRun && modified)
+        {
+            WriteText(book, path);
+            if (cache.Count > 0)
+            {
+                WriteAtomically(cachePath, stream =>
+                {
+                    using var writer = new StreamWriter(stream);
+                    cache.Write(writer);
+                });
+            }
+
+            Console.WriteLine($"Wrote {path}. Run build to update the binary book.");
         }
 
         return 0;

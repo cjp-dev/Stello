@@ -290,6 +290,150 @@ internal static class SearchCommands
         return completed ? 0 : 2;
     }
 
+    public static int Deviations(Options options)
+    {
+        options.Allow("time-s", "depth", "workers", "save-every", "hash-bits", "fresh");
+        string path = options[0];
+        SearchLimits limits = options.Limits(SearchLimits.TimePerMove(TimeSpan.FromSeconds(60)));
+        int workers = options.Number("workers", DefaultWorkers, 1, 256);
+        int saveEvery = options.Number("save-every", 10, 1, 100_000);
+        int hashBits = options.Number("hash-bits", 19, 10, 26);
+        bool fresh = options.Flag("fresh");
+
+        string cachePath = path + ".devcache.txt";
+        BookDeviationCache cache = !fresh ? BookDeviationCache.Load(cachePath) : new BookDeviationCache();
+
+        OpeningBook book = OpeningBook.Load(path);
+        BookStatistics before = BookAnalysis.Statistics(book);
+        Console.WriteLine(
+            $"Start: {before.Positions:N0} positions, {before.Deviations:N0}/{before.IncompletePositions:N0} deviations " +
+            $"({before.MissingDeviations:N0} missing, {before.StaleDeviations:N0} stale, {before.BeatingDeviations:N0} beating), " +
+            $"{LimitText(limits)}/probe, {workers} workers ({cache.Count:N0} cached). Ctrl+C stops and saves.");
+
+        var filler = new BookDeviationFiller(book, limits, workers, hashBits, cache);
+        var clock = Stopwatch.StartNew();
+        DeviationFillResult? result = null;
+        bool completed = Cancellable(token => result = filler.Run(
+            p =>
+            {
+                string promo = p.Promoted ? " [PROMOTED]" : "";
+                Console.WriteLine(
+                    $"[p{p.Pass} {p.Done,5:N0}/{p.Total:N0}] ply {p.Ply,2} {p.Line} ~{p.Move}:{p.Value}{promo} ({p.Elapsed.TotalSeconds:0.0} s)");
+            },
+            () =>
+            {
+                Program.WriteText(book, path);
+                WriteCache(cachePath, cache);
+            },
+            saveEvery,
+            token));
+
+        BookMinimax.Run(book);
+        Program.WriteText(book, path);
+        WriteCache(cachePath, cache);
+
+        BookStatistics after = BookAnalysis.Statistics(book);
+        Console.WriteLine(
+            $"{(completed ? "Finished" : "Stopped")} after {Duration(clock.Elapsed)}: " +
+            $"{after.Positions:N0} positions, {after.Moves:N0} moves, {after.Deviations:N0}/{after.IncompletePositions:N0} deviations " +
+            $"({after.MissingDeviations:N0} missing, {after.StaleDeviations:N0} stale, {after.BeatingDeviations:N0} beating); " +
+            $"searched {result?.Searched ?? 0:N0}, promoted {result?.Promoted ?? 0:N0}, linked {result?.LinkedKnown ?? 0:N0}, " +
+            $"dev cache {cache.Hits:N0} hits / {cache.Count:N0} entries.");
+        Console.WriteLine("Run build to update the binary book.");
+        return completed ? 0 : 2;
+    }
+
+    public static int Learn(Options options)
+    {
+        options.Allow("games", "time-s", "depth", "budget-min", "max-ply", "max-after-exit", "doe-steps", "omega", "threshold", "workers", "save-every", "hash-bits");
+        string path = options[0];
+        string gamesPath = options.Text("games") ?? throw new ArgumentException("Specify --games <ggf|txt|dir>.");
+        SearchLimits limits = options.Limits(SearchLimits.TimePerMove(TimeSpan.FromSeconds(60)));
+        TimeSpan? budget = options.Text("budget-min") is { } budgetText
+            ? double.TryParse(budgetText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out double mins) && mins > 0
+                ? TimeSpan.FromMinutes(mins)
+                : throw new ArgumentException("--budget-min must be a positive number of minutes.")
+            : null;
+        int maxPly = options.Number("max-ply", BookLearningOptions.Default.MaxGamePly, 1, 60);
+        int? maxAfterExit = options.Text("max-after-exit") is { } afterText
+            ? afterText.Equals("unlimited", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : options.Number("max-after-exit", 10, 1, 60)
+            : BookLearningOptions.Default.MaxPliesAfterBookExit;
+        int doeSteps = options.Number("doe-steps", BookLearningOptions.Default.MaxDoeExpansions, 0, 10_000);
+        int omega = options.Number("omega", BookLearningOptions.Default.Omega, 0, 100_000);
+        int threshold = options.Number("threshold", BookLearningOptions.Default.DoeThreshold, 0, 100_000);
+        int workers = options.Number("workers", DefaultWorkers, 1, 256);
+        int saveEvery = options.Number("save-every", 1, 1, 100_000);
+        int hashBits = options.Number("hash-bits", 19, 10, 26);
+
+        (List<LearnedGame> games, int skipped) = BookGameReader.ReadPath(gamesPath);
+        OpeningBook book = OpeningBook.Load(path);
+        int posBefore = book.PositionCount;
+        int movesBefore = book.NodeCount;
+        int devsBefore = book.DeviationCount;
+
+        var learningOptions = new BookLearningOptions(
+            MaxGamePly: maxPly,
+            MaxPliesAfterBookExit: maxAfterExit,
+            Omega: omega,
+            DoeThreshold: threshold,
+            MaxDoeExpansions: doeSteps,
+            Budget: budget);
+
+        Console.WriteLine(
+            $"Loaded {games.Count:N0} standard games ({skipped:N0} skipped) from {gamesPath}. " +
+            $"Book: {posBefore:N0} positions, {movesBefore:N0} moves, {devsBefore:N0} deviations. " +
+            $"{LimitText(limits)}/pos, {workers} workers, max-ply {maxPly}, after-exit {(maxAfterExit?.ToString() ?? "unlimited")}.");
+
+        var clock = Stopwatch.StartNew();
+        int learnedGames = 0;
+        int totalSearches = 0;
+
+        bool completed = Cancellable(token =>
+        {
+            var dummyEngine = new SearchEngine(hashBits);
+            for (int i = 0; i < games.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                LearnedGame game = games[i];
+                var learner = new BookLearner(book, dummyEngine, limits, new Random(0), learningOptions);
+                int beforeNodes = book.NodeCount;
+                learner.AddGame(game.Moves, game.Result);
+                int initialSearches = learner.CountSearches();
+                if (book.NodeCount == beforeNodes && initialSearches == 0)
+                {
+                    Console.WriteLine($"[{i + 1,4:N0}/{games.Count:N0}] {game.Source}: no new positions or searches.");
+                    continue;
+                }
+
+                long gameStart = Stopwatch.GetTimestamp();
+                learner.EvaluatePositionsInParallel(workers, hashBits, budget: budget, cancellationToken: token);
+                learner.Minimax();
+                learnedGames++;
+                totalSearches += learner.PositionsEvaluated;
+                Console.WriteLine(
+                    $"[{i + 1,4:N0}/{games.Count:N0}] {game.Source}: +{book.NodeCount - beforeNodes} moves, " +
+                    $"{learner.PositionsEvaluated:N0} searches ({Stopwatch.GetElapsedTime(gameStart).TotalSeconds:0.0} s), " +
+                    $"book now {book.PositionCount:N0} pos / {book.NodeCount:N0} moves / {book.DeviationCount:N0} devs.");
+
+                if (learnedGames % saveEvery == 0)
+                {
+                    Program.WriteText(book, path);
+                }
+            }
+        });
+
+        BookMinimax.Run(book);
+        Program.WriteText(book, path);
+        Console.WriteLine(
+            $"{(completed ? "Finished" : "Stopped")} after {Duration(clock.Elapsed)}: learned {learnedGames:N0}/{games.Count:N0} games " +
+            $"({totalSearches:N0} searches); book {posBefore:N0} -> {book.PositionCount:N0} positions, " +
+            $"{movesBefore:N0} -> {book.NodeCount:N0} moves, {devsBefore:N0} -> {book.DeviationCount:N0} deviations.");
+        Console.WriteLine("Run build to update the binary book.");
+        return completed ? 0 : 2;
+    }
+
     private static HashSet<BookKey> ReadBookKeys(string path)
     {
         var keys = new HashSet<BookKey>();

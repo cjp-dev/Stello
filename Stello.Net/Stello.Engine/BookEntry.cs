@@ -48,6 +48,10 @@ internal readonly record struct BookEffort(EffortKind Kind, int Amount, int Dept
     };
 }
 
+/// <summary>The best legal move not in the book for a canonical position, with its search value and effort.</summary>
+/// <remarks>The move is stored in the position's canonical frame and the value is from the mover's point of view.</remarks>
+internal readonly record struct BookDeviation(Square Move, short Value, BookOrigin Origin, BookEffort Effort);
+
 /// <summary>A book move. The move is stored in the position's canonical frame (see <see cref="OpeningBook"/>).</summary>
 /// <remarks>The value is from the point of view of the player who makes the move.</remarks>
 internal sealed class BookEntry(Move move, short value, BookOrigin origin, BookEffort effort = default)

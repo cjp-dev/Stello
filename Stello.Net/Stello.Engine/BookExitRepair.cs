@@ -385,7 +385,7 @@ internal sealed class BookExitRepair
                                 if (!replies.Exists(e => e.Move == canonDev)
                                     && BookCalclib.IsWithinThreshold(bestBefore, devClamped, _threshold))
                                 {
-                                    replies.Add(new BookEntry(canonDev, devClamped, devOrigin, devEffort));
+                                    _book.AddReply(parentKey, new BookEntry(canonDev, devClamped, devOrigin, devEffort));
                                     addedMoves++;
                                     if (devClamped > bestBefore)
                                     {
@@ -473,14 +473,20 @@ internal sealed class BookExitRepair
                             {
                                 short currentBest = replies.Max(e => e.Value);
                                 Move canon = OpeningBook.Transform(new Move(candSq), exitSym);
-                                if (!replies.Exists(e => e.Move == canon)
-                                    && BookCalclib.IsWithinThreshold(currentBest, candVal, _threshold))
+                                if (!replies.Exists(e => e.Move == canon))
                                 {
-                                    replies.Add(new BookEntry(canon, candVal, candOrigin, candEffort));
-                                    addedMoves++;
-                                    if (candVal > currentBest)
+                                    if (BookCalclib.IsWithinThreshold(currentBest, candVal, _threshold))
                                     {
-                                        choiceChanged = true;
+                                        _book.AddReply(exitKey, new BookEntry(canon, candVal, candOrigin, candEffort));
+                                        addedMoves++;
+                                        if (candVal > currentBest)
+                                        {
+                                            choiceChanged = true;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        _book.SetDeviation(exitKey, new BookDeviation(canon.Square!.Value, candVal, candOrigin, candEffort));
                                     }
                                 }
                             }

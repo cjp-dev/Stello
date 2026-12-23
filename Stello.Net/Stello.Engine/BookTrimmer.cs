@@ -52,8 +52,10 @@ internal static class BookTrimmer
                 0, 0, 0, 0);
         }
 
-        HashSet<BookKey> keptKeys = ReachableKeys(book, Player.Black, heroLoss, oppLoss, maxPly);
-        keptKeys.UnionWith(ReachableKeys(book, Player.White, heroLoss, oppLoss, maxPly));
+        HashSet<BookKey> blackKeys = ReachableKeys(book, Player.Black, heroLoss, oppLoss, maxPly);
+        HashSet<BookKey> whiteKeys = ReachableKeys(book, Player.White, heroLoss, oppLoss, maxPly);
+        var keptKeys = new HashSet<BookKey>(blackKeys);
+        keptKeys.UnionWith(whiteKeys);
 
         var boundsCache = new Dictionary<BookKey, ProofInterval>();
         var visiting = new HashSet<BookKey>();
@@ -71,25 +73,82 @@ internal static class BookTrimmer
 
             book.TryGetReplies(line.Board, line.Player, out List<BookEntry>? sourceReplies, out OpeningBook.Symmetry sourceSymmetry);
             List<BookEntry> targetReplies = trimmed.GetOrAddReplies(line.Board, line.Player, out OpeningBook.Symmetry targetSymmetry);
+            BookKey targetKey = OpeningBook.Canonical(line.Board, line.Player).Key;
+
+            bool heroReachable = (line.Player == Player.Black ? blackKeys : whiteKeys).Contains(key);
+            bool oppReachable = (line.Player == Player.Black ? whiteKeys : blackKeys).Contains(key);
+            short bestRaw = sourceReplies!.Max(e => e.Value);
+
+            ulong allSourceInBookMask = 0;
+            var removedCandidates = new List<BookDeviation>();
+            bool removedUnknown = false;
 
             foreach (BookEntry entry in sourceReplies!)
             {
                 Move move = OpeningBook.Transform(entry.Move, sourceSymmetry);
+                if (move.Square is { } realSq)
+                {
+                    allSourceInBookMask |= realSq.Bit;
+                }
+
                 (Board child, Player opponent) = OpeningBook.Play(line.Board, line.Player, move);
                 BookKey childKey = OpeningBook.Canonical(child, opponent).Key;
+                bool childKept = keptKeys.Contains(childKey);
 
                 short value = entry.Value;
                 BookOrigin origin = entry.Origin;
                 BookEffort effort = entry.Effort;
 
-                if (origin == BookOrigin.BackedUp && !keptKeys.Contains(childKey))
+                bool allowed = childKept
+                    || (heroReachable && IsAllowed(bestRaw, entry.Value, heroLoss, isHeroTurn: true))
+                    || (oppReachable && IsAllowed(bestRaw, entry.Value, oppLoss, isHeroTurn: false));
+
+                if (origin == BookOrigin.BackedUp && !childKept)
                 {
                     (value, origin, effort) = ResolveSeveredEdge(book, child, opponent, entry, boundsCache, visiting);
                     severedEdges++;
                 }
 
                 Move canonicalTarget = OpeningBook.Transform(move, targetSymmetry);
-                targetReplies.Add(new BookEntry(canonicalTarget, value, origin, effort));
+                if (allowed)
+                {
+                    targetReplies.Add(new BookEntry(canonicalTarget, value, origin, effort));
+                }
+                else if (origin == BookOrigin.Unknown)
+                {
+                    removedUnknown = true;
+                }
+                else if (canonicalTarget.Square is { } removedSq && BookEntry.IsSearchOrigin(origin))
+                {
+                    removedCandidates.Add(new BookDeviation(removedSq, value, origin, effort));
+                }
+            }
+
+            bool hasOldDev = book.TryGetDeviation(key, out BookDeviation rawOldDev);
+            BookDeviation oldDev = hasOldDev
+                ? rawOldDev with { Move = OpeningBook.Transform(OpeningBook.Transform(rawOldDev.Move, sourceSymmetry), targetSymmetry) }
+                : default;
+            bool hadUnbookedBefore = (line.Board.LegalMoves(line.Player) & ~allSourceInBookMask) != 0;
+
+            if (removedCandidates.Count == 0 && !removedUnknown)
+            {
+                if (hasOldDev && !targetReplies.Exists(e => e.Move == new Move(oldDev.Move)))
+                {
+                    trimmed.SetDeviation(targetKey, oldDev);
+                }
+            }
+            else if (!removedUnknown && (!hadUnbookedBefore || hasOldDev))
+            {
+                IEnumerable<BookDeviation> pool = hasOldDev ? removedCandidates.Prepend(oldDev) : removedCandidates;
+                BookDeviation bestRemoved = pool
+                    .OrderByDescending(d => d.Value)
+                    .ThenByDescending(d => d.Effort.EngineVersion)
+                    .ThenByDescending(d => d.Effort.DepthReached)
+                    .First();
+                if (!targetReplies.Exists(e => e.Move == new Move(bestRemoved.Move)))
+                {
+                    trimmed.SetDeviation(targetKey, bestRemoved);
+                }
             }
         }
 

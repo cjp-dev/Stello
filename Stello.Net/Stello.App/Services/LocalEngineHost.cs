@@ -65,20 +65,30 @@ public sealed class LocalEngineHost(ComputerPlayer computer, OpeningBook book, I
 
     private void Learn(BookLearner learner, BookLearningKind kind, IProgress<BookLearningProgress>? progress, CancellationToken cancellationToken)
     {
+        int workers = Math.Max(1, Environment.ProcessorCount / 2);
         if (kind == BookLearningKind.EvaluateBook)
         {
-            learner.EvaluatePositions(progress, cancellationToken);
+            learner.EvaluatePositionsInParallel(workers, _bookHashBits(learner), budget: null, progress, cancellationToken);
             learner.Minimax();
         }
         else
         {
             learner.SelfPlay(
+                workers,
+                _bookHashBits(learner),
                 progress,
                 cancellationToken,
                 (number, moves) => bookStore.AppendSelfPlayLog($"played game {number}: {string.Join(' ', moves)}"));
         }
     }
 
-    private BookLearner CreateLearner(SearchLimits limits, int hashBits) =>
-        new(book, new SearchEngine(hashBits), limits, new Random(), b => bookStore.Save(b));
+    private int _learnHashBits = SearchLimits.DefaultHashBits;
+
+    private int _bookHashBits(BookLearner _) => _learnHashBits;
+
+    private BookLearner CreateLearner(SearchLimits limits, int hashBits)
+    {
+        _learnHashBits = hashBits;
+        return new(book, new SearchEngine(hashBits), limits, new Random(), b => bookStore.Save(b));
+    }
 }

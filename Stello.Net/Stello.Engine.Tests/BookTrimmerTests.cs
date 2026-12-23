@@ -39,16 +39,19 @@ public class BookTrimmerTests
         Assert.NotEmpty(BookTestData.Replies(trimmed, "d3 c5 d6 e3"));
         Assert.NotEmpty(BookTestData.Replies(trimmed, "d3 c3 c4"));
 
-        // Severed BackedUp edges become Heuristic leaves preserving their ordering estimate without borrowed provenance or effort.
-        BookEntry e3 = BookTestData.Entry(trimmed, "d3", "e3");
-        Assert.Equal(-500, e3.Value);
-        Assert.Equal(BookOrigin.Heuristic, e3.Origin);
-        Assert.Equal(default, e3.Effort);
+        // At d3 (all 3 legal moves were originally booked), disallowed e3 is removed from replies and becomes d3's deviation.
+        Assert.DoesNotContain(BookTestData.Replies(trimmed, "d3"), r => r.Move.ToString() == "e3");
+        Assert.True(trimmed.TryGetDeviation(OpeningBook.RootBoard, OpeningBook.RootPlayer, out BookDeviation d3Dev, out OpeningBook.Symmetry d3Sym));
+        Assert.Equal(Square.Parse("e3"), OpeningBook.Transform(d3Dev.Move, d3Sym));
+        Assert.Equal(-500, d3Dev.Value);
+        Assert.Equal(BookOrigin.Heuristic, d3Dev.Origin);
+        Assert.Equal(default, d3Dev.Effort);
 
-        BookEntry c3 = BookTestData.Entry(trimmed, "d3 c5 d6", "c3");
-        Assert.Equal(-687, c3.Value);
-        Assert.Equal(BookOrigin.Heuristic, c3.Origin);
-        Assert.Equal(default, c3.Effort);
+        // At d3c5d6 (which had omitted unsearched legal moves and no prior deviation), removing disallowed c3
+        // does not synthesize an unsound deviation.
+        Assert.DoesNotContain(BookTestData.Replies(trimmed, "d3 c5 d6"), r => r.Move.ToString() == "c3");
+        (Board d6Board, Player d6Player) = BookTextFormat.Replay("d3c5d6");
+        Assert.False(trimmed.TryGetDeviation(d6Board, d6Player, out _, out _));
 
         // Minimax values across every remaining position and root d3 are completely unchanged.
         string beforeMinimax = BookTestData.WriteText(trimmed);
@@ -96,8 +99,8 @@ public class BookTrimmerTests
             d3c5 f6:32608:X:60s:d57:v5
             """);
 
-        // maxPly: 1 keeps only root d3; c5 is severed while e3 stays as a direct leaf solve.
-        BookTrimResult result = BookTrimmer.Trim(book, heroLoss: 100, oppLoss: 300, maxPly: 1);
+        // maxPly: 1 with unlimited oppLoss keeps only root d3; c5 is allowed for opponent and severed by maxPly.
+        BookTrimResult result = BookTrimmer.Trim(book, heroLoss: 100, oppLoss: null, maxPly: 1);
         OpeningBook trimmed = result.Book;
 
         Assert.Equal(1, trimmed.PositionCount);
@@ -328,5 +331,33 @@ public class BookTrimmerTests
         OpeningBook fromBinary = OpeningBook.Load(new MemoryStream(BookTestData.WriteBinary(trimmed)));
         Assert.Equal(text, BookTestData.WriteText(fromText));
         Assert.Equal(text, BookTestData.WriteText(fromBinary));
+    }
+
+    [Fact]
+    public void Trim_PreservesExistingDeviationsAndPromotesBestRemovedMove()
+    {
+        int v = OpeningBook.EngineVersion;
+        // Case 1: Position has an existing deviation (~e3:-600) and trim removes a BETTER searched move (c3:-400) -> ~c3 becomes deviation.
+        OpeningBook promoteBetter = BookTestData.ReadText(Header + $"d3 c5:100:H:60s:d20:v{v} c3:-400:H:60s:d20:v{v} ~e3:-600:H:60s:d20:v{v}\n");
+        OpeningBook trimmedBetter = BookTrimmer.Trim(promoteBetter, heroLoss: 100, oppLoss: 200, maxPly: 10).Book;
+        Assert.Single(BookTestData.Replies(trimmedBetter, "d3"));
+        Assert.True(trimmedBetter.TryGetDeviation(OpeningBook.RootBoard, OpeningBook.RootPlayer, out BookDeviation dev1, out OpeningBook.Symmetry sym1));
+        Assert.Equal(Square.Parse("c3"), OpeningBook.Transform(dev1.Move, sym1));
+        Assert.Equal(-400, dev1.Value);
+        Assert.Equal(v, dev1.Effort.EngineVersion);
+
+        // Case 2: Existing deviation (~c3:-400) is BETTER than removed move (e3:-600) -> ~c3 survives.
+        OpeningBook keepBetter = BookTestData.ReadText(Header + $"d3 c5:100:H:60s:d20:v{v} e3:-600:H:60s:d20:v{v} ~c3:-400:H:60s:d20:v{v}\n");
+        OpeningBook trimmedKept = BookTrimmer.Trim(keepBetter, heroLoss: 100, oppLoss: 200, maxPly: 10).Book;
+        Assert.Single(BookTestData.Replies(trimmedKept, "d3"));
+        Assert.True(trimmedKept.TryGetDeviation(OpeningBook.RootBoard, OpeningBook.RootPlayer, out BookDeviation dev2, out OpeningBook.Symmetry sym2));
+        Assert.Equal(Square.Parse("c3"), OpeningBook.Transform(dev2.Move, sym2));
+        Assert.Equal(-400, dev2.Value);
+
+        // Case 3: No moves removed -> existing deviation survives unchanged.
+        OpeningBook noPrune = BookTestData.ReadText(Header + $"d3 c5:100:H:60s:d20:v{v} ~c3:-400:H:60s:d20:v{v}\n");
+        OpeningBook trimmedSame = BookTrimmer.Trim(noPrune, heroLoss: 100, oppLoss: null, maxPly: 10).Book;
+        Assert.True(trimmedSame.TryGetDeviation(OpeningBook.RootBoard, OpeningBook.RootPlayer, out BookDeviation dev3, out OpeningBook.Symmetry sym3));
+        Assert.Equal(Square.Parse("c3"), OpeningBook.Transform(dev3.Move, sym3));
     }
 }

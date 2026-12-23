@@ -99,8 +99,14 @@ internal sealed class BookCalclib
                 short bestAddedValue = 0;
                 long start = Stopwatch.GetTimestamp();
 
-                for (int round = 0; round < _maxAdds && remaining != 0; round++)
+                bool deviationOnly = false;
+                for (int round = 0; round <= _maxAdds && remaining != 0; round++)
                 {
+                    if (round == _maxAdds)
+                    {
+                        deviationOnly = true;
+                    }
+
                     short bestRaw;
                     lock (gate)
                     {
@@ -125,9 +131,8 @@ internal sealed class BookCalclib
                             if (IsWithinThreshold(bestRaw, childVal, _threshold))
                             {
                                 Move canonicalLink = OpeningBook.Transform(new Move(sq), pos.Symmetry);
-                                if (!existing.Exists(e => e.Move == canonicalLink))
+                                if (_book.AddReply(pos.Key, new BookEntry(canonicalLink, childVal, BookOrigin.BackedUp)))
                                 {
-                                    existing.Add(new BookEntry(canonicalLink, childVal, BookOrigin.BackedUp));
                                     added++;
                                     if (childVal > bestRaw)
                                     {
@@ -142,6 +147,11 @@ internal sealed class BookCalclib
                                 }
                             }
                         }
+
+                        if (remaining == 0)
+                        {
+                            _book.ClearDeviation(pos.Key);
+                        }
                     }
 
                     if (remaining == 0)
@@ -154,6 +164,7 @@ internal sealed class BookCalclib
                         engine, pos.Board, pos.Player, pos.Key, pos.Symmetry, remaining, _limits, _deviationCache, cancellationToken);
 
                     bool beatBest;
+                    bool addedThisRound = false;
                     lock (gate)
                     {
                         if (!_book.TryGetReplies(pos.Key, out List<BookEntry>? replies))
@@ -162,17 +173,24 @@ internal sealed class BookCalclib
                         }
 
                         bestRaw = replies.Max(e => e.Value);
-                        if (!IsWithinThreshold(bestRaw, clamped, _threshold))
+                        beatBest = clamped > bestRaw;
+                        Move canonicalMove = OpeningBook.Transform(new Move(square), pos.Symmetry);
+                        bool shouldAdd = beatBest || (!deviationOnly && IsWithinThreshold(bestRaw, clamped, _threshold));
+
+                        if (!shouldAdd)
                         {
+                            if (!replies.Exists(e => e.Move == canonicalMove))
+                            {
+                                _book.SetDeviation(pos.Key, new BookDeviation(canonicalMove.Square!.Value, clamped, origin, effort));
+                            }
+
                             break;
                         }
 
-                        beatBest = clamped > bestRaw;
-                        Move canonicalMove = OpeningBook.Transform(new Move(square), pos.Symmetry);
-                        if (!replies.Exists(e => e.Move == canonicalMove))
+                        if (_book.AddReply(pos.Key, new BookEntry(canonicalMove, clamped, origin, effort)))
                         {
-                            replies.Add(new BookEntry(canonicalMove, clamped, origin, effort));
                             added++;
+                            addedThisRound = true;
                             if (bestAdded is null || clamped > bestAddedValue)
                             {
                                 bestAdded = square;
@@ -181,12 +199,26 @@ internal sealed class BookCalclib
                         }
                     }
 
-                    if (!beatBest)
+                    remaining &= ~square.Bit;
+                    if (remaining == 0)
                     {
+                        lock (gate)
+                        {
+                            _book.ClearDeviation(pos.Key);
+                        }
+
                         break;
                     }
 
-                    remaining &= ~square.Bit;
+                    if (!beatBest)
+                    {
+                        if (deviationOnly && !addedThisRound)
+                        {
+                            break;
+                        }
+
+                        deviationOnly = true;
+                    }
                 }
 
                 lock (gate)

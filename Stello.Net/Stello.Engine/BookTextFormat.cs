@@ -8,12 +8,14 @@ namespace Stello.Engine;
 /// A position is keyed by the shortest line of book moves that reaches it from the start, written without spaces
 /// and starting with d3 (lexically smallest if there are several; "--" is a pass). Its book moves follow in book
 /// order, in the frame of that line: <c>move:value:origin</c>, for a searched value with
-/// <c>:limit:d&lt;depth reached&gt;:v&lt;engine version&gt;</c>. Lines are sorted by length, then alphabetically,
-/// so the file only changes where the book changes.
+/// <c>:limit:d&lt;depth reached&gt;:v&lt;engine version&gt;</c>, optionally followed by a single deviation token
+/// <c>~move:value:origin[:limit:d&lt;depth reached&gt;:v&lt;engine version&gt;]</c> for the best unbooked legal move.
+/// Lines are sorted by length, then alphabetically, so the file only changes where the book changes.
 /// </remarks>
 internal static class BookTextFormat
 {
-    public const string FirstLine = "# Stello opening book, format 2";
+    public const string FirstLine = "# Stello opening book, format 3";
+    internal const string Format2FirstLine = "# Stello opening book, format 2";
 
     private const string PassText = "--";
 
@@ -32,9 +34,9 @@ internal static class BookTextFormat
     {
         List<BookLine> lines = Lines(book);
         writer.Write(FirstLine + "\n");
-        writer.Write(string.Create(CultureInfo.InvariantCulture, $"# {lines.Count} positions, {book.NodeCount} moves\n"));
-        writer.Write("# <line> <move>:<value>:<origin>[:<limit>:d<depth reached>:v<engine version>] ...\n");
-        writer.Write("# origin: U unknown, H heuristic, W win/loss/draw, X exact, B backed up; limit: time per move (s, ms), depth (ply), solve, - unknown\n");
+        writer.Write(string.Create(CultureInfo.InvariantCulture, $"# {lines.Count} positions, {book.NodeCount} moves, {book.DeviationCount} deviations\n"));
+        writer.Write("# <line> <move>:<value>:<origin>[:<limit>:d<depth reached>:v<engine version>] ... [~<dev>:<value>:<origin>[:<limit>:d<depth reached>:v<engine version>]]\n");
+        writer.Write("# origin: U unknown, H heuristic, W win/loss/draw, X exact, B backed up; ~ best unbooked move (deviation); limit: time per move (s, ms), depth (ply), solve, - unknown\n");
 
         var text = new StringBuilder();
         foreach (BookLine line in lines)
@@ -47,6 +49,12 @@ internal static class BookTextFormat
                 AppendEntry(text, OpeningBook.Transform(entry.Move, symmetry), entry);
             }
 
+            if (book.TryGetDeviation(line.Board, line.Player, out BookDeviation deviation, out _))
+            {
+                text.Append(" ~");
+                AppendDeviation(text, OpeningBook.Transform(deviation.Move, symmetry), deviation);
+            }
+
             writer.Write(text.Append('\n'));
         }
     }
@@ -54,9 +62,19 @@ internal static class BookTextFormat
     /// <exception cref="InvalidDataException">The text is not a valid book.</exception>
     public static OpeningBook Read(TextReader reader)
     {
-        if (reader.ReadLine()?.TrimStart('\uFEFF') != FirstLine)
+        string? header = reader.ReadLine()?.TrimStart('\uFEFF');
+        bool allowDeviations;
+        if (header == FirstLine)
         {
-            throw new InvalidDataException($"The opening book must start with \"{FirstLine}\".");
+            allowDeviations = true;
+        }
+        else if (header == Format2FirstLine)
+        {
+            allowDeviations = false;
+        }
+        else
+        {
+            throw new InvalidDataException($"The opening book must start with \"{FirstLine}\" or \"{Format2FirstLine}\".");
         }
 
         OpeningBook book = OpeningBook.CreateEmpty();
@@ -71,7 +89,7 @@ internal static class BookTextFormat
 
             try
             {
-                ReadPosition(book, text);
+                ReadPosition(book, text, allowDeviations);
             }
             catch (FormatException exception)
             {
@@ -128,7 +146,7 @@ internal static class BookTextFormat
         return lines;
     }
 
-    private static void ReadPosition(OpeningBook book, string text)
+    private static void ReadPosition(OpeningBook book, string text, bool allowDeviations)
     {
         string[] parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string line = parts[0];
@@ -144,8 +162,25 @@ internal static class BookTextFormat
         }
 
         List<BookEntry> replies = book.GetOrAddReplies(board, player, out OpeningBook.Symmetry symmetry);
+        BookDeviation? deviation = null;
         foreach (string token in parts.Skip(1))
         {
+            if (token.StartsWith('~'))
+            {
+                if (!allowDeviations)
+                {
+                    throw new FormatException($"Deviation token '{token}' requires format 3.");
+                }
+
+                if (deviation is not null)
+                {
+                    throw new FormatException($"The position after {line} has more than one deviation.");
+                }
+
+                deviation = ParseDeviation(token, board, player, symmetry);
+                continue;
+            }
+
             BookEntry entry = ParseEntry(token, board, player, symmetry);
             if (replies.Exists(e => e.Move == entry.Move))
             {
@@ -153,6 +188,21 @@ internal static class BookTextFormat
             }
 
             replies.Add(entry);
+        }
+
+        if (replies.Count == 0)
+        {
+            throw new FormatException($"The position after {line} has no book moves.");
+        }
+
+        if (deviation is { } dev)
+        {
+            if (replies.Exists(e => e.Move == new Move(dev.Move)))
+            {
+                throw new FormatException($"The deviation move {OpeningBook.Transform(dev.Move, symmetry)} is already a book move.");
+            }
+
+            book.SetDeviation(OpeningBook.Canonical(board, player).Key, dev);
         }
     }
 
@@ -203,6 +253,36 @@ internal static class BookTextFormat
         }
 
         return new BookEntry(move, value, origin, effort);
+    }
+
+    private static BookDeviation ParseDeviation(string token, Board board, Player player, OpeningBook.Symmetry symmetry)
+    {
+        string body = token[1..];
+        string[] fields = body.Split(':');
+        if (fields.Length is not (3 or 6)
+            || !short.TryParse(fields[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out short value))
+        {
+            throw new FormatException($"'{token}' is not a valid deviation (~move:value:origin).");
+        }
+
+        Move parsedMove = ParseMove(fields[0], board, player);
+        if (parsedMove.Square is not { } square)
+        {
+            throw new FormatException($"The deviation in '{token}' cannot be a pass.");
+        }
+
+        if (!TryParseOrigin(fields[2], out BookOrigin origin) || !BookEntry.IsSearchOrigin(origin))
+        {
+            throw new FormatException($"'{fields[2]}' in '{token}' is not a searched deviation origin (H, W, X).");
+        }
+
+        BookEffort effort = default;
+        if (fields.Length == 6 && !TryParseEffort(fields[3], fields[4], fields[5], out effort))
+        {
+            throw new FormatException($"'{token}' does not have a valid search effort (limit:d<depth>:v<engine>).");
+        }
+
+        return new BookDeviation(OpeningBook.Transform(square, symmetry), value, origin, effort);
     }
 
     internal static bool TryParseOrigin(string text, out BookOrigin origin)
@@ -279,6 +359,17 @@ internal static class BookTextFormat
 
         BookEffort effort = entry.Effort;
         if (entry.IsSearched && effort != default)
+        {
+            text.Append(CultureInfo.InvariantCulture, $":{LimitText(effort)}:d{effort.DepthReached}:v{effort.EngineVersion}");
+        }
+    }
+
+    private static void AppendDeviation(StringBuilder text, Square square, BookDeviation deviation)
+    {
+        text.Append(CultureInfo.InvariantCulture, $"{square}:{deviation.Value}:{OriginChar(deviation.Origin)}");
+
+        BookEffort effort = deviation.Effort;
+        if (effort != default)
         {
             text.Append(CultureInfo.InvariantCulture, $":{LimitText(effort)}:d{effort.DepthReached}:v{effort.EngineVersion}");
         }

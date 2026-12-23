@@ -79,6 +79,9 @@ public sealed class GgsSettings
     /// <summary>Positions searched at once while learning, one thread each (the book tool's default: half the logical processors).</summary>
     public int LearningWorkers { get; set; } = DefaultLearningWorkers;
 
+    /// <summary>Time budget per learned game in minutes (hold stays within this budget plus one search).</summary>
+    public double LearningBudgetMinutes { get; set; } = 3;
+
     public static int DefaultLearningWorkers => Math.Max(1, Environment.ProcessorCount / 2);
 
     /// <summary>Hash table size of each learning engine (the book tool's default).</summary>

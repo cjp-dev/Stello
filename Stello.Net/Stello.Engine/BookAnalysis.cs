@@ -17,7 +17,11 @@ internal sealed record BookStatistics(
     int DirectWinLossDraw = 0,
     int IncompletePositions = 0,
     int PreferredLeafExits = 0,
-    int UnlinkedKnownChildren = 0);
+    int UnlinkedKnownChildren = 0,
+    int Deviations = 0,
+    int MissingDeviations = 0,
+    int StaleDeviations = 0,
+    int BeatingDeviations = 0);
 
 /// <param name="NotBackedUp">Moves whose value is not minus the best value of the book position after them.</param>
 /// <param name="NotSorted">Positions whose moves are not sorted best first.</param>
@@ -37,6 +41,7 @@ internal static class BookAnalysis
         var limits = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int moves = 0, leaves = 0, passes = 0, unsupportedProofs = 0;
         int directExact = 0, directWinLossDraw = 0, incompletePositions = 0, preferredLeafExits = 0, unlinkedKnownChildren = 0;
+        int deviations = 0, missingDeviations = 0, staleDeviations = 0, beatingDeviations = 0;
 
         foreach (BookLine line in lines)
         {
@@ -105,6 +110,25 @@ internal static class BookAnalysis
                     }
                 }
             }
+
+            if (book.TryGetDeviation(line.Board, line.Player, out BookDeviation dev, out _))
+            {
+                deviations++;
+                book.TryGetReplies(line.Board, line.Player, out List<BookEntry>? posReplies, out _);
+                if (IsStaleDeviation(line.Board, line.Player, lineSymmetry, posReplies!, dev))
+                {
+                    staleDeviations++;
+                }
+
+                if (dev.Value > posReplies!.Max(e => e.Value))
+                {
+                    beatingDeviations++;
+                }
+            }
+            else if (unbooked != 0)
+            {
+                missingDeviations++;
+            }
         }
 
         var rootMoves = new List<(Move, int, BookOrigin)>();
@@ -129,7 +153,106 @@ internal static class BookAnalysis
             directWinLossDraw,
             incompletePositions,
             preferredLeafExits,
-            unlinkedKnownChildren);
+            unlinkedKnownChildren,
+            deviations,
+            missingDeviations,
+            staleDeviations,
+            beatingDeviations);
+    }
+
+    public static IReadOnlyList<string> StaleDeviations(OpeningBook book)
+    {
+        var stale = new List<string>();
+        foreach (BookLine line in BookTextFormat.Lines(book))
+        {
+            if (!book.TryGetDeviation(line.Board, line.Player, out BookDeviation dev, out OpeningBook.Symmetry symmetry))
+            {
+                continue;
+            }
+
+            book.TryGetReplies(line.Board, line.Player, out List<BookEntry>? replies, out _);
+            Square realSquare = OpeningBook.Transform(dev.Move, symmetry);
+            if (replies!.Exists(e => e.Move == new Move(dev.Move)))
+            {
+                stale.Add($"{line.Moves} ~{realSquare} (already a book move)");
+            }
+            else if (!line.Board.IsLegal(line.Player, realSquare))
+            {
+                stale.Add($"{line.Moves} ~{realSquare} (not legal)");
+            }
+            else if (!BookEntry.IsSearchOrigin(dev.Origin))
+            {
+                stale.Add($"{line.Moves} ~{realSquare} (origin {dev.Origin} is not searched)");
+            }
+            else if (dev.Effort.EngineVersion != OpeningBook.EngineVersion)
+            {
+                stale.Add($"{line.Moves} ~{realSquare} (v{dev.Effort.EngineVersion} != v{OpeningBook.EngineVersion})");
+            }
+            else if (BookTrimmer.IsUnsupportedProof(dev.Origin, dev.Effort, line.Board.EmptyCount - 1))
+            {
+                stale.Add($"{line.Moves} ~{realSquare} ({dev.Origin}, d{dev.Effort.DepthReached} < {line.Board.EmptyCount - 1}e)");
+            }
+        }
+
+        return stale;
+    }
+
+    public static IReadOnlyList<string> BeatingDeviations(OpeningBook book)
+    {
+        var beating = new List<string>();
+        foreach (BookLine line in BookTextFormat.Lines(book))
+        {
+            if (!book.TryGetDeviation(line.Board, line.Player, out BookDeviation dev, out OpeningBook.Symmetry symmetry))
+            {
+                continue;
+            }
+
+            book.TryGetReplies(line.Board, line.Player, out List<BookEntry>? replies, out _);
+            short best = replies!.Max(e => e.Value);
+            if (dev.Value > best)
+            {
+                Square realSquare = OpeningBook.Transform(dev.Move, symmetry);
+                beating.Add($"{line.Moves} ~{realSquare} ({dev.Value} > {best})");
+            }
+        }
+
+        return beating;
+    }
+
+    public static IReadOnlyList<string> MissingDeviations(OpeningBook book)
+    {
+        var missing = new List<string>();
+        foreach (BookLine line in BookTextFormat.Lines(book))
+        {
+            book.TryGetReplies(line.Board, line.Player, out List<BookEntry>? replies, out OpeningBook.Symmetry symmetry);
+            ulong inBook = 0;
+            foreach (BookEntry entry in replies!)
+            {
+                if (OpeningBook.Transform(entry.Move, symmetry).Square is { } sq)
+                {
+                    inBook |= sq.Bit;
+                }
+            }
+
+            if ((line.Board.LegalMoves(line.Player) & ~inBook) != 0
+                && !book.TryGetDeviation(line.Board, line.Player, out _, out _))
+            {
+                missing.Add(line.Moves);
+            }
+        }
+
+        return missing;
+    }
+
+    private static bool IsStaleDeviation(
+        Board board, Player player, OpeningBook.Symmetry symmetry, List<BookEntry> replies, BookDeviation dev)
+    {
+        Square realSquare = OpeningBook.Transform(dev.Move, symmetry);
+        return replies.Exists(e => e.Move == new Move(dev.Move))
+            || !board.IsLegal(player, realSquare)
+            || !BookEntry.IsSearchOrigin(dev.Origin)
+            || dev.Effort.EngineVersion != OpeningBook.EngineVersion
+            || BookTrimmer.IsUnsupportedProof(dev.Origin, dev.Effort, board.EmptyCount - 1);
     }
 
     public static IReadOnlyList<string> UnsupportedProofs(OpeningBook book)

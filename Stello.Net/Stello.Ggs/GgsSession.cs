@@ -66,7 +66,8 @@ public sealed class GgsSession : IAsyncDisposable
                 Path.Combine(dataFolder, LearnedBookFile),
                 learningLimits ?? LearningLimits,
                 () => Bot.Settings.LearningWorkers,
-                GgsSettings.LearningHashBits);
+                GgsSettings.LearningHashBits,
+                () => TimeSpan.FromMinutes(Math.Clamp(Bot.Settings.LearningBudgetMinutes, 0.1, 120)));
             _learning = learning;
             learning.Status += text => Note(text);
             learning.Progress += p => Bot.SetLearningStatus(

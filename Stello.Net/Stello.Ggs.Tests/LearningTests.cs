@@ -1,53 +1,59 @@
+using System.Diagnostics;
 using System.Numerics;
 using Stello.Engine;
 
 namespace Stello.Ggs.Tests;
 
-/// <summary>Book learning with the real engine (the native library): the searches run as the master book's were made.</summary>
+/// <summary>Book learning with the real engine (the native library): deviation-aware learning as the master book uses.</summary>
 public class LearningTests
 {
     private static readonly string ShippedBook = Path.Combine(AppContext.BaseDirectory, "Data", "opening-book.bin");
 
     [Fact]
-    public void Learning_a_game_searches_only_the_positions_it_added()
+    public void Unchanged_v3_book_with_deviations_needs_zero_searches()
     {
-        OpeningBook book = OpeningBook.Load(ShippedBook);
-        var learner = new BookLearner(book, new SearchEngine(), SearchLimits.FixedDepth(1), new Random(1));
-
-        // The master book has positions whose moves are all backed up; the whole-book evaluation would give each of
-        // them a dropout move.
-        Assert.True(learner.CountSearches() > 1000);
-        Assert.Equal(0, learner.CountSearches(addedOnly: true));
-
+        OpeningBook book = OpeningBook.CreateEmpty();
+        var setup = new BookLearner(book, new SearchEngine(12), SearchLimits.FixedDepth(2), new Random(1));
         (List<Move> moves, GameResult result) = LowestMoveGame();
-        learner.AddGame(moves, result);
-        Assert.InRange(learner.CountSearches(addedOnly: true), 2, 60);
+        setup.AddGame(moves, result);
+        setup.EvaluatePositionsInParallel(4, 12);
+        setup.Minimax();
+
+        // Reload via binary v3 and verify 0 searches are needed when unchanged.
+        using var ms = new MemoryStream();
+        book.Save(ms);
+        ms.Position = 0;
+        OpeningBook reloaded = OpeningBook.Load(ms);
+
+        var check = new BookLearner(reloaded, new SearchEngine(12), SearchLimits.FixedDepth(2), new Random(1));
+        Assert.Equal(0, check.CountSearches());
+        check.EvaluatePositionsInParallel(4, 12);
+        Assert.Equal(0, check.PositionsEvaluated);
     }
 
     [Fact]
-    public void Searching_in_parallel_finds_the_same_positions_as_one_engine()
+    public void Searching_in_parallel_matches_sequential_learning()
     {
         (List<Move> moves, GameResult result) = LowestMoveGame();
-        OpeningBook one = OpeningBook.Load(ShippedBook);
-        OpeningBook many = OpeningBook.Load(ShippedBook);
-        SearchLimits limits = SearchLimits.FixedDepth(4, useOpeningBook: false);
+        OpeningBook one = OpeningBook.CreateEmpty();
+        OpeningBook many = OpeningBook.CreateEmpty();
+        SearchLimits limits = SearchLimits.FixedDepth(3, useOpeningBook: false);
 
-        var sequential = new BookLearner(one, new SearchEngine(16), limits, new Random(1));
+        var sequential = new BookLearner(one, new SearchEngine(12), limits, new Random(1));
         sequential.AddGame(moves, result);
-        int toSearch = sequential.CountSearches();
         sequential.EvaluatePositions();
         sequential.Minimax();
 
-        var parallel = new BookLearner(many, new SearchEngine(16), limits, new Random(1));
+        var parallel = new BookLearner(many, new SearchEngine(12), limits, new Random(1));
         parallel.AddGame(moves, result);
-        Assert.Equal(toSearch, parallel.CountSearches());
         var reports = new List<int>();
-        parallel.EvaluatePositionsInParallel(8, 16, progress: new SyncProgress<BookLearningProgress>(p => reports.Add(p.PositionsEvaluated)));
+        parallel.EvaluatePositionsInParallel(4, 12, progress: new SyncProgress<BookLearningProgress>(p => reports.Add(p.PositionsEvaluated)));
         parallel.Minimax();
 
         Assert.Equal(sequential.PositionsEvaluated, parallel.PositionsEvaluated);
-        Assert.Equal(toSearch, reports.Max());
+        Assert.Equal(sequential.PositionsEvaluated, reports.Max());
         Assert.Equal(one.NodeCount, many.NodeCount);
+        Assert.Equal(one.PositionCount, many.PositionCount);
         Assert.Equal(0, parallel.CountSearches());
         Assert.Equal(0, sequential.CountSearches());
     }
@@ -104,13 +110,25 @@ public class LearningTests
         string folder = Path.Combine(Path.GetTempPath(), "stello-ggs-learn-" + Guid.NewGuid().ToString("N"));
         try
         {
-            OpeningBook shipped = OpeningBook.Load(ShippedBook);
-            int before = shipped.NodeCount;
-            var holder = new GgsBookHolder(shipped);
+            // Seed a small v3 book with deviations so learning only searches the new game + scoped DOE.
+            OpeningBook seed = OpeningBook.CreateEmpty();
+            var init = new BookLearner(seed, new SearchEngine(12), SearchLimits.FixedDepth(2), new Random(1));
+            init.AddGame(GameRecordFormat.Parse("d3 c5 f6").PlayedMoves.ToList(), GameResult.BlackWins);
+            init.EvaluatePositionsInParallel(2, 12);
+            init.Minimax();
+
+            int before = seed.NodeCount;
+            var holder = new GgsBookHolder(seed);
             string bookPath = Path.Combine(folder, "book.bin");
             var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var progress = new List<GgsLearningProgress>();
-            await using (var learning = new GgsLearning(holder, bookPath, () => SearchLimits.FixedDepth(4, useOpeningBook: false), () => 4, 16))
+            await using (var learning = new GgsLearning(
+                holder,
+                bookPath,
+                () => SearchLimits.FixedDepth(3, useOpeningBook: false),
+                () => 4,
+                12,
+                () => TimeSpan.FromMinutes(1)))
             {
                 learning.Progress += p =>
                 {
@@ -128,17 +146,59 @@ public class LearningTests
 
             OpeningBook learned = holder.Book!;
             GgsLearningProgress last = progress[^1];
-            Assert.NotSame(shipped, learned);
+            Assert.NotSame(seed, learned);
             Assert.True(learned.NodeCount > before);
             Assert.Equal(learned.NodeCount, OpeningBook.Load(bookPath).NodeCount);
-            var check = new BookLearner(learned, new SearchEngine(), SearchLimits.FixedDepth(1), new Random(1));
-            Assert.Equal(0, check.CountSearches(addedOnly: true));
-            // The game's moves, and a dropout move from every search but the one of the leaf (its value only).
-            Assert.Equal(OpeningBook.Load(ShippedBook).NodeCount + CountNewMoves() + last.ToSearch - 1, learned.NodeCount);
+            var check = new BookLearner(learned, new SearchEngine(12), SearchLimits.FixedDepth(1), new Random(1));
+            Assert.Equal(0, check.CountSearches());
 
             Assert.Equal(".40", last.GameId);
-            Assert.True(last.ToSearch > 0);
+            Assert.True(last.Searched > 0);
             Assert.Equal(last.ToSearch, last.Searched);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Learning_hold_time_stays_within_budget_plus_one_search()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "stello-ggs-budget-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            OpeningBook seed = OpeningBook.CreateEmpty();
+            var holder = new GgsBookHolder(seed);
+            string bookPath = Path.Combine(folder, "book.bin");
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            TimeSpan perSearch = TimeSpan.FromMilliseconds(250);
+            TimeSpan budget = TimeSpan.FromMilliseconds(500);
+            var sw = Stopwatch.StartNew();
+
+            await using (var learning = new GgsLearning(
+                holder,
+                bookPath,
+                () => SearchLimits.TimePerMove(perSearch, useOpeningBook: false, hashBits: 12),
+                () => 2,
+                12,
+                () => budget))
+            {
+                learning.Idle += () => idle.TrySetResult();
+                Assert.True(learning.Enqueue(Record(".44")));
+                await idle.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+
+            sw.Stop();
+            // Hold must stay within budget + 1 search (plus generous OS scheduling slack for CI/load).
+            Assert.True(sw.Elapsed < budget + perSearch + TimeSpan.FromSeconds(2),
+                $"Expected hold time <= budget + 1 search, actual {sw.Elapsed.TotalSeconds:0.00} s.");
+            Assert.NotSame(seed, holder.Book);
+            Assert.True(File.Exists(bookPath));
         }
         finally
         {
@@ -158,14 +218,13 @@ public class LearningTests
         Assert.False(GgsLearning.CanLearn(Record(".43") with { Type = random }));
     }
 
-    // The moves the lowest-move game adds to the shipped book.
-    private static int CountNewMoves()
+    [Fact]
+    public void Shipped_book_loads_cleanly()
     {
         OpeningBook book = OpeningBook.Load(ShippedBook);
-        int before = book.NodeCount;
-        (List<Move> moves, GameResult result) = LowestMoveGame();
-        new BookLearner(book, new SearchEngine(), SearchLimits.FixedDepth(1), new Random(1)).AddGame(moves, result);
-        return book.NodeCount - before;
+        Assert.Equal(10_010, book.PositionCount);
+        var check = new BookLearner(book, new SearchEngine(12), SearchLimits.FixedDepth(1), new Random(1));
+        Assert.Equal(0, check.CountSearches());
     }
 
     // A whole game in which each side plays its lowest legal square: it leaves the book within a few moves.

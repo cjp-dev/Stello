@@ -23,14 +23,16 @@ public sealed class OpeningBook
     /// Stello 2.0, whose heuristic values are in 1/100 disc: 3 the first 2.0 release, 4 with the phase 5 search
     /// (docs chapters 22 and 23). Version 5 is Stello 5.0 (C++ search, egaroucid16 + mobility evaluation).
     /// Version 6 is Stello 6.0 (Phase 2–5 speed/search/endgame + Tier 2 stello16 + 2D mobility evaluation).
+    /// Version 7 is Stello 7.0 (Phase 1–5 engine speed, search, linear P5.1 evaluation, SP04, and format v3 deviations).
     /// </summary>
-    internal const int EngineVersion = 6;
+    internal const int EngineVersion = 7;
 
     internal const Player RootPlayer = Player.White;
 
     private static readonly Square[] FirstMoves = [Square.Parse("d3"), Square.Parse("c4"), Square.Parse("f5"), Square.Parse("e6")];
 
     private readonly Dictionary<BookKey, List<BookEntry>> _positions = [];
+    private readonly Dictionary<BookKey, BookDeviation> _deviations = [];
 
     private OpeningBook()
     {
@@ -53,6 +55,9 @@ public sealed class OpeningBook
 
     /// <summary>The number of positions with book moves.</summary>
     public int PositionCount => _positions.Count;
+
+    /// <summary>The number of positions with a recorded best unbooked move (deviation).</summary>
+    internal int DeviationCount => _deviations.Count;
 
     /// <summary>A book without any lines, to be filled by book learning.</summary>
     public static OpeningBook CreateEmpty() => new();
@@ -146,6 +151,110 @@ public sealed class OpeningBook
         }
 
         return replies;
+    }
+
+    internal bool TryGetDeviation(BookKey key, out BookDeviation deviation) =>
+        _deviations.TryGetValue(key, out deviation);
+
+    internal bool TryGetDeviation(Board board, Player player, out BookDeviation deviation, out Symmetry symmetry)
+    {
+        (BookKey key, symmetry) = Canonical(board, player);
+        return _deviations.TryGetValue(key, out deviation);
+    }
+
+    internal void SetDeviation(BookKey key, BookDeviation deviation)
+    {
+        if (!_positions.TryGetValue(key, out List<BookEntry>? replies))
+        {
+            throw new InvalidOperationException("Cannot set a deviation on a position that is not in the book.");
+        }
+
+        if (!BookEntry.IsSearchOrigin(deviation.Origin))
+        {
+            throw new InvalidOperationException("A deviation must have a searched origin (Heuristic, WinLossDraw, or Exact).");
+        }
+
+        if (replies.Exists(e => e.Move == new Move(deviation.Move)))
+        {
+            throw new InvalidOperationException("A deviation move cannot already be a book move.");
+        }
+
+        _deviations[key] = deviation;
+    }
+
+    internal void SetDeviation(Board board, Player player, Square move, short value, BookOrigin origin, BookEffort effort)
+    {
+        (BookKey key, Symmetry symmetry) = Canonical(board, player);
+        SetDeviation(key, new BookDeviation(Transform(move, symmetry), value, origin, effort));
+    }
+
+    internal void ClearDeviation(BookKey key) => _deviations.Remove(key);
+
+    internal void ClearDeviation(Board board, Player player) => _deviations.Remove(Canonical(board, player).Key);
+
+    /// <summary>
+    /// Drops a position's deviation only when its own move becomes a book move; adding any other move keeps it valid.
+    /// </summary>
+    internal void InvalidateDeviationIfBooked(BookKey key, Move canonicalMove)
+    {
+        if (_deviations.TryGetValue(key, out BookDeviation dev) && new Move(dev.Move) == canonicalMove)
+        {
+            _deviations.Remove(key);
+        }
+    }
+
+    internal bool AddReply(BookKey key, BookEntry entry)
+    {
+        if (!_positions.TryGetValue(key, out List<BookEntry>? replies))
+        {
+            throw new InvalidOperationException("Cannot add a reply to a position that is not in the book.");
+        }
+
+        if (replies.Exists(e => e.Move == entry.Move))
+        {
+            return false;
+        }
+
+        replies.Add(entry);
+        InvalidateDeviationIfBooked(key, entry.Move);
+        return true;
+    }
+
+    internal bool AddReply(Board board, Player player, BookEntry entry) =>
+        AddReply(Canonical(board, player).Key, entry);
+
+    internal bool HasCurrentDeviation(BookKey key, Board board, Player player, Symmetry symmetry)
+    {
+        if (!_positions.TryGetValue(key, out List<BookEntry>? replies))
+        {
+            return false;
+        }
+
+        ulong inBook = 0;
+        foreach (BookEntry entry in replies)
+        {
+            if (Transform(entry.Move, symmetry).Square is { } sq)
+            {
+                inBook |= sq.Bit;
+            }
+        }
+
+        ulong unbooked = board.LegalMoves(player) & ~inBook;
+        if (unbooked == 0)
+        {
+            return true;
+        }
+
+        if (!_deviations.TryGetValue(key, out BookDeviation dev))
+        {
+            return false;
+        }
+
+        Square realSquare = Transform(dev.Move, symmetry);
+        return BookEntry.IsSearchOrigin(dev.Origin)
+            && dev.Effort.EngineVersion == EngineVersion
+            && !BookTrimmer.IsUnsupportedProof(dev.Origin, dev.Effort, board.EmptyCount - 1)
+            && (unbooked & realSquare.Bit) != 0;
     }
 
     /// <summary>Maps a move between the board and the book's frame (both ways, as every symmetry is its own inverse).</summary>

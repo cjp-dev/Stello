@@ -87,7 +87,8 @@ public class BookLearnerTests
         game.Play(Square.InMask(game.Board.LegalMoves(Player.White)).First());
         OpeningBook book = OpeningBook.CreateEmpty();
 
-        Learner(book).AddGame(game.PlayedMoves.ToList(), GameResult.WhiteWins);
+        Learner(book, new BookLearningOptions(MaxGamePly: 56, MaxPliesAfterBookExit: null))
+            .AddGame(game.PlayedMoves.ToList(), GameResult.WhiteWins);
 
         Assert.Equal(game.Ply - 1, book.NodeCount);
         Board beforePass = TestGames.Play(TestGames.BlackMustPass).Board;
@@ -114,7 +115,40 @@ public class BookLearnerTests
     }
 
     [Fact]
-    public void EvaluatePositions_SearchesLeavesAndAddsTheBestMoveNotInTheBook()
+    public void AddGame_RespectsMaxPlyAndMaxPliesAfterBookExit()
+    {
+        var game = new Game();
+        game.Play(Square.Parse("d3"));
+        while (game.Ply < 10 && !game.IsGameOver)
+        {
+            if (game.MustPass)
+            {
+                game.Pass();
+            }
+            else
+            {
+                ulong legal = game.Board.LegalMoves(game.ToMove);
+                game.Play(new Square(System.Numerics.BitOperations.TrailingZeroCount(legal)));
+            }
+        }
+
+        OpeningBook bookExitCap = OpeningBook.CreateEmpty();
+        var exitLimited = new BookLearner(
+            bookExitCap, new SearchEngine(10), Quick, new Random(0),
+            new BookLearningOptions(MaxGamePly: 36, MaxPliesAfterBookExit: 3));
+        exitLimited.AddGame(game.PlayedMoves.ToList(), GameResult.BlackWins);
+        Assert.Equal(3, bookExitCap.NodeCount);
+
+        OpeningBook bookPlyCap = OpeningBook.CreateEmpty();
+        var plyLimited = new BookLearner(
+            bookPlyCap, new SearchEngine(10), Quick, new Random(0),
+            new BookLearningOptions(MaxGamePly: 5, MaxPliesAfterBookExit: null));
+        plyLimited.AddGame(game.PlayedMoves.ToList(), GameResult.BlackWins);
+        Assert.Equal(5, bookPlyCap.NodeCount);
+    }
+
+    [Fact]
+    public void EvaluatePositions_SearchesLeavesAndDeviations_AndUnchangedBookNeedsZeroSearches()
     {
         OpeningBook book = OpeningBook.CreateEmpty();
         BookLearner learner = Learner(book);
@@ -122,108 +156,129 @@ public class BookLearnerTests
 
         learner.EvaluatePositions();
 
-        // f6 is searched, then the best black move except f6 and the best white move except c5 are added.
-        Assert.Equal(3, learner.PositionsEvaluated);
-        Assert.Equal(4, book.NodeCount);
-        Assert.Equal(2, BookTestData.Replies(book, "d3").Count);
-        List<(Move Move, BookEntry Entry)> afterC5 = BookTestData.Replies(book, "d3 c5");
-        Assert.Equal(2, afterC5.Count);
-        Assert.All(afterC5, reply => Assert.True(reply.Entry.IsSearched));
-        Assert.All(afterC5, reply => Assert.Equal(new BookEffort(EffortKind.Depth, 1, 1, OpeningBook.EngineVersion), reply.Entry.Effort));
-        Assert.Equal(BookOrigin.BackedUp, BookTestData.Replies(book, "d3")[0].Entry.Origin);
-        Assert.NotEqual(Win, afterC5[0].Entry.Value);
+        Assert.True(learner.PositionsEvaluated >= 3);
+        Assert.Empty(BookAnalysis.StaleDeviations(book));
+        Assert.Empty(BookAnalysis.BeatingDeviations(book));
+        Assert.Empty(BookAnalysis.MissingDeviations(book));
+        Assert.True(BookAnalysis.Consistency(book).IsConsistent);
 
+        // A second evaluation on the unchanged book with valid deviations needs 0 searches.
+        int evaluatedBefore = learner.PositionsEvaluated;
+        int nodesBefore = book.NodeCount;
+        Assert.Equal(0, learner.CountSearches());
         learner.EvaluatePositions();
+        Assert.Equal(evaluatedBefore, learner.PositionsEvaluated);
+        Assert.Equal(nodesBefore, book.NodeCount);
 
-        Assert.Equal(3, learner.PositionsEvaluated);
-        Assert.Equal(4, book.NodeCount);
+        // A fresh learner on the same unchanged book also needs 0 searches.
+        BookLearner fresh = Learner(book);
+        Assert.Equal(0, fresh.CountSearches());
+        fresh.EvaluatePositions();
+        Assert.Equal(0, fresh.PositionsEvaluated);
     }
 
     [Fact]
-    public void EvaluatePositionsInParallel_FindsWhatEvaluatePositionsFinds()
+    public void EvaluatePositionsInParallel_IsTextIdenticalToSequentialAtFixedDepth()
     {
+        var opts = new BookLearningOptions(MaxGamePly: 36, MaxPliesAfterBookExit: 10, MaxDoeExpansions: 4, DoeWaveSize: 4);
+        SearchLimits limits = SearchLimits.FixedDepth(2);
+
         OpeningBook one = OpeningBook.CreateEmpty();
-        BookLearner sequential = Learner(one);
+        var sequential = new BookLearner(one, new SearchEngine(hashBits: 12), limits, new Random(0), opts);
         sequential.AddGame(Moves("d3 c5 f6 f5 e6 e3"), GameResult.BlackWins);
         sequential.EvaluatePositions();
         sequential.Minimax();
 
         OpeningBook many = OpeningBook.CreateEmpty();
-        BookLearner parallel = Learner(many);
+        var parallel = new BookLearner(many, new SearchEngine(hashBits: 12), limits, new Random(0), opts);
         parallel.AddGame(Moves("d3 c5 f6 f5 e6 e3"), GameResult.BlackWins);
-        Assert.Equal(6, parallel.CountSearches());
-        parallel.EvaluatePositionsInParallel(workers: 3, hashBits: 12);
+        parallel.EvaluatePositionsInParallel(workers: 4, hashBits: 12);
         parallel.Minimax();
 
-        // The same moves, values, origins and efforts (each search at depth 1 is independent of the hash table).
         Assert.Equal(sequential.PositionsEvaluated, parallel.PositionsEvaluated);
-        Assert.Equal(Text(one), Text(many));
+        Assert.Equal(BookTestData.WriteText(one), BookTestData.WriteText(many));
         Assert.Equal(0, parallel.CountSearches());
-
-        static string Text(OpeningBook book)
-        {
-            using var writer = new StringWriter();
-            BookTextFormat.Write(book, writer);
-            return writer.ToString();
-        }
+        Assert.Empty(BookAnalysis.BeatingDeviations(many));
+        Assert.Empty(BookAnalysis.StaleDeviations(many));
     }
 
     [Fact]
-    public void EvaluatePositionsInParallel_AddedOnlyLeavesTheRestOfTheBook()
+    public void Learn_LostScriptedLineMakesBookChooseDifferentMoveAtOrBeforeDecisivePosition()
     {
-        // The root gets a dropout move x; a game through x makes it a backed-up move, so the root's moves are all
-        // backed up and a whole-book evaluation would give it another dropout move.
+        // Start with a book that plays the weak move e3 at d3 (e3 is far worse than c5 at depth 4).
+        // After a scripted loss along d3 e3 f4 c3, learning must promote c5 (or c3) ahead of e3 so d3 changes move.
+        OpeningBook book = BookTestData.ReadText(BookTextFormat.FirstLine + "\nd3 e3:100:H:1ply:d1:v1\n");
+        Assert.True(book.TryGetMove(OpeningBook.RootBoard, OpeningBook.RootPlayer, new Random(0), out BookMove beforeMove));
+        Assert.Equal(Square.Parse("e3"), beforeMove.Square);
+
+        var learner = new BookLearner(
+            book,
+            new SearchEngine(hashBits: 12),
+            SearchLimits.FixedDepth(4),
+            new Random(0),
+            new BookLearningOptions(MaxGamePly: 36, MaxPliesAfterBookExit: 8, MaxDoeExpansions: 4));
+
+        learner.AddGame(Moves("d3 e3 f4 c3"), GameResult.BlackWins);
+        learner.EvaluatePositionsInParallel(workers: 2, hashBits: 12);
+        learner.Minimax();
+
+        Assert.True(book.TryGetMove(OpeningBook.RootBoard, OpeningBook.RootPlayer, new Random(0), out BookMove afterMove));
+        Assert.NotEqual(Square.Parse("e3"), afterMove.Square);
+        Assert.Empty(BookAnalysis.BeatingDeviations(book));
+        Assert.Empty(BookAnalysis.StaleDeviations(book));
+        Assert.True(BookAnalysis.Consistency(book).IsConsistent);
+    }
+
+    [Fact]
+    public void Learn_DeviationsSurviveRoundTripAndTrim()
+    {
         OpeningBook book = OpeningBook.CreateEmpty();
-        BookLearner learner = Learner(book);
-        learner.AddGame(Moves("d3 c5 f6"), GameResult.BlackWins);
-        learner.EvaluatePositionsInParallel(2, 12);
+        var learner = new BookLearner(
+            book,
+            new SearchEngine(hashBits: 12),
+            SearchLimits.FixedDepth(2),
+            new Random(0),
+            new BookLearningOptions(MaxGamePly: 36, MaxPliesAfterBookExit: 8, MaxDoeExpansions: 2));
+
+        learner.AddGame(Moves("d3 c5 f6 f5 e6"), GameResult.BlackWins);
+        learner.EvaluatePositionsInParallel(workers: 2, hashBits: 12);
         learner.Minimax();
-        string x = BookTestData.Replies(book, "d3").Select(r => r.Move.ToString()).Single(m => m != "c5");
-        learner.AddGame(Moves(Extend("d3 " + x)), GameResult.WhiteWins);
-        learner.EvaluatePositionsInParallel(2, 12);
-        learner.Minimax();
-        Assert.All(BookTestData.Replies(book, "d3"), reply => Assert.Equal(BookOrigin.BackedUp, reply.Entry.Origin));
 
-        BookLearner next = Learner(book);
-        int rest = next.CountSearches();
-        Assert.True(rest >= 1);
-        Assert.Equal(0, next.CountSearches(addedOnly: true));
+        Assert.True(book.DeviationCount > 0);
 
-        next.AddGame(Moves(Extend("d3 c5 f6")), GameResult.BlackWins);
-        int added = next.CountSearches(addedOnly: true);
-        Assert.Equal(2, added);
-        Assert.Equal(rest + added, next.CountSearches());
+        // Text and binary round-trip preserve all deviations identically.
+        string text = BookTestData.WriteText(book);
+        OpeningBook fromText = BookTestData.ReadText(text);
+        OpeningBook fromBinary = OpeningBook.Load(new MemoryStream(BookTestData.WriteBinary(book)));
+        Assert.Equal(text, BookTestData.WriteText(fromText));
+        Assert.Equal(text, BookTestData.WriteText(fromBinary));
 
-        next.EvaluatePositionsInParallel(2, 12, addedOnly: true);
-        Assert.Equal(added, next.PositionsEvaluated);
-        Assert.Equal(0, next.CountSearches(addedOnly: true));
-        Assert.Equal(rest, next.CountSearches());
-
-        // The moves plus the lowest legal reply.
-        static string Extend(string moves)
-        {
-            Game game = GameRecordFormat.Parse(moves);
-            ulong legal = game.Board.LegalMoves(game.ToMove);
-            return moves + " " + new Square(System.Numerics.BitOperations.TrailingZeroCount(legal));
-        }
+        // Trim preserves deviations on kept positions.
+        OpeningBook trimmed = BookTrimmer.Trim(fromBinary, heroLoss: 100, oppLoss: null, maxPly: 30).Book;
+        Assert.True(trimmed.DeviationCount > 0);
+        Assert.Empty(BookAnalysis.StaleDeviations(trimmed));
+        Assert.True(BookAnalysis.Consistency(trimmed).IsConsistent);
     }
 
     [Fact]
     public void EvaluatePositions_SearchesATransposedPositionOnce()
     {
         (string first, string second, string next) = Transposition();
+        var opts = new BookLearningOptions(MaxGamePly: 56, MaxPliesAfterBookExit: null, MaxDoeExpansions: 0);
         OpeningBook book = OpeningBook.CreateEmpty();
-        BookLearner learner = Learner(book);
+        BookLearner learner = Learner(book, opts);
         learner.AddGame(Moves($"{first} {next}"), GameResult.BlackWins);
         learner.EvaluatePositions();
-        int searched = learner.PositionsEvaluated;
+        Assert.Equal(0, learner.CountSearches());
 
         learner.AddGame(Moves($"{second} {next}"), GameResult.BlackWins);
-        learner.EvaluatePositions();
 
-        // Only the positions on the new move order before the shared position are new.
+        // Only the new positions on the second move order before the shared transposition need deviation searches;
+        // the shared leaf after `next` is already searched and not re-queued.
         int newPositions = Moves(second).Count - 1 - Moves(first).Zip(Moves(second)).TakeWhile(p => p.First == p.Second).Count();
-        Assert.Equal(searched + newPositions, learner.PositionsEvaluated);
+        Assert.InRange(learner.CountSearches(), newPositions, newPositions + 1);
+        learner.EvaluatePositions();
+        Assert.Equal(0, learner.CountSearches());
     }
 
     [Fact]
@@ -248,6 +303,39 @@ public class BookLearnerTests
     }
 
     [Fact]
+    public void Minimax_RunAndPromoteBeatingDeviations_PromotesBottomUpWithoutFalseShallowPromotion()
+    {
+        // Deep blunder at ply 3 (d3 c5 f6):
+        //   d3: reply c5 (backed up), deviation e3:+10
+        //   d3 c5: reply f6 (backed up), deviation e6:-500
+        //   d3 c5 f6: reply f5:-1000 (blunder!), deviation e6:+50 (fixes the blunder!)
+        // Without bottom-up promotion, backing up f5:-1000 would make d3 c5 = +1000 -> d3 = -1000,
+        // causing d3's deviation e3:+10 to falsely promote!
+        // With bottom-up promotion, d3 c5 f6 promotes e6:+50 -> d3 c5 gets -50 -> d3 gets +50 ->
+        // d3's deviation e3:+10 does NOT beat +50 and stays a deviation.
+        OpeningBook book = BookTestData.ReadText(
+            BookTextFormat.FirstLine + "\n" +
+            "d3 c5:0:B ~e3:10:H:1ply:d1:v1\n" +
+            "d3c5 f6:0:B ~d6:-500:H:1ply:d1:v1\n" +
+            "d3c5f6 f5:-1000:H:1ply:d1:v1 ~e3:50:H:1ply:d1:v1\n");
+
+        var promotedKeys = new HashSet<BookKey>();
+        int promoted = BookMinimax.RunAndPromoteBeatingDeviations(book, promotedKeys);
+
+        Assert.Equal(1, promoted);
+        Assert.Single(promotedKeys);
+        // Deep position promoted e3:+50.
+        Assert.Contains(BookTestData.Replies(book, "d3 c5 f6"), r => r.Move.ToString() == "e3" && r.Entry.Value == 50);
+        // Shallow position d3 kept c5:+50 and did NOT falsely promote e3:+10!
+        (Move d3Move, BookEntry d3Entry) = Assert.Single(BookTestData.Replies(book, "d3"));
+        Assert.Equal("c5", d3Move.ToString());
+        Assert.Equal(50, d3Entry.Value);
+        Assert.True(book.TryGetDeviation(OpeningBook.Canonical(OpeningBook.RootBoard, OpeningBook.RootPlayer).Key, out BookDeviation d3Dev));
+        Assert.Equal(Square.Parse("e3"), d3Dev.Move);
+        Assert.Empty(BookAnalysis.BeatingDeviations(book));
+    }
+
+    [Fact]
     public void Minimax_BacksUpThroughATranspositionToBothMoveOrders()
     {
         (string first, string second, string next) = Transposition();
@@ -263,30 +351,6 @@ public class BookLearnerTests
         string[] secondMoves = second.Split(' ');
         Assert.Equal(-50, Entry(book, string.Join(' ', firstMoves[..^1]), firstMoves[^1]).Value);
         Assert.Equal(-50, Entry(book, string.Join(' ', secondMoves[..^1]), secondMoves[^1]).Value);
-    }
-
-    [Fact]
-    public void Learning_WorkedExampleOfChapter12()
-    {
-        OpeningBook book = OpeningBook.CreateEmpty();
-        var learner = new BookLearner(book, new SearchEngine(hashBits: 12), SearchLimits.FixedDepth(4), new Random(0));
-        learner.AddGame(Moves("d3 c5 f6 f5 e6"), GameResult.BlackWins);
-        Assert.Equal(4, book.NodeCount);
-
-        learner.EvaluatePositions();
-
-        Assert.Equal(5, learner.PositionsEvaluated);
-        Assert.Equal(8, book.NodeCount);
-        Assert.Equal(-143, Entry(book, "d3", "c5").Value);
-        Assert.Equal(43, Entry(book, "d3", "e3").Value);
-
-        learner.Minimax();
-
-        Assert.Equal(["e3", "c5"], BookTestData.Replies(book, "d3").Select(r => r.Move.ToString()));
-        Assert.Equal([("e6", 143), ("f6", -31)], BookTestData.Replies(book, "d3 c5").Select(r => (r.Move.ToString(), (int)r.Entry.Value)));
-
-        learner.AddGame(Moves("f5 d6 c3 d3 c4"), GameResult.BlackWins);
-        Assert.Equal(8, book.NodeCount);
     }
 
     [Fact]
@@ -318,7 +382,7 @@ public class BookLearnerTests
             learner.SelfPlay(null, cancel.Token, (_, _) => cancel.Cancel()));
 
         Assert.Equal(1, learner.GamesPlayed);
-        Assert.True(book.NodeCount > 40);
+        Assert.True(book.NodeCount >= 10);
         Assert.True(checkpoints >= 2);
     }
 
@@ -333,6 +397,7 @@ public class BookLearnerTests
         OpeningBook loaded = OpeningBook.Load(new MemoryStream(BookTestData.WriteBinary(book)));
 
         Assert.Equal(book.NodeCount, loaded.NodeCount);
+        Assert.Equal(book.DeviationCount, loaded.DeviationCount);
         Assert.Equal(BookTestData.WriteText(book), BookTestData.WriteText(loaded));
     }
 
@@ -374,7 +439,8 @@ public class BookLearnerTests
         Assert.Equal(baselineNodes, book.NodeCount);
     }
 
-    private static BookLearner Learner(OpeningBook book) => new(book, new SearchEngine(hashBits: 12), Quick, new Random(0));
+    private static BookLearner Learner(OpeningBook book, BookLearningOptions? options = null) =>
+        new(book, new SearchEngine(hashBits: 12), Quick, new Random(0), options ?? BookLearningOptions.Default);
 
     private static List<Move> Moves(string text) => BookTestData.Moves(text);
 

@@ -19,19 +19,19 @@ public sealed class GgsBookHolder(OpeningBook? book)
 public sealed record GgsLearningProgress(string GameId, int Searched, int ToSearch, int Queued);
 
 /// <summary>
-/// Learns from finished standard games between matches, like the desktop app's Book → Evaluate Book: on a copy of the
-/// book it adds the game (BookLearner.AddGame), searches the positions the game added (the new leaf and, in each new
-/// position, the best move not yet in the book) and backs the values up (Minimax), then saves the copy and plays from
-/// it. The rest of the book is left as the book tool made it. Adding a game without searching
-/// would make Stello repeat the moves of the side that lost. The searches run as the master book's were made (book tool
-/// <c>recalc</c>): several positions at once, each on its own engine with one thread. The bot takes no new games while
-/// games are learned; should a match start anyway, it pauses learning, and the game is learned again afterwards.
+/// Learns from finished standard games between matches using the unified deviation-aware book learner: on a copy of the
+/// book it adds the game (BookLearner.AddGame), searches unsearched leaves and missing/stale deviations, backs values up,
+/// and runs a budgeted Lincke DOE step on the learned line and changed positions, then saves the copy and plays from it.
+/// The searches run as the master book's were made (book tool <c>recalc</c>): several positions at once, each on its own
+/// engine with one thread. The bot takes no new games while games are learned; should a match start anyway, it pauses
+/// learning, and the game is learned again afterwards.
 /// </summary>
 public sealed class GgsLearning : IAsyncDisposable
 {
     private readonly GgsBookHolder _holder;
     private readonly Func<SearchLimits> _limits;
     private readonly Func<int> _workers;
+    private readonly Func<TimeSpan> _budget;
     private readonly int _hashBits;
     private readonly Channel<GgsGameRecord> _queue = Channel.CreateUnbounded<GgsGameRecord>();
     private readonly LinkedList<GgsGameRecord> _retry = [];
@@ -46,13 +46,21 @@ public sealed class GgsLearning : IAsyncDisposable
     /// <param name="limits">The search for each new position (the master book: 60 s, one thread).</param>
     /// <param name="workers">How many positions are searched at once.</param>
     /// <param name="hashBits">Hash table size of each learning engine.</param>
-    public GgsLearning(GgsBookHolder holder, string bookPath, Func<SearchLimits> limits, Func<int> workers, int hashBits)
+    /// <param name="budget">Time budget per learned game (default 3 min).</param>
+    public GgsLearning(
+        GgsBookHolder holder,
+        string bookPath,
+        Func<SearchLimits> limits,
+        Func<int> workers,
+        int hashBits,
+        Func<TimeSpan>? budget = null)
     {
         _holder = holder;
         BookPath = bookPath;
         _limits = limits;
         _workers = workers;
         _hashBits = hashBits;
+        _budget = budget ?? (() => TimeSpan.FromMinutes(3));
         _worker = Task.Run(RunAsync);
     }
 
@@ -282,27 +290,25 @@ public sealed class GgsLearning : IAsyncDisposable
         };
 
         SearchLimits limits = _limits();
+        TimeSpan gameBudget = _budget();
         var learner = new BookLearner(copy, new SearchEngine(_hashBits), limits, new Random());
         learner.AddGame([.. game.Moves.Select(m => m.Move)], result);
-        if (copy.NodeCount == before)
+        int toSearch = learner.CountSearches();
+        if (copy.NodeCount == before && toSearch == 0)
         {
             Status?.Invoke($"Book learning: {game.Id} added no new positions.");
             return;
         }
 
-        int toSearch = learner.CountSearches(addedOnly: true);
         int workers = Math.Max(1, _workers());
-        int rounds = (toSearch + workers - 1) / Math.Max(1, workers);
-        string estimate = limits.Mode == TimeControlMode.TimePerMove
-            ? $", at most about {Math.Ceiling(rounds * limits.Time.TotalMinutes):0} min"
-            : "";
-        Status?.Invoke($"Book learning: {game.Id} added {copy.NodeCount - before} moves; searching {toSearch} positions, "
-            + $"{workers} at a time{estimate}. New games wait until the book is updated.");
+        string budgetText = gameBudget > TimeSpan.Zero ? $", budget {gameBudget.TotalMinutes:0.#} min" : "";
+        Status?.Invoke($"Book learning: {game.Id} added {copy.NodeCount - before} moves; searching {toSearch} initial positions, "
+            + $"{workers} at a time{budgetText}. New games wait until the book is updated.");
         int queued = _queue.Reader.Count + _retry.Count;
         Progress?.Invoke(new GgsLearningProgress(game.Id, 0, toSearch, queued));
         var progress = new SyncProgress<BookLearningProgress>(p =>
-            Progress?.Invoke(new GgsLearningProgress(game.Id, Math.Min(p.PositionsEvaluated, toSearch), toSearch, queued)));
-        learner.EvaluatePositionsInParallel(workers, _hashBits, addedOnly: true, progress, cancellationToken);
+            Progress?.Invoke(new GgsLearningProgress(game.Id, p.PositionsEvaluated, Math.Max(toSearch, p.PositionsEvaluated), queued)));
+        learner.EvaluatePositionsInParallel(workers, _hashBits, budget: gameBudget, progress: progress, cancellationToken: cancellationToken);
         learner.Minimax();
 
         string temp = BookPath + ".tmp";

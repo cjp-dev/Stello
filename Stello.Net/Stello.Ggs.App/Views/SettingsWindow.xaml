@@ -47,7 +47,7 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Threads" />
                     <TextBox Grid.Column="1" Text="{Binding Threads}" ToolTip="Search threads; in a synchro match each game gets half" />
@@ -61,6 +61,8 @@
                     <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding LearningSecondsPerMove}" ToolTip="One thread per position; the master book was made with 60 s" />
                     <TextBlock Grid.Row="6" Text="Positions learned at once" />
                     <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding LearningWorkers}" ToolTip="Engines searching at the same time, one thread each (default: half the logical processors)" />
+                    <TextBlock Grid.Row="7" Text="Learning budget per game (min)" />
+                    <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding LearningBudgetMinutes}" ToolTip="Time budget per learned game (default 3 min; hold stays within budget plus one search)" />
                 </Grid>
             </GroupBox>
         </StackPanel>

@@ -33,7 +33,39 @@ public class BookExpanderTests
         Assert.Equal("d3c5", steps[1].Line);
 
         Assert.Equal(2, book.PositionCount);
-        Assert.True(BookTestData.Replies(book, "d3 c5").Count >= 2);
+        (Board c5Board, Player c5Player) = BookTextFormat.Replay("d3c5");
+        Assert.Single(BookTestData.Replies(book, "d3 c5"));
+        Assert.True(book.TryGetDeviation(c5Board, c5Player, out _ , out _));
+        Assert.Empty(expander.PendingDeviations);
+        Assert.True(BookAnalysis.Consistency(book).IsConsistent);
+    }
+
+    [Fact]
+    public void Run_PromotesStoredDeviationAndQueuesNextDeviation()
+    {
+        // At d3 (ply 1): c5 (+500) is already a book move; ~c3 (+490, loss 10) is a close stored deviation, while e3 is much weaker.
+        // Expanding should promote ~c3 into a book move, expand d3c3, and queue d3 for its next deviation (e3).
+        int v = OpeningBook.EngineVersion;
+        OpeningBook book = BookTestData.ReadText(Header + $"""
+            d3 c5:500:B ~c3:490:H:2ply:d2:v{v}
+            d3c5 f6:-500:H:2ply:d2:v{v}
+            """);
+
+        var expander = new BookExpander(
+            book,
+            SearchLimits.FixedDepth(2),
+            omega: 50,
+            maxPly: 6,
+            maxPositions: 3,
+            workers: 1,
+            hashBits: 10);
+
+        expander.Run(null, null, 0, CancellationToken.None);
+
+        Assert.Equal(3, book.PositionCount);
+        Assert.Contains(BookTestData.Replies(book, "d3"), r => r.Move.ToString() == "c3");
+        Assert.True(book.TryGetDeviation(OpeningBook.RootBoard, OpeningBook.RootPlayer, out BookDeviation nextDev, out OpeningBook.Symmetry sym));
+        Assert.Equal(Square.Parse("e3"), OpeningBook.Transform(nextDev.Move, sym));
         Assert.Empty(expander.PendingDeviations);
         Assert.True(BookAnalysis.Consistency(book).IsConsistent);
     }
@@ -130,7 +162,8 @@ public class BookExpanderTests
         Assert.Equal(2, steps.Count);
         Assert.Contains(steps, s => s.Kind == ExpandStepKind.Leaf && s.Line == "d3c5");
         Assert.Contains(steps, s => s.Kind == ExpandStepKind.Deviation && s.Line == "d3c5");
-        Assert.True(BookTestData.Replies(book, "d3 c5").Count >= 2);
+        (Board c5Board, Player c5Player) = BookTextFormat.Replay("d3c5");
+        Assert.True(book.TryGetDeviation(c5Board, c5Player, out _, out _));
         Assert.True(BookAnalysis.Consistency(book).IsConsistent);
     }
 

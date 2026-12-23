@@ -166,4 +166,38 @@ public sealed class BookLoaderTests : IDisposable
         Assert.Equal(123, move.Value);
         Assert.Equal([AppPaths.UserBookFile, AppPaths.DefaultBookFile], AppPaths.BookFiles.ToArray());
     }
+
+    [Fact]
+    public void Load_PreservesLegacyFormat2BinaryUserBookOnUpgrade()
+    {
+        // Build a real STBK format-2 binary book (as saved by Stello 6.0 desktop).
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write("STBK"u8);
+            w.Write((byte)2);
+            w.Write(1);
+            w.Write(1);
+            w.Write((byte)1);
+            w.Write((byte)Square.Parse("c5").Index);
+            w.Write((short)234);
+            w.Write((byte)1); // Heuristic
+            w.Write((byte)1); // Time
+            w.Write7BitEncodedInt(60_000);
+            w.Write((byte)18);
+            w.Write((byte)6);
+            w.Write7BitEncodedInt(0);
+        }
+
+        string userBookFile = Path.Combine(_directory, "OPENING");
+        File.WriteAllBytes(userBookFile, ms.ToArray());
+
+        OpeningBook? loaded = BookLoader.Load([userBookFile, ShippedBook], out string? notice);
+        Assert.NotNull(loaded);
+        Assert.Null(notice);
+        Assert.Equal(1, loaded!.PositionCount);
+        Assert.True(loaded.TryGetMove(GameRecordFormat.Parse("d3").Board, Player.White, new Random(0), out BookMove move));
+        Assert.Equal(Square.Parse("c5"), move.Square);
+        Assert.Equal(234, move.Value);
+    }
 }

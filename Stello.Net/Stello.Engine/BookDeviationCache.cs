@@ -18,7 +18,7 @@ internal readonly record struct BookDeviationEntry(
 internal sealed class BookDeviationCache
 {
     private readonly object _gate = new();
-    private readonly Dictionary<BookKey, BookDeviationEntry> _entries = [];
+    private readonly Dictionary<(BookKey Key, ulong RemainingMask), BookDeviationEntry> _entries = [];
     private int _hits;
     private int _misses;
 
@@ -62,8 +62,7 @@ internal sealed class BookDeviationCache
     {
         lock (_gate)
         {
-            if (_entries.TryGetValue(key, out BookDeviationEntry stored)
-                && stored.RemainingMask == canonicalRemainingMask
+            if (_entries.TryGetValue((key, canonicalRemainingMask), out BookDeviationEntry stored)
                 && IsSatisfied(stored, limits, childEmptyCount))
             {
                 Interlocked.Increment(ref _hits);
@@ -81,7 +80,7 @@ internal sealed class BookDeviationCache
     {
         lock (_gate)
         {
-            _entries[key] = entry;
+            _entries[(key, entry.RemainingMask)] = entry;
         }
     }
 
@@ -181,18 +180,19 @@ internal sealed class BookDeviationCache
     {
         ArgumentNullException.ThrowIfNull(writer);
 
-        KeyValuePair<BookKey, BookDeviationEntry>[] snapshot;
+        KeyValuePair<(BookKey Key, ulong RemainingMask), BookDeviationEntry>[] snapshot;
         lock (_gate)
         {
             snapshot = _entries
-                .OrderBy(p => p.Key.Black)
-                .ThenBy(p => p.Key.White)
-                .ThenBy(p => p.Key.ToMove)
+                .OrderBy(p => p.Key.Key.Black)
+                .ThenBy(p => p.Key.Key.White)
+                .ThenBy(p => p.Key.Key.ToMove)
+                .ThenBy(p => p.Key.RemainingMask)
                 .ToArray();
         }
 
         writer.WriteLine("# Stello deviation cache v1");
-        foreach ((BookKey key, BookDeviationEntry entry) in snapshot)
+        foreach (((BookKey key, _), BookDeviationEntry entry) in snapshot)
         {
             writer.WriteLine(string.Create(
                 CultureInfo.InvariantCulture,
