@@ -58,5 +58,5 @@ You are executing **Phase 2 (Track 1: Super-Minimaxing of Linear Pattern Evaluat
 - **Promote ONLY on a full gate pass:**
   - If `B_lin` passes Gate E8-Linear: update `Stello.Net/Book/stello-eval.bin`, regenerate `positions.txt`/`patterns.txt`/`perft.txt` and `stello-v3-signatures.txt` (with dated header note), freeze `A_lin = B_lin` (`Training data/v8-models/`), and keep `A` (`P5.1`) preserved untouched.
   - Otherwise keep `A_lin = A` (`P5.1`) and revert any rejected temporary flags.
-- Verify all `5` C++ presets (`3/3` CTest, `0` warnings, `0` ASan/UBSan), `zmm = 0` across all native binaries, `.NET -c Release -warnaserror` (all `4` test suites), WASM ST/MT `20/20`, and `5/5`-path `105/105` exact signature parity.
+- Verify all `5` C++ presets (`5/5` CTest, `0` warnings, `0` ASan/UBSan), `zmm = 0` across all native binaries, `.NET -c Release -warnaserror` (all `4` test suites), WASM ST/MT `20/20`, and `5/5`-path `105/105` exact signature parity.
 - Append `## Phase 2: Track 1 — Linear Evaluation Super-Minimaxing (Gate E8-Linear)` to `Plans/making-stello-8-0-findings.md` with curated `v8_lin_*` reports, update the dated snapshot pointing to [03 - Phase 3 Factorization Machine Evaluation.md](03%20-%20Phase%203%20Factorization%20Machine%20Evaluation.md), commit on `feature/stello-8.0`, run `git fsck --no-dangling`, and ask before pushing.

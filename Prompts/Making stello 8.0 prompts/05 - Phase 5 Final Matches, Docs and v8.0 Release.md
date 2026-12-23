@@ -9,7 +9,7 @@
 
 ## Role & Mission
 
-You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-5-the-stello-80-release-gate-r8) (only after at least one evaluation track from Phases 2–4 passed its full gate and was adopted). Your mission is to benchmark the complete **Stello 8.0** engine head-to-head against **`Stello 7.0` (`engine=stello-v7`)**, the Stello lineage (`v6`, `v5`, `v4`, `v2`, `v1`), **Egaroucid `7.8.4`**, **Edax AVX `4.5.7`**, **Edax FM `4.6`**, and the NNUE engines **Kuroobi** and **neural-reversi**, re-search the values of the `10,000`-position book with the 8.0 engine (`EngineVersion` `7 → 8`, no new positions), bump the codebase cleanly to `8.0.0` (`80000`), write **Chapter `32`** and update documentation across `docs/` and `README.md`, release `v8.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
+You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-5-the-stello-80-release-gate-r8) (only after at least one evaluation track from Phases 2–4 passed its full gate and was adopted). Your mission is to benchmark the complete **Stello 8.0** engine head-to-head against **`Stello 7.0` (`engine=stello-v7`)**, the Stello lineage (`v6`, `v5`, `v4`, `v2`, `v1`), **Egaroucid `7.8.4`**, **Edax AVX `4.5.7`**, **Edax FM `4.6`**, and the NNUE engines **Kuroobi** and **neural-reversi**, re-search the values of the `10,010`-position book with the 8.0 engine (`EngineVersion` `7 → 8`, no new positions), bump the codebase cleanly to `8.0.0` (`80000`), write **Chapter `32`** and update documentation across `docs/` and `README.md`, release `v8.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
 
 ---
 
@@ -27,7 +27,7 @@ You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan
 ### Part 0 — One Approval for the Whole Release Campaign
 Before the first run, present Part A0 (book re-search) and every match and suite in Part A as one numbered list, each with an estimated duration, plus the total, and wait for the owner's approval of the whole campaign (Working Rule #1). Afterwards report every finished/started run as usual.
 
-### Part A0 — `v8` Book Re-Search (Same `10,000` Positions, `EngineVersion 8`)
+### Part A0 — `v8` Book Re-Search (Same `10,010` Positions, `EngineVersion 8`)
 1. Bump `OpeningBook.EngineVersion` `7 → 8`. With the final 8.0 `clang-release` engine, re-search every book value and every deviation record with the Stello 7.0 Phase 6 tooling and settings (`60 s`, `1t` per position, `hb=19`, a clean hash per search, half the logical processors as workers; the book changes only after all searches finish), then run the minimax. Add no positions.
 2. Require `Stello.BookTool verify` with `0` warnings, `0` unsupported proofs, `0` stale deviations and `0` unlinked links; re-verify the desktop/web publish SHA-256 and the `localStorage` Base64 budget.
 3. Run a book-on match of the 8.0 engine with the `v8` book vs the same engine with the `v7` book and record it as `match_v8_rel_book_*`.
@@ -50,7 +50,7 @@ Stage `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) into `Stell
    - `Stello.Cpp/CMakeLists.txt` (`VERSION 8.0.0`), `Stello.Cpp/src/core/version.hpp` (`"8.0.0"`, `80000`), `Stello.Cpp/tests/ffi_tests.cpp`, `Stello.Cpp/tests/test_main.cpp`, `Stello.Cpp/tests/wasm/engine.test.mjs` (`/^8\.\d+\.\d+$/`).
    - `Stello.Net/Stello.App/Models/AboutInfo.cs` (`"Stello Version 8.0"`), `Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs` (`80000u`), `Stello.Net/Stello.Net.Tests/ViewModelTests.cs` (`"Stello Version 8.0"`).
 2. Run **full `8.0.0` verification** and capture **exact measured `8.0.0` desktop & WASM raw/gzip/brotli sizes**:
-   - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `3/3` CTest suites, `stello-cpp.exe version` → `8.0.0 (80000)`, `0` ASan/UBSan findings.
+   - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `5/5` CTest suites, `stello-cpp.exe version` → `8.0.0 (80000)`, `0` ASan/UBSan findings.
    - `llvm-objdump -d` **`zmm = 0`** across all native binaries.
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs` (`20/20`) + `5/5`-path `105/105` exact signature parity.

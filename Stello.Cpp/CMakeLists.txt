@@ -172,7 +172,8 @@ function(stello_enable_map tgt)
                 target_link_options(${tgt} PRIVATE "/MAP:$<TARGET_FILE:${tgt}>.map")
             endif()
         elseif(UNIX AND NOT APPLE)
-            target_link_options(${tgt} PRIVATE "-Wl,-Map=$<TARGET_FILE:${tgt}>.map")
+            # The audit matches mangled names; ld.lld writes demangled ones by default.
+            target_link_options(${tgt} PRIVATE "-Wl,--no-demangle" "-Wl,-Map=$<TARGET_FILE:${tgt}>.map")
         endif()
     endif()
 endfunction()
@@ -373,6 +374,12 @@ if(STELLO_BUILD_TESTS AND NOT EMSCRIPTEN)
     if(STELLO_EMIT_MAP AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
         find_package(Python3 COMPONENTS Interpreter QUIET)
         find_program(STELLO_LLVM_OBJDUMP NAMES llvm-objdump HINTS "C:/Program Files/LLVM/bin")
+        if(Python3_FOUND)
+            add_test(
+                NAME stello_isa_checker
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_isa_containment_tests.py"
+            )
+        endif()
         if(Python3_FOUND AND STELLO_LLVM_OBJDUMP)
             set(_stello_isa_mode "portable")
             set(_stello_all_cxx_flags "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE} ${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")

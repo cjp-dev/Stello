@@ -78,17 +78,17 @@ These adapters live in `Stello.Net/tools/Stello.Benchmark` only. **Do not touch 
 4. Record all final tables and verified external versions in `Plans/making-stello-7-0-findings.md`.
 
 ### Part B — Linux Build Fixes, Version Bump (`7.0.0` / `70000`), GGS Check, & Cross-Platform Release Verification
-1. Apply the two Linux clang 21 / libstdc++ 15 build fixes (`Stello.Cpp/src/endgame/bits.hpp`: add `<cstddef>` for `size_t`; `Stello.Cpp/src/endgame/bits_avx2.hpp`: fix `BMI2_LAST_TABLE` exceeding clang's default constexpr step limit under libstdc++'s checked `std::array`).
+1. Apply the two Linux clang 21 / libstdc++ 15 build fixes (`Stello.Cpp/src/endgame/bits.hpp`: add `<cstddef>` for `size_t`; `Stello.Cpp/src/endgame/bits_avx2.hpp`: fix `BMI2_LAST_TABLE` exceeding clang's default constexpr step limit under libstdc++'s checked `std::array`). With both, `ctest --preset clang-release` must pass `5/5` on Linux too.
 2. Bump version to `7.0.0` (`70000`, keep `AbiVersion = 3` unless modified):
    - `Stello.Cpp/CMakeLists.txt` (`VERSION 7.0.0`), `Stello.Cpp/src/core/version.hpp` (`"7.0.0"`, `70000`), `Stello.Cpp/tests/ffi_tests.cpp`, `Stello.Cpp/tests/test_main.cpp`, `Stello.Cpp/tests/wasm/engine.test.mjs` (`/^7\.\d+\.\d+$/`).
    - `Stello.Net/Stello.App/Models/AboutInfo.cs` (`"Stello Version 7.0"`), `Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs` (`70000u`), `Stello.Net/Stello.Net.Tests/ViewModelTests.cs` (`"Stello Version 7.0"`).
 3. Run **full `7.0.0` verification** and capture **exact measured `7.0.0` binary/WASM raw/gzip/brotli sizes**:
-   - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `3/3` CTest suites, `stello-cpp.exe version` → `7.0.0 (70000)`.
+   - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `5/5` CTest targets (with `stello_isa_checker` and `stello_isa_containment`), `stello-cpp.exe version` → `7.0.0 (70000)`.
    - `llvm-objdump -d` `zmm = 0` on `windows-ffi`, `clang-release`, and `clang-native`.
-   - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Stello.Net.Tests`, `Egaroucid.Engine.Tests`, `Stello.Ggs.Tests`).
+   - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Stello.Net.Tests`, `Egaroucid.Engine.Tests`, `Stello.Ggs.Tests`). `Stello.Net.Tests` includes the desktop stop test of 2026-12-23, which has only been compiled on Linux so far.
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs`.
    - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors).
-4. **Pre-release Windows Stello GGS check:** Run `StelloGGS.exe` on Windows with the real bot account (`8`, `s8`, `8k`, and `s8r20`) and verify clocks, GGF archiving, deviation-aware book learning, and the new-game hold.
+4. **Pre-release Windows Stello GGS check:** Run `StelloGGS.exe` on Windows with the real bot account (`8`, `s8`, `8k`, and `s8r20`), also on the i7-12850HX laptop without AVX-512, and verify clocks, GGF archiving, deviation-aware book learning, and the new-game hold.
 
 ### Part C — Documentation (`33` Chapters + `README.md`)
 1. Run `git mv docs/32-references.md docs/33-references.md` FIRST, then `git mv docs/31-glossary.md docs/32-glossary.md`.

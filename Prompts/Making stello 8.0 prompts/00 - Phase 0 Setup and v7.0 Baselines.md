@@ -33,7 +33,7 @@ You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-
 0. **Prerequisite:** confirm that the AVX-512 DLL blocker ("Open blocker", 2026-12-21, in `Plans/making-stello-7-0-findings.md`: `stello_engine.dll` crashes with `0xC000001D` on CPUs without AVX-512) is fixed in the released `v7.0`. If not, **stop and ask the owner** before freezing anything.
 1. Confirm `main` is clean and at released `v7.0` (`7.0.0` / `70000`). Create branch `feature/stello-8.0` from `main`.
 2. Build and test the unmodified `7.0.0` codebase across:
-   - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `3/3` CTest targets, `stello-cpp version` → `7.0.0 (70000)`, `0` ASan/UBSan findings.
+   - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `5/5` CTest targets, `stello-cpp version` → `7.0.0 (70000)`, `0` ASan/UBSan findings.
    - `llvm-objdump -d` **`zmm = 0`** across all native binaries (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `windows-ffi`).
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` test projects (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests` incl. `14/14` `Sp05AuditTests`, `Stello.Net.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs` (`20/20`).

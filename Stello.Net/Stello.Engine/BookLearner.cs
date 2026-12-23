@@ -45,7 +45,7 @@ public sealed class BookLearner
     // C++ mmgame default cap when MaxPliesAfterBookExit is not set.
     internal const int LegacyMaxGameDepth = 56;
 
-    // Save every 10 searched positions in sequential/self-play mode.
+    // Save every 10 searched positions.
     private const int CheckpointInterval = 10;
 
     private readonly OpeningBook _book;
@@ -190,7 +190,8 @@ public sealed class BookLearner
 
     /// <summary>
     /// Runs the deviation-aware learner on <paramref name="workers"/> engines at once, like the book tool's <c>recalc</c>:
-    /// one thread per position, a clean <paramref name="hashBits"/> table per search, and deterministic commits after each wave.
+    /// one thread per position and a clean <paramref name="hashBits"/> table per search. Without a budget the result does not
+    /// depend on the number of workers. With a <paramref name="budget"/>, added games come before the rest of the book.
     /// </summary>
     public void EvaluatePositionsInParallel(
         int workers,
@@ -210,6 +211,22 @@ public sealed class BookLearner
 
     /// <summary>Backs the values up the tree and sorts every list of replies best first (C++: minmax_lib, sort_lib).</summary>
     public void Minimax() => BookMinimax.Run(_book);
+
+    /// <summary>
+    /// Backs the values up after learning was stopped. Stored deviations that beat the book moves become book moves, unless
+    /// moves of an added game are still unsearched: their ±32665 would make every other move look better or worse.
+    /// </summary>
+    public void MinimaxAfterStop()
+    {
+        if (CollectPhase1Searches(linkKnownChildren: false).Leaves.Count > 0)
+        {
+            BookMinimax.Run(_book);
+        }
+        else
+        {
+            BookMinimax.RunAndPromoteBeatingDeviations(_book);
+        }
+    }
 
     /// <summary>The engine plays a game against itself with the book, until the endgame is solved (C++: splay).</summary>
     public (IReadOnlyList<Move> Moves, GameResult Result) PlayGame(CancellationToken cancellationToken = default)
@@ -319,78 +336,40 @@ public sealed class BookLearner
 
         var step1Touched = new HashSet<BookKey>();
 
-        if (leaves.Count > 0)
-        {
-            var leafResults = new (int Value, BookOrigin Origin, BookEffort Effort)[leaves.Count];
-            RunSearchBatch(
-                leaves.Count,
-                workers,
-                hashBits,
-                budget: null, // Always finish unsearched leaves so no Unknown (±32665) sentinel remains.
-                clock,
-                (engine, index) =>
-                {
-                    PendingLeafSearch leaf = leaves[index];
-                    engine.ClearHash();
-                    leafResults[index] = BookSearch.PositionValue(engine, leaf.Board, leaf.Player, searchLimits, cancellationToken);
-                },
-                cancellationToken);
+        // With a budget, positions outside the added games wait until the games are learned (Phase 4): an older book can
+        // have thousands of positions without a current deviation.
+        bool gamesFirst = options.Budget is not null && _touchedLines.Count > 0;
+        bool hasDeferred = gamesFirst && deviations.RemoveAll(dev => !_touchedLines.Contains(dev.Key)) > 0;
 
-            for (int i = 0; i < leaves.Count; i++)
+        // Every result is stored as soon as it is found, so stopping keeps the finished searches. The results are
+        // independent of each other, so the order in which they arrive does not matter.
+        var leafResults = new (int Value, BookOrigin Origin, BookEffort Effort)[leaves.Count];
+        RunSearchBatch(
+            leaves.Count,
+            workers,
+            hashBits,
+            budget: null, // Always finish unsearched leaves so no Unknown (±32665) sentinel remains.
+            clock,
+            (engine, index) =>
             {
-                PendingLeafSearch leaf = leaves[i];
-                (int value, BookOrigin origin, BookEffort effort) = leafResults[i];
+                PendingLeafSearch leaf = leaves[index];
+                engine.ClearHash();
+                leafResults[index] = BookSearch.PositionValue(engine, leaf.Board, leaf.Player, searchLimits, cancellationToken);
+            },
+            index =>
+            {
+                (int value, BookOrigin origin, BookEffort effort) = leafResults[index];
                 short entryVal = BookMinimax.Clamp(-value);
-                foreach (BookEntry entry in leaf.Entries)
+                foreach (BookEntry entry in leaves[index].Entries)
                 {
                     entry.Set(entryVal, origin, effort);
                 }
 
-                foreach (BookKey parentKey in leaf.ParentKeys)
-                {
-                    step1Touched.Add(parentKey);
-                }
-            }
-        }
+                step1Touched.UnionWith(leaves[index].ParentKeys);
+            },
+            cancellationToken);
 
-        if (deviations.Count > 0)
-        {
-            var devResults = new (bool Done, short Value, BookOrigin Origin, BookEffort Effort, Square Move)[deviations.Count];
-            RunSearchBatch(
-                deviations.Count,
-                workers,
-                hashBits,
-                options.Budget,
-                clock,
-                (engine, index) =>
-                {
-                    PendingDeviationSearch dev = deviations[index];
-                    engine.ClearHash();
-                    (int value, BookOrigin origin, BookEffort effort, Square square) =
-                        BookSearch.Search(engine, dev.Board, dev.Player, dev.Others, searchLimits, cancellationToken);
-                    devResults[index] = (true, BookMinimax.Clamp(value), origin, effort, square);
-                },
-                cancellationToken);
-
-            for (int i = 0; i < deviations.Count; i++)
-            {
-                if (!devResults[i].Done)
-                {
-                    continue;
-                }
-
-                PendingDeviationSearch dev = deviations[i];
-                (_, short val, BookOrigin origin, BookEffort effort, Square square) = devResults[i];
-                Square canonSq = OpeningBook.Transform(square, dev.Symmetry);
-                if (_book.TryGetReplies(dev.Key, out List<BookEntry>? replies)
-                    && !replies.Exists(e => e.Move == new Move(canonSq)))
-                {
-                    _book.SetDeviation(dev.Key, new BookDeviation(canonSq, val, origin, effort));
-                }
-
-                step1Touched.Add(dev.Key);
-            }
-        }
+        SearchDeviations(deviations, workers, hashBits, searchLimits, options.Budget, clock, step1Touched, cancellationToken);
 
         // Phase 2: back up values bottom-up (promoting true beating deviations before propagating to parents),
         // fetch replacement deviations for promoted positions, and compute the scoped set eligible for DOE.
@@ -400,16 +379,10 @@ public sealed class BookLearner
         PromoteBeatingAndRefreshDeviations(scope, workers, hashBits, searchLimits, options.Budget, clock, cancellationToken);
         AddChangedValueKeys(valuesBefore, scope);
 
-        if (scope.Count == 0)
-        {
-            _touchedLines.Clear();
-            return;
-        }
-
         // Phase 3: budgeted deterministic wave-parallel Lincke DOE step limited to scope.
         int expansionsDone = 0;
 
-        while (expansionsDone < options.MaxDoeExpansions)
+        while (scope.Count > 0 && expansionsDone < options.MaxDoeExpansions)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -494,6 +467,7 @@ public sealed class BookLearner
                             taskResults[index] = new WaveSearchResult(true, BookMinimax.Clamp(val), origin, effort, sq);
                         }
                     },
+                    commit: null,
                     cancellationToken);
             }
 
@@ -589,49 +563,67 @@ public sealed class BookLearner
                 }
             }
 
-            if (childDevTasks.Count > 0 && (options.Budget is null || clock.Elapsed < options.Budget.Value))
-            {
-                var childDevResults = new (bool Done, short Value, BookOrigin Origin, BookEffort Effort, Square Move)[childDevTasks.Count];
-                RunSearchBatch(
-                    childDevTasks.Count,
-                    workers,
-                    hashBits,
-                    options.Budget,
-                    clock,
-                    (engine, index) =>
-                    {
-                        PendingDeviationSearch item = childDevTasks[index];
-                        engine.ClearHash();
-                        (int value, BookOrigin origin, BookEffort effort, Square square) =
-                            BookSearch.Search(engine, item.Board, item.Player, item.Others, searchLimits, cancellationToken);
-                        childDevResults[index] = (true, BookMinimax.Clamp(value), origin, effort, square);
-                    },
-                    cancellationToken);
-
-                for (int i = 0; i < childDevTasks.Count; i++)
-                {
-                    if (!childDevResults[i].Done)
-                    {
-                        continue;
-                    }
-
-                    PendingDeviationSearch item = childDevTasks[i];
-                    (_, short val, BookOrigin origin, BookEffort effort, Square sq) = childDevResults[i];
-                    Square canonSq = OpeningBook.Transform(sq, item.Symmetry);
-                    if (_book.TryGetReplies(item.Key, out List<BookEntry>? replies)
-                        && !replies.Exists(e => e.Move == new Move(canonSq)))
-                    {
-                        _book.SetDeviation(item.Key, new BookDeviation(canonSq, val, origin, effort));
-                    }
-                }
-            }
+            SearchDeviations(childDevTasks, workers, hashBits, searchLimits, options.Budget, clock, touched: null, cancellationToken);
 
             // Bottom-up backup and beating-deviation promotion after wave + sub-wave.
             PromoteBeatingAndRefreshDeviations(scope, workers, hashBits, searchLimits, options.Budget, clock, cancellationToken);
             AddChangedValueKeys(waveValuesBefore, scope);
         }
 
+        // Phase 4: the rest of the budget goes to the other positions without a current deviation. They are collected
+        // again, because the steps above may have changed them.
+        if (hasDeferred && clock.Elapsed < options.Budget)
+        {
+            (_, List<PendingDeviationSearch> rest) = CollectPhase1Searches(linkKnownChildren: true);
+            SearchDeviations(rest, workers, hashBits, searchLimits, options.Budget, clock, touched: null, cancellationToken);
+            PromoteBeatingAndRefreshDeviations(scope, workers, hashBits, searchLimits, options.Budget, clock, cancellationToken);
+        }
+
         _touchedLines.Clear();
+    }
+
+    /// <summary>Searches the best unbooked move of each position and stores it at once. Returns how many were stored.</summary>
+    private int SearchDeviations(
+        List<PendingDeviationSearch> items,
+        int workers,
+        int hashBits,
+        SearchLimits searchLimits,
+        TimeSpan? budget,
+        Stopwatch clock,
+        HashSet<BookKey>? touched,
+        CancellationToken cancellationToken)
+    {
+        var results = new BookDeviation[items.Count];
+        int stored = 0;
+        RunSearchBatch(
+            items.Count,
+            workers,
+            hashBits,
+            budget,
+            clock,
+            (engine, index) =>
+            {
+                PendingDeviationSearch item = items[index];
+                engine.ClearHash();
+                (int value, BookOrigin origin, BookEffort effort, Square square) =
+                    BookSearch.Search(engine, item.Board, item.Player, item.Others, searchLimits, cancellationToken);
+                results[index] = new BookDeviation(
+                    OpeningBook.Transform(square, item.Symmetry), BookMinimax.Clamp(value), origin, effort);
+            },
+            index =>
+            {
+                BookKey key = items[index].Key;
+                if (_book.TryGetReplies(key, out List<BookEntry>? replies)
+                    && !replies.Exists(e => e.Move == new Move(results[index].Move)))
+                {
+                    _book.SetDeviation(key, results[index]);
+                    stored++;
+                }
+
+                touched?.Add(key);
+            },
+            cancellationToken);
+        return stored;
     }
 
     private void PromoteBeatingAndRefreshDeviations(
@@ -694,48 +686,7 @@ public sealed class BookLearner
                 }
             }
 
-            if (replacementTasks.Count == 0)
-            {
-                return;
-            }
-
-            var results = new (bool Done, short Value, BookOrigin Origin, BookEffort Effort, Square Move)[replacementTasks.Count];
-            RunSearchBatch(
-                replacementTasks.Count,
-                workers,
-                hashBits,
-                budget,
-                clock,
-                (engine, index) =>
-                {
-                    PendingDeviationSearch item = replacementTasks[index];
-                    engine.ClearHash();
-                    (int value, BookOrigin origin, BookEffort effort, Square square) =
-                        BookSearch.Search(engine, item.Board, item.Player, item.Others, searchLimits, cancellationToken);
-                    results[index] = (true, BookMinimax.Clamp(value), origin, effort, square);
-                },
-                cancellationToken);
-
-            bool anyStored = false;
-            for (int i = 0; i < replacementTasks.Count; i++)
-            {
-                if (!results[i].Done)
-                {
-                    continue;
-                }
-
-                PendingDeviationSearch item = replacementTasks[i];
-                (_, short val, BookOrigin origin, BookEffort effort, Square sq) = results[i];
-                Square canonSq = OpeningBook.Transform(sq, item.Symmetry);
-                if (_book.TryGetReplies(item.Key, out List<BookEntry>? replies)
-                    && !replies.Exists(e => e.Move == new Move(canonSq)))
-                {
-                    _book.SetDeviation(item.Key, new BookDeviation(canonSq, val, origin, effort));
-                    anyStored = true;
-                }
-            }
-
-            if (!anyStored)
+            if (SearchDeviations(replacementTasks, workers, hashBits, searchLimits, budget, clock, touched: null, cancellationToken) == 0)
             {
                 return;
             }
@@ -744,6 +695,11 @@ public sealed class BookLearner
         BookMinimax.RunAndPromoteBeatingDeviations(_book);
     }
 
+    /// <summary>
+    /// Runs <paramref name="runItem"/> for every item on <paramref name="workers"/> engines. <paramref name="commit"/> then
+    /// stores the item's result in the book, one item at a time; the book is saved now and then. Searches must not read
+    /// the book.
+    /// </summary>
     private void RunSearchBatch(
         int count,
         int workers,
@@ -751,6 +707,7 @@ public sealed class BookLearner
         TimeSpan? budget,
         Stopwatch clock,
         Action<SearchEngine, int> runItem,
+        Action<int>? commit,
         CancellationToken cancellationToken)
     {
         if (count == 0)
@@ -769,12 +726,7 @@ public sealed class BookLearner
                 }
 
                 runItem(_engine, i);
-                PositionsEvaluated++;
-                Report();
-                if (PositionsEvaluated % CheckpointInterval == 0)
-                {
-                    _checkpoint?.Invoke(_book);
-                }
+                Finished(i);
             }
 
             return;
@@ -798,13 +750,23 @@ public sealed class BookLearner
                 runItem(engine, index);
                 lock (gate)
                 {
-                    PositionsEvaluated++;
-                    Report();
+                    Finished(index);
                 }
             }
         }
 
         ParallelWork.Run(Math.Min(workers, count), Work, cancellationToken);
+
+        void Finished(int index)
+        {
+            commit?.Invoke(index);
+            PositionsEvaluated++;
+            Report();
+            if (PositionsEvaluated % CheckpointInterval == 0)
+            {
+                _checkpoint?.Invoke(_book);
+            }
+        }
     }
 
     private (List<PendingLeafSearch> Leaves, List<PendingDeviationSearch> Deviations) CollectPhase1Searches(bool linkKnownChildren)

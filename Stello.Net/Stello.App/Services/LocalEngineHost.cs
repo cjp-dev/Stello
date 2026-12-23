@@ -50,7 +50,7 @@ public sealed class LocalEngineHost(ComputerPlayer computer, OpeningBook book, I
         }
         catch (OperationCanceledException)
         {
-            learner.Minimax();
+            learner.MinimaxAfterStop();
             outcome = BookLearningOutcome.Stopped;
         }
         catch (Exception exception)

@@ -202,6 +202,93 @@ public class BookLearnerTests
         Assert.Empty(BookAnalysis.StaleDeviations(many));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void EvaluatePositionsInParallel_StoppingKeepsAndSavesTheFinishedSearches(int workers)
+    {
+        OpeningBook book = MasterBookWithoutDeviations();
+        int savedDeviations = 0;
+        var learner = new BookLearner(book, new SearchEngine(hashBits: 12), Quick, new Random(0), b => savedDeviations = b.DeviationCount);
+        int before = learner.CountSearches();
+        using var cancel = new CancellationTokenSource();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => learner.EvaluatePositionsInParallel(
+            workers, hashBits: 12, progress: new CancelAfter(50, cancel), cancellationToken: cancel.Token));
+
+        Assert.InRange(learner.PositionsEvaluated, 50, 50 + workers);
+        Assert.Equal(learner.PositionsEvaluated, book.DeviationCount);
+        Assert.InRange(savedDeviations, 50, book.DeviationCount);
+        Assert.Equal(before - learner.PositionsEvaluated, learner.CountSearches());
+
+        learner.MinimaxAfterStop();
+        Assert.Empty(BookAnalysis.BeatingDeviations(book));
+        Assert.True(BookAnalysis.Consistency(book).IsConsistent);
+    }
+
+    [Fact]
+    public void EvaluatePositionsInParallel_WithABudgetSearchesTheAddedGameFirst()
+    {
+        OpeningBook book = MasterBookWithoutDeviations();
+        var learner = new BookLearner(book, new SearchEngine(hashBits: 12), Quick, new Random(0));
+        List<Move> game = LowestMoves(24);
+        learner.AddGame(game, GameResult.BlackWins);
+        List<(Board Board, Player Player)> line = BookPositions(book, game);
+        Assert.True(line.Count > 10);
+        Assert.True(learner.CountSearches() > 9_000);
+        bool HasDeviation((Board Board, Player Player) position)
+        {
+            (BookKey key, OpeningBook.Symmetry symmetry) = OpeningBook.Canonical(position.Board, position.Player);
+            return book.HasCurrentDeviation(key, position.Board, position.Player, symmetry);
+        }
+
+        // The last move of the game, and the best unbooked move of each of its positions.
+        int gameSearches = 1 + line.Count(p => !HasDeviation(p));
+        using var cancel = new CancellationTokenSource();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => learner.EvaluatePositionsInParallel(
+            workers: 1,
+            hashBits: 12,
+            budget: TimeSpan.FromHours(1),
+            new CancelAfter(gameSearches, cancel),
+            cancel.Token));
+
+        Assert.Equal(gameSearches, learner.PositionsEvaluated);
+        Assert.All(line, position => Assert.True(HasDeviation(position)));
+    }
+
+    [Fact]
+    public void EvaluatePositionsInParallel_SpendsTheRestOfTheBudgetOnOlderPositions()
+    {
+        OpeningBook book = OpeningBook.Load(BookTestData.BinaryPath);
+        foreach (BookKey key in BookTextFormat.Lines(book).Select(l => OpeningBook.Canonical(l.Board, l.Player).Key).TakeLast(40))
+        {
+            book.ClearDeviation(key);
+        }
+
+        var learner = new BookLearner(book, new SearchEngine(hashBits: 12), Quick, new Random(0));
+        Assert.True(learner.CountSearches() > 20);
+        learner.AddGame(LowestMoves(24), GameResult.BlackWins);
+        learner.EvaluatePositionsInParallel(workers: 4, hashBits: 12, budget: TimeSpan.FromHours(1));
+
+        Assert.Equal(0, learner.CountSearches());
+        Assert.Empty(BookAnalysis.BeatingDeviations(book));
+        Assert.Empty(BookAnalysis.StaleDeviations(book));
+    }
+
+    [Theory]
+    [InlineData("H:1ply:d1:v7", "e3")] // searched: the better deviation becomes the book move
+    [InlineData("U", "c5")] // a move of an added game that is still unsearched: nothing is promoted
+    public void MinimaxAfterStop_PromotesABetterDeviationOnlyWhenEveryMoveIsSearched(string origin, string expected)
+    {
+        OpeningBook book = BookTestData.ReadText($"{BookTextFormat.FirstLine}\nd3 c5:-200:{origin} ~e3:100:H:1ply:d1:v7\n");
+
+        Learner(book).MinimaxAfterStop();
+
+        Assert.True(book.TryGetMove(OpeningBook.RootBoard, OpeningBook.RootPlayer, new Random(0), out BookMove move));
+        Assert.Equal(Square.Parse(expected), move.Square);
+    }
+
     [Fact]
     public void Learn_LostScriptedLineMakesBookChooseDifferentMoveAtOrBeforeDecisivePosition()
     {
@@ -437,6 +524,68 @@ public class BookLearnerTests
         List<Move> played = [.. Moves("d3 c3 b3 d2 e1 d6 d7 e3 f4"), Move.Pass];
         Assert.Throws<ArgumentException>(() => learner.AddGame(played, GameResult.BlackWins));
         Assert.Equal(baselineNodes, book.NodeCount);
+    }
+
+    // The master book as an older version left it: every position lacks a current deviation.
+    private static OpeningBook MasterBookWithoutDeviations()
+    {
+        OpeningBook book = OpeningBook.Load(BookTestData.BinaryPath);
+        foreach (BookLine line in BookTextFormat.Lines(book))
+        {
+            book.ClearDeviation(line.Board, line.Player);
+        }
+
+        Assert.Equal(0, book.DeviationCount);
+        return book;
+    }
+
+    private static List<Move> LowestMoves(int plies)
+    {
+        var game = new Game();
+        game.Play(Square.Parse("d3"));
+        while (game.PlayedMoves.Count() < plies)
+        {
+            if (game.MustPass)
+            {
+                game.Pass();
+            }
+            else
+            {
+                game.Play(Square.InMask(game.Board.LegalMoves(game.ToMove)).First());
+            }
+        }
+
+        return game.PlayedMoves.ToList();
+    }
+
+    private static List<(Board Board, Player Player)> BookPositions(OpeningBook book, List<Move> game)
+    {
+        var positions = new List<(Board, Player)>();
+        (Board board, Player player) = (OpeningBook.RootBoard, OpeningBook.RootPlayer);
+        foreach (Move move in game.Skip(1))
+        {
+            if (!book.Contains(board, player))
+            {
+                break;
+            }
+
+            positions.Add((board, player));
+            (board, player) = OpeningBook.Play(board, player, move);
+        }
+
+        return positions;
+    }
+
+    // Reports on the searching thread, so the run stops right after the given number of searches.
+    private sealed class CancelAfter(int searches, CancellationTokenSource cancel) : IProgress<BookLearningProgress>
+    {
+        public void Report(BookLearningProgress value)
+        {
+            if (value.PositionsEvaluated >= searches)
+            {
+                cancel.Cancel();
+            }
+        }
     }
 
     private static BookLearner Learner(OpeningBook book, BookLearningOptions? options = null) =>

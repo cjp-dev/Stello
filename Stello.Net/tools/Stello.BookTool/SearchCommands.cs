@@ -424,7 +424,15 @@ internal static class SearchCommands
             }
         });
 
-        BookMinimax.Run(book);
+        if (completed)
+        {
+            BookMinimax.Run(book);
+        }
+        else
+        {
+            new BookLearner(book, new SearchEngine(10), limits, new Random(0), learningOptions).MinimaxAfterStop();
+        }
+
         Program.WriteText(book, path);
         Console.WriteLine(
             $"{(completed ? "Finished" : "Stopped")} after {Duration(clock.Elapsed)}: learned {learnedGames:N0}/{games.Count:N0} games " +

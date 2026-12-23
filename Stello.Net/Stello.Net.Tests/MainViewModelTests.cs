@@ -1176,6 +1176,36 @@ public sealed class MainViewModelTests
     }
 
     [Fact]
+    public async Task LocalEngineHost_StoppingEvaluateBook_KeepsAndSavesTheFinishedSearches()
+    {
+        var host = new LocalEngineHost(new ComputerPlayer(new SearchEngine(hashBits: 11), _book, new Random(0)), _book, _bookStore);
+        Move[] game = [.. new[] { "d3", "c5", "f6", "f5", "e6", "e3" }.Select(m => new Move(Square.Parse(m)))];
+        await host.AddGameToBookAsync(game, GameResult.BlackWins);
+        SearchLimits limits = SearchLimits.FixedDepth(2, hashBits: 12);
+        int CountSearches() => new BookLearner(_book, new SearchEngine(hashBits: 11), limits, new Random(0)).CountSearches();
+        int before = CountSearches();
+
+        using var cancel = new CancellationTokenSource();
+        BookLearningSummary stopped = await host.LearnAsync(
+            BookLearningKind.EvaluateBook, limits, new StopAfterFirstSearch(cancel), cancel.Token);
+        int left = CountSearches();
+        BookLearningSummary finished = await host.LearnAsync(BookLearningKind.EvaluateBook, limits, null, CancellationToken.None);
+        BookLearningSummary again = await host.LearnAsync(BookLearningKind.EvaluateBook, limits, null, CancellationToken.None);
+
+        Assert.Equal(BookLearningOutcome.Stopped, stopped.Outcome);
+        Assert.True(stopped.PositionsEvaluated >= 1);
+        Assert.True(stopped.Saved);
+        Assert.Equal(before - stopped.PositionsEvaluated, left);
+        Assert.Equal(BookLearningOutcome.Finished, finished.Outcome);
+        Assert.Equal(0, again.PositionsEvaluated);
+    }
+
+    private sealed class StopAfterFirstSearch(CancellationTokenSource cancel) : IProgress<BookLearningProgress>
+    {
+        public void Report(BookLearningProgress value) => cancel.Cancel();
+    }
+
+    [Fact]
     public async Task AddGameToBook_StopsRunningGameBeforeConfirmDialog_AndDisposeStopsTimer()
     {
         var gate = new ConcurrencyCheckEngineHost(delayMs: 120);

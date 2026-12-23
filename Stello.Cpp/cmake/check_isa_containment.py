@@ -217,6 +217,9 @@ def parse_map_file(map_path: str) -> Tuple[List[MapSymbol], set]:
 
 
 def _finalize_symbols(raw: List[Tuple[int, str, str]]) -> List[MapSymbol]:
+    # The tier patterns below match mangled names only; a demangled map would report every tier as a leak.
+    if any(name.startswith("stello::") for _, name, _ in raw):
+        raise RuntimeError("The map file has demangled names; link with -Wl,--no-demangle.")
     # Deduplicate same-address aliases (prefer non-compiler-generated / more informative name)
     raw.sort(key=lambda x: (x[0], x[1]))
     dedup: List[Tuple[int, str, str]] = []
@@ -613,16 +616,12 @@ def audit_no_map(binary: str, objdump: str) -> bool:
 
 
 def parse_target_spec(spec: str) -> Tuple[str, Optional[str]]:
-    # Split on the LAST colon only when followed by a path (handle Windows drive letters like C:\...)
-    # Format: <binary>:<map> or just <binary>
-    if spec.endswith(".map"):
-        # Find separator colon between binary (.dll/.exe/.so) and map path
-        for ext in (".dll:", ".exe:", ".so:", ".dylib:"):
-            pos = spec.lower().find(ext)
-            if pos != -1:
-                split_at = pos + len(ext) - 1
-                return spec[:split_at], spec[split_at + 1 :]
-    return spec, None
+    # Format: <binary>:<map> or just <binary>. The binary may have no extension (Linux); a colon at
+    # index 1 belongs to a Windows drive letter (C:\...).
+    pos = spec.find(":", 2)
+    if pos == -1:
+        return spec, None
+    return spec[:pos], spec[pos + 1 :]
 
 
 def main(argv: Sequence[str]) -> int:
