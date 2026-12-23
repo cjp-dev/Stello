@@ -162,7 +162,11 @@ STELLO_FORCEINLINE int32_t sum_gather_avx2_vpaddw_stello16(
     return _mm_cvtsi128_si32(_mm_add_epi32(s, _mm_shufflelo_epi16(s, 0x4e)));
 }
 
-static STELLO_NOINLINE int32_t STELLO_VECTORCALL sum_local_avx2_fallback(
+#if STELLO_TU_HAS_AVX512_V4
+static STELLO_NOINLINE int32_t STELLO_VECTORCALL sum_local_avx2_fallback_v4(
+#else
+static STELLO_NOINLINE int32_t STELLO_VECTORCALL sum_local_avx2_fallback_v3(
+#endif
     __m256i l0,
     __m256i l1,
     __m256i l2,
@@ -214,7 +218,11 @@ STELLO_FORCEINLINE int32_t sum_local_avx2(
             ? sum_gather_avx2_vpaddw_stello16<true>(l0, l1, l2, l3, pair_weights)
             : sum_gather_avx2_vpaddw_stello16<false>(l0, l1, l2, l3, pair_weights);
     }
-    return sum_local_avx2_fallback(l0, l1, l2, l3, set, pair_weights, odd_slot, vpaddw_safe);
+#if STELLO_TU_HAS_AVX512_V4
+    return sum_local_avx2_fallback_v4(l0, l1, l2, l3, set, pair_weights, odd_slot, vpaddw_safe);
+#else
+    return sum_local_avx2_fallback_v3(l0, l1, l2, l3, set, pair_weights, odd_slot, vpaddw_safe);
+#endif
 }
 
 STELLO_FORCEINLINE void accum_masks_avx2(

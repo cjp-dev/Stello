@@ -10,6 +10,19 @@
 
 namespace stello::tests {
 
+TestFailure::TestFailure(const std::string& msg) : std::runtime_error(msg) {}
+TestFailure::TestFailure(const char* msg) : std::runtime_error(msg) {}
+
+std::vector<TestCase>& registry() {
+    static std::vector<TestCase> cases;
+    return cases;
+}
+
+int register_test(const char* name, void (*fn)()) {
+    registry().push_back({name, fn});
+    return 0;
+}
+
 STELLO_TEST(phase0_version_and_embedded_eval_smoke) {
     STELLO_CHECK(std::string_view(kEngineVersion) == "6.0.0");
     STELLO_CHECK_EQ(kEngineVersionCode, 60000u);

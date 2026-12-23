@@ -110,20 +110,7 @@ public:
         return mobility_bonus(stage_of(discs), own_mobility, opponent_mobility);
     }
 
-    int32_t evaluate(uint64_t own, uint64_t opponent) const noexcept {
-        const uint32_t discs = static_cast<uint32_t>(std::popcount(own | opponent));
-        const int32_t* const pw = parity_ptrs_[discs];
-        const bool is_odd = (discs & 1U) != 0U;
-        int32_t sum = !is_odd
-            ? set_->sum_weights_packed(own, opponent, pw, false)
-            : set_->sum_weights_packed(opponent, own, pw, true);
-        if (!mob_weights_.empty()) {
-            const uint32_t om = static_cast<uint32_t>(std::popcount(stello::bits::legal_moves(own, opponent)));
-            const uint32_t pm = static_cast<uint32_t>(std::popcount(stello::bits::legal_moves(opponent, own)));
-            sum += mobility_bonus(stage_of(discs), om, pm);
-        }
-        return sum;
-    }
+    int32_t evaluate(uint64_t own, uint64_t opponent) const noexcept;
 
 private:
     const PatternSet* set_{nullptr};

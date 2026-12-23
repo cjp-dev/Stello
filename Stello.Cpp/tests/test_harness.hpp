@@ -11,7 +11,8 @@
 namespace stello::tests {
 
 struct TestFailure final : std::runtime_error {
-    using std::runtime_error::runtime_error;
+    explicit TestFailure(const std::string& msg);
+    explicit TestFailure(const char* msg);
 };
 
 struct TestCase {
@@ -19,15 +20,8 @@ struct TestCase {
     void (*fn)();
 };
 
-inline std::vector<TestCase>& registry() {
-    static std::vector<TestCase> cases;
-    return cases;
-}
-
-inline int register_test(const char* name, void (*fn)()) {
-    registry().push_back({name, fn});
-    return 0;
-}
+std::vector<TestCase>& registry();
+int register_test(const char* name, void (*fn)());
 
 inline std::filesystem::path repo_root() {
     return std::filesystem::path(STELLO_REPO_ROOT);
@@ -55,7 +49,7 @@ inline void check_true_msg(bool ok, const char* file, int line, const char* expr
 
 template <typename T>
 inline void format_value(std::ostringstream& oss, const T& value) {
-    if constexpr (std::is_same_v<T, uint8_t>) {
+    if constexpr (std::is_same_v<T, uint8_t> || std::is_same_v<T, uint16_t>) {
         oss << static_cast<unsigned>(value);
     } else if constexpr (std::is_same_v<T, int8_t>) {
         oss << static_cast<int>(value);

@@ -327,11 +327,11 @@ STELLO_TEST(simul_last_flip_exact_parity) {
                 endgame::bits::flips(own & ~bit, ~own & ~bit, sq)));
             const uint32_t of_expected = 2U * static_cast<uint32_t>(std::popcount(
                 endgame::bits::flips(~own & ~bit, own & ~bit, sq)));
-            const uint16_t expected = static_cast<uint16_t>((of_expected << 8U) | pf_expected);
-            STELLO_CHECK_EQ(endgame::bits::simul_last_flip_portable(own, sq), expected);
+            const uint32_t expected = (of_expected << 8U) | pf_expected;
+            STELLO_CHECK_EQ(static_cast<uint32_t>(endgame::bits::simul_last_flip_portable(own, sq)), expected);
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__AVX2__) && !defined(__EMSCRIPTEN__)
             if (check_avx2) {
-                STELLO_CHECK_EQ(endgame::bits::simul_last_flip_bmi2(own, sq), expected);
+                STELLO_CHECK_EQ(static_cast<uint32_t>(endgame::bits::simul_last_flip_bmi2(own, sq)), expected);
             }
 #else
             (void)check_avx2;

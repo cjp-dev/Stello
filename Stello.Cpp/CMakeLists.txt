@@ -18,6 +18,7 @@ option(STELLO_BUILD_TESTS "Build the Stello C++ test executable" ON)
 option(STELLO_BUILD_WASM "Build the WebAssembly engine module (Emscripten)" OFF)
 option(STELLO_WASM_THREADS "Build multi-threaded WebAssembly engine with pthreads" OFF)
 option(STELLO_PGO_GENERATE "Build Clang instrumentation-PGO training binary" OFF)
+option(STELLO_EMIT_MAP "Emit linker map files for post-link ISA containment audits" ON)
 set(STELLO_PGO_USE "" CACHE FILEPATH "Optional path to merged .profdata for Clang PGO")
 set(STELLO_WASM_OUT_DIR "" CACHE PATH "Optional output directory for stello_wasm.js and stello_wasm_bg.wasm")
 
@@ -58,13 +59,42 @@ elseif(MSVC)
     target_compile_options(stello_warnings INTERFACE /W4 /permissive- /utf-8 /EHsc)
 endif()
 
-add_library(stello_core STATIC
+if(MSVC AND NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
+    # Apply /GL per-target on baseline code only, never on /arch:AVX2 or /arch:AVX512 TUs.
+    # Otherwise MSVC /LTCG inlines AVX2/AVX-512 callees into baseline STELLO_TIER_DISPATCH
+    # callers (hoisting VEX/EVEX instructions before CPUID checks) or emits D9025 override warnings.
+    set(_stello_msvc_gl_release OFF)
+    if(CMAKE_CXX_FLAGS_RELEASE MATCHES "(^| )/GL([^\\-]|$)")
+        string(REGEX REPLACE "(^| )/GL( |$)" " " CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+        set(_stello_msvc_gl_release ON)
+    endif()
+endif()
+
+add_library(stello_core_config INTERFACE)
+target_include_directories(stello_core_config INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_definitions(stello_core_config INTERFACE
+    STELLO_ABORT_EXCEPTIONS=$<BOOL:${STELLO_ABORT_EXCEPTIONS}>
+)
+if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64" AND NOT EMSCRIPTEN)
+    # MSVC <atomic> tags _Atomic_storage with gnu::target("cx16"); without -mcx16 Clang keeps
+    # 1-byte relaxed loads out-of-line on every leaf evaluation instead of folding to movb.
+    target_compile_options(stello_core_config INTERFACE -mcx16)
+endif()
+if(NOT WIN32 AND NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+    target_link_libraries(stello_core_config INTERFACE Threads::Threads)
+endif()
+
+# Split stello_core into OBJECT libraries so baseline objects are ALWAYS passed to the linker
+# before ISA-specialized objects (patterns_bmi2, search_v3, search_v4). With a static archive,
+# on-demand member loading can pull search_v4 first and cause shared linkonce_odr COMDATs
+# (e.g. endgame::bits::legal_moves, flips, std::*) to resolve to AVX-512 copies.
+add_library(stello_core_base OBJECT
     "${STELLO_EMBEDDED_EVAL_CPP}"
     src/core/board.cpp
     src/core/cpu.cpp
     src/eval/gzip.cpp
     src/eval/patterns.cpp
-    src/eval/patterns_bmi2.cpp
     src/eval/weights.cpp
     src/endgame/last.cpp
     src/endgame/search.cpp
@@ -72,17 +102,23 @@ add_library(stello_core STATIC
     src/search/engine.cpp
     src/search/ordering.cpp
     src/search/search_portable.cpp
-    src/search/search_v3.cpp
-    src/search/search_v4.cpp
     src/search/table.cpp
     src/search/ybwc.cpp
 )
-target_include_directories(stello_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(stello_core PRIVATE stello_warnings)
-set_target_properties(stello_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_compile_definitions(stello_core PUBLIC
-    STELLO_ABORT_EXCEPTIONS=$<BOOL:${STELLO_ABORT_EXCEPTIONS}>
+target_link_libraries(stello_core_base PRIVATE stello_core_config stello_warnings)
+set_target_properties(stello_core_base PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(_stello_msvc_gl_release)
+    target_compile_options(stello_core_base PRIVATE $<$<CONFIG:Release>:/GL>)
+endif()
+
+add_library(stello_core_isa OBJECT
+    src/eval/patterns_bmi2.cpp
+    src/search/search_v3.cpp
+    src/search/search_v4.cpp
 )
+target_link_libraries(stello_core_isa PRIVATE stello_core_config stello_warnings)
+set_target_properties(stello_core_isa PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 if(NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         set_source_files_properties(src/eval/patterns_bmi2.cpp PROPERTIES
@@ -95,6 +131,11 @@ if(NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_6
             COMPILE_OPTIONS "-mavx512f;-mavx512vl;-mavx512cd;-mavx512dq;-mavx512bw;-mgfni;-mavx2;-mbmi;-mbmi2;-mpopcnt;-mlzcnt;-msse4.2;-mprefer-vector-width=256"
         )
     elseif(MSVC)
+        if(_stello_msvc_gl_release)
+            set_source_files_properties(src/eval/patterns_bmi2.cpp PROPERTIES
+                COMPILE_OPTIONS "$<$<CONFIG:Release>:/GL>"
+            )
+        endif()
         set_source_files_properties(src/search/search_v3.cpp PROPERTIES
             COMPILE_OPTIONS "/arch:AVX2"
         )
@@ -103,11 +144,14 @@ if(NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_6
         )
     endif()
 endif()
-if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64" AND NOT EMSCRIPTEN)
-    # MSVC <atomic> tags _Atomic_storage with gnu::target("cx16"); without -mcx16 Clang keeps
-    # 1-byte relaxed loads out-of-line on every leaf evaluation instead of folding to movb.
-    target_compile_options(stello_core PUBLIC -mcx16)
-endif()
+
+add_library(stello_core INTERFACE)
+target_link_libraries(stello_core INTERFACE stello_core_config)
+target_sources(stello_core INTERFACE
+    $<TARGET_OBJECTS:stello_core_base>
+    $<TARGET_OBJECTS:stello_core_isa>
+)
+
 if(NOT EMSCRIPTEN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     if(STELLO_PGO_GENERATE)
         add_compile_options(-fprofile-instr-generate)
@@ -118,28 +162,50 @@ if(NOT EMSCRIPTEN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_link_options("-fprofile-instr-use=${_stello_pgo_prof}")
     endif()
 endif()
-if(NOT WIN32 AND NOT EMSCRIPTEN)
-    find_package(Threads REQUIRED)
-    target_link_libraries(stello_core PUBLIC Threads::Threads)
-endif()
+
+function(stello_enable_map tgt)
+    if(STELLO_EMIT_MAP AND NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
+        if(WIN32)
+            if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+                target_link_options(${tgt} PRIVATE "-Wl,/MAP:$<TARGET_FILE:${tgt}>.map")
+            elseif(MSVC)
+                target_link_options(${tgt} PRIVATE "/MAP:$<TARGET_FILE:${tgt}>.map")
+            endif()
+        elseif(UNIX AND NOT APPLE)
+            target_link_options(${tgt} PRIVATE "-Wl,-Map=$<TARGET_FILE:${tgt}>.map")
+        endif()
+    endif()
+endfunction()
 
 if(STELLO_BUILD_SHARED AND NOT EMSCRIPTEN)
     add_library(stello_engine SHARED
         src/ffi/stello_ffi.cpp
+        $<TARGET_OBJECTS:stello_core_base>
+        $<TARGET_OBJECTS:stello_core_isa>
     )
     set_target_properties(stello_engine PROPERTIES
         OUTPUT_NAME "stello_engine"
     )
-    target_link_libraries(stello_engine PRIVATE stello_core stello_warnings)
+    target_link_libraries(stello_engine PRIVATE stello_core_config stello_warnings)
     target_compile_definitions(stello_engine PRIVATE STELLO_BUILDING_DLL)
+    if(_stello_msvc_gl_release)
+        target_compile_options(stello_engine PRIVATE $<$<CONFIG:Release>:/GL>)
+    endif()
+    stello_enable_map(stello_engine)
 endif()
 
 if(STELLO_BUILD_CLI AND NOT EMSCRIPTEN)
     add_executable(stello-cpp
         src/cli/main.cpp
         src/cli/bench.cpp
+        $<TARGET_OBJECTS:stello_core_base>
+        $<TARGET_OBJECTS:stello_core_isa>
     )
-    target_link_libraries(stello-cpp PRIVATE stello_core stello_warnings)
+    target_link_libraries(stello-cpp PRIVATE stello_core_config stello_warnings)
+    if(_stello_msvc_gl_release)
+        target_compile_options(stello-cpp PRIVATE $<$<CONFIG:Release>:/GL>)
+    endif()
+    stello_enable_map(stello-cpp)
 endif()
 
 if(EMSCRIPTEN AND STELLO_BUILD_WASM)
@@ -147,13 +213,15 @@ if(EMSCRIPTEN AND STELLO_BUILD_WASM)
         src/wasm/protocol.cpp
         src/wasm/threads.cpp
         src/wasm/wasm_exports.cpp
+        $<TARGET_OBJECTS:stello_core_base>
+        $<TARGET_OBJECTS:stello_core_isa>
     )
     set_target_properties(stello_wasm PROPERTIES
         OUTPUT_NAME "stello_wasm_bg"
         SUFFIX ".wasm"
     )
-    target_link_libraries(stello_wasm PRIVATE stello_core stello_warnings)
-    target_compile_options(stello_core PUBLIC -fwasm-exceptions -msimd128)
+    target_link_libraries(stello_wasm PRIVATE stello_core_config stello_warnings)
+    target_compile_options(stello_core_config INTERFACE -fwasm-exceptions -msimd128)
     target_compile_options(stello_wasm PRIVATE -msimd128)
 
     set(_stello_wasm_exports
@@ -171,7 +239,7 @@ if(EMSCRIPTEN AND STELLO_BUILD_WASM)
     )
 
     if(STELLO_WASM_THREADS)
-        target_compile_options(stello_core PUBLIC -pthread)
+        target_compile_options(stello_core_config INTERFACE -pthread)
         target_compile_options(stello_wasm PRIVATE -pthread)
         target_link_options(stello_wasm PRIVATE
             -pthread
@@ -234,16 +302,38 @@ endif()
 
 enable_testing()
 if(STELLO_BUILD_TESTS AND NOT EMSCRIPTEN)
-    add_executable(stello_tests
+    # Keep baseline test objects in an OBJECT library placed BEFORE stello_core_isa, and compile
+    # the AVX2/AVX-512 test TUs as direct sources of stello_tests (which CMake/Ninja links LAST)
+    # so baseline test COMDATs (TestFailure, std::vector<TestCase>, std::filesystem, etc.) always prevail.
+    add_library(stello_tests_base OBJECT
         tests/test_main.cpp
-        tests/bits_avx2_tests.cpp
-        tests/bits_avx512_tests.cpp
         tests/parity_tests.cpp
         tests/search_tests.cpp
         tests/threads_tests.cpp
         tests/wasm_protocol_tests.cpp
         src/wasm/protocol.cpp
         src/cli/bench.cpp
+    )
+    target_include_directories(stello_tests_base PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(stello_tests_base PRIVATE stello_core_config stello_warnings)
+    if(_stello_msvc_gl_release)
+        target_compile_options(stello_tests_base PRIVATE $<$<CONFIG:Release>:/GL>)
+    endif()
+    target_compile_definitions(stello_tests_base PRIVATE
+        STELLO_REPO_ROOT="${STELLO_REPO_ROOT}"
+        STELLO_PARITY_DATA_DIR="${_stello_parity_data_dir}"
+    )
+    if(TARGET stello_engine)
+        target_sources(stello_tests_base PRIVATE tests/ffi_tests.cpp)
+        target_compile_definitions(stello_tests_base PRIVATE STELLO_USE_DLL)
+    endif()
+
+    add_executable(stello_tests
+        $<TARGET_OBJECTS:stello_tests_base>
+        $<TARGET_OBJECTS:stello_core_base>
+        $<TARGET_OBJECTS:stello_core_isa>
+        tests/bits_avx2_tests.cpp
+        tests/bits_avx512_tests.cpp
     )
     if(NOT EMSCRIPTEN AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
@@ -263,21 +353,51 @@ if(STELLO_BUILD_TESTS AND NOT EMSCRIPTEN)
         endif()
     endif()
     target_include_directories(stello_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(stello_tests PRIVATE stello_core stello_warnings)
+    target_link_libraries(stello_tests PRIVATE stello_core_config stello_warnings)
     target_compile_definitions(stello_tests PRIVATE
         STELLO_REPO_ROOT="${STELLO_REPO_ROOT}"
         STELLO_PARITY_DATA_DIR="${_stello_parity_data_dir}"
     )
     if(TARGET stello_engine)
-        target_sources(stello_tests PRIVATE tests/ffi_tests.cpp)
         target_link_libraries(stello_tests PRIVATE stello_engine)
         target_compile_definitions(stello_tests PRIVATE STELLO_USE_DLL)
     endif()
+    stello_enable_map(stello_tests)
 
     add_test(NAME stello_tests COMMAND stello_tests)
     if(TARGET stello-cpp)
         add_test(NAME stello_cli_version COMMAND stello-cpp version)
         add_test(NAME stello_cli_microbench COMMAND stello-cpp microbench --repeats 100 --warmup 10)
+    endif()
+
+    if(STELLO_EMIT_MAP AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
+        find_package(Python3 COMPONENTS Interpreter QUIET)
+        find_program(STELLO_LLVM_OBJDUMP NAMES llvm-objdump HINTS "C:/Program Files/LLVM/bin")
+        if(Python3_FOUND AND STELLO_LLVM_OBJDUMP)
+            set(_stello_isa_mode "portable")
+            set(_stello_all_cxx_flags "${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE} ${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+            if(_stello_all_cxx_flags MATCHES "-march=native")
+                set(_stello_isa_mode "zmm-only")
+            elseif(_stello_all_cxx_flags MATCHES "/arch:AVX2")
+                set(_stello_isa_mode "avx2-native")
+            endif()
+            set(_stello_isa_args
+                "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_isa_containment.py"
+                "--mode" "${_stello_isa_mode}"
+                "--objdump" "${STELLO_LLVM_OBJDUMP}"
+            )
+            if(TARGET stello_engine)
+                list(APPEND _stello_isa_args "--target" "$<TARGET_FILE:stello_engine>:$<TARGET_FILE:stello_engine>.map")
+            endif()
+            if(TARGET stello-cpp)
+                list(APPEND _stello_isa_args "--target" "$<TARGET_FILE:stello-cpp>:$<TARGET_FILE:stello-cpp>.map")
+            endif()
+            list(APPEND _stello_isa_args "--target" "$<TARGET_FILE:stello_tests>:$<TARGET_FILE:stello_tests>.map")
+            add_test(
+                NAME stello_isa_containment
+                COMMAND "${Python3_EXECUTABLE}" ${_stello_isa_args}
+            )
+        endif()
     endif()
 endif()
 
