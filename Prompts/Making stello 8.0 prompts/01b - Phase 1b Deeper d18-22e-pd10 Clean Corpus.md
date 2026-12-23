@@ -10,7 +10,7 @@
 
 You are executing **Phase 1b (Dataset 2: Deeper `d18 / 22e` Exact / `pd10` Clean Corpus)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-1-huge-clean-training-corpus-generation-100180-h--140-h). Your mission is to generate **~30–40M** deeper 100 %-provenance rows (`d18` midgame relabels where `empties - 9 >= 18`, complete cold exact `22e` + bounded sampled `23e` solves with `0` timeout censorship bias, `play-depth 10` self-play trajectories, and deeper `d16/22e` complete sibling groups) using frozen `v7.0` `clang-release` (`stello_engine_v7.dll`), then freeze the combined `~120–190M` Stello 8.0 clean corpus manifest shared by Phases 2, 3, and 4.
 
-**Do not train final models, modify search/eval code, or touch any confirmation reserve panel here.**
+**Do not fit models, modify search/eval code, or open a confirmation panel.** Use the [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns) including explicit `--data`, `--out`, `--eval`, `--hash-bits 19`, `--family-manifest`, `--write-prov on`, relabel `--test-per-discs 0 --write-old off` and self-play `--book-seeds off`. Namespace shards and seeds across both tiers.
 
 ---
 
@@ -25,28 +25,28 @@ You are executing **Phase 1b (Dataset 2: Deeper `d18 / 22e` Exact / `pd10` Clean
 ## 2. Step-by-Step Execution (`> 24 h` Explicit Owner Approval First!)
 
 ### Step 1 — Micro-Shard Calibration (`< 20 min`, Autonomous)
-- Run a small calibration shard (into scratch, then delete scratch) measuring **exact rows/hour, p95 solve latency at `22e` and `23e`, timeout rate (`0` silent drops!), bytes/row (including `.prov`), and peak RAM** for:
-  - `d18` midgame relabels (`d=14..37`, respecting the `empties - 9` cap; `d16/d15/d14` at `d=38..41`).
-  - Complete cold exact `22e` (`d=42`) and bounded sampled `23e` (`d=41`) solves (recording any censored/hard outliers visibly — never filtering out hard boards).
+- Run a small calibration shard measuring gross and usable yield, p95 solve latency at `22e` and `23e`, timeouts, bytes/row (including `.prov`) and peak RAM for:
+  - `d18` requests at `D=14..37`, capped at `d17/16/15/14` for `D=38/39/40/41`. Record actual achieved depth.
+  - Cold exact `22e` (`D=42`) and a separate pre-sampled `23e` (`D=41`, `--exact-empties 23`) set. Retry censored IDs to completion. No bounds, substitutions or unresolved exact rows at D8.
   - Keyed `play-depth 10` self-play trajectories (`0.05` random / `0.15` alternative, `0` book/`starts-v6` seeding) with `d16 / 22e` complete sibling groups.
-- Distribute the rows with the same ranking as Phase 1a (evaluation share × missing share, Phase 0 target table updated with Dataset 1's counts), within the depth limits above.
-- Build the exact shard plan for `Training data/v8-corpus/tier2_deep_d18_22e_pd10/` (`d01..d09`, targeting `~14–18 h` per resumable shard, `~30–40M` total rows, `~2.5–3.5 GB` disk).
+- Set depth-specific quotas and order by evaluation share × fraction of **these** quotas still missing. Separate deliberate label upgrades from new boards. Check capacity and disk headroom.
+- Plan `Training data/v8-corpus/tier2_deep_d18_22e_pd10/` (e.g. batches `d01..d09`, trainer files `-sNN`, `~14–18 h` per batch, `~30–40M` gross rows, `~2.5–3.5 GB` disk).
 
 ### Step 2 — Mandatory `> 24 h` Owner Approval Gate
-- Because Phase 1b takes **`~140 hours` (`> 24 h`)**, **STOP and present the exact numbered schedule** (`d01..d09`, composition, measured duration per shard, total duration, and disk projection) and wait for explicit owner approval before launching `d01`. **Never bypass the `> 24 h` approval rule.**
+- **STOP** and present the full calibrated `~140 h` campaign as a numbered schedule (batch names, composition, estimated duration per batch, total time and disk). Wait for explicit owner approval before `d01`. Never bypass approval by subdivision.
 
-### Step 3 — Serial Resumable Execution (`d01 → ... → d09`)
+### Step 3 — Serial Resumable Execution (Approved Batches)
 - Once approved, run shards **strictly one at a time** on idle CPU:
   - After **each** shard completes:
-    1. Immediately run `verify-split-v6 --check-mpc on --strict on` (`inventoried == checked`, **`0/0/0` leaks** against `Split.Test`, `Split.Mpc`, and all reserve families). Stop immediately on any discrepancy!
-    2. Check timeout/censored count (`0` silent drops) and record shard counts, disc histogram, bytes, elapsed time, and SHA-256 hashes.
+    1. Run the contract's manifest-aware verifier per flat directory plus overlap, label and completeness checks. Require `inventoried == checked > 0` and zero violations on new shards. Stop on any discrepancy.
+    2. Log censored IDs, raw vs effective counts, achieved depths, bytes, time, configuration and hashes. Verify before resume; stop for a revised estimate if capacity or cost invalidates approval.
   - Follow Working Rule #1 in **every final visible waiting reply** (exact `Finished:` result + `Started:` purpose / start time / estimated duration / estimated local end time).
 
-### Step 4 — Combined Corpus Audit, `--dedup best` Smoke Check & Final Manifest (`Gate D8`)
-1. Run `verify-split-v6 --check-mpc on --strict on` over the **entire** `~120–190M` combined clean deep corpus (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`, `v8-corpus/tier1_mid_d14_d16`, `v8-corpus/tier2_deep_d18_22e_pd10`) + `sp05-bin-v7` confirming **`0/0/0` leaks** and `inventoried == checked`.
-2. Run `crosscheck-a1 --audit-stored on` on a stratified sample across `d01..d09` (covering `d18`, exact `22e`/`23e`, `pd10` roots, and `d16/22e` siblings) against cold `Edax AVX 4.5.7` & `Egaroucid 7.8.4`. Save curated report to `Plans/benchmark-results/v8_p1b_crosscheck.md` (`0` exact discrepancies required).
-3. Run a fast 1-stage (`d=32` or `d=42`) `Stello.Trainer` multi-dir `--dedup best` ingestion dry-run verifying that deeper `d18/22e` records cleanly supersede shallower `d14/16` labels on any overlapping boards without double-counting and that `StageLedger` prints exact per-source/per-stage effective counts.
-4. Freeze `Training data/v8-corpus/v8_corpus_manifest.json` and `Training data/v8-corpus/manifest_sha256.txt` recording all clean paths, exact row/sibling counts, per-stage totals, and SHA-256 hashes for Phases 2, 3, and 4. Record the row layout of every file type (`24`-byte `.lab`/`.sib` rows, `17`-byte background rows, `56`-byte `.prov`), because Phase 4a's GPU exporter reads them from this manifest.
+### Step 4 — Combined Corpus Audit and Final Manifest (`Gate D8`)
+1. Reconcile the full contract against every SP05 and new tier directory plus `sp05-bin-v7` (`--check-bin on`). Include independent cross-directory D4 checks, separate any accounted pre-ply-8 rows and verify approved depth quotas.
+2. Save stratified stored-label reports for both splits to `Plans/benchmark-results/v8_p1b_crosscheck.md`. Verify `0/N` exact differences against both external engines, including `22e`, `23e` and sampled exact children; verify heuristic coverage and rank separately.
+3. Dry-run **all** stages with P8 tooling. Verify `--dedup best` scalar upgrades, whole sibling-group deduplication separately, effective ID/target lists and masses. Do not infer coverage from one stage or raw row totals.
+4. Freeze `Training data/v8-corpus/v8_corpus_manifest.json` and `manifest_sha256.txt` per the contract, including ordered files, selection, hashes and layouts (`17 B` background, `24 B` label/child, `4 B` sibling group header, `56 B` sidecar per row/child). Keep restricted data local.
 
 ---
 

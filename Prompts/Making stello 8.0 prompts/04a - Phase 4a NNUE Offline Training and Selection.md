@@ -28,13 +28,13 @@ You are executing **Phase 4a** of [making-stello-8-0-plan.md](../../Plans/making
 
 ## 2. Step 1 — Make a Network Measurable (Before Any Training)
 
-1. **File format and managed reference (to be built):** `eval-regret`, `eval-val` and low `std-level` matches use the managed `EvalWeights` class, which reads only the linear format.
+1. **File format and managed reference (to be built):** preserve the existing `eval-regret`, `eval-val` and low `std-level` managed paths, including v5 if FM survived.
    - Define `STELLONN` v1: magic, version, pattern-set fingerprint, layer sizes, integer scales, section lengths and checksum. Validate everything before allocating.
    - Write a **scalar integer reference in C#** and let those tools accept either evaluator. It is also the oracle for every native kernel in `04b`, so it defines rounding, clamping and accumulator widths exactly.
-   - `mpc` and `mpc-end` search with the native engine; they wait for `04b`.
-   - Test round-trip, truncated and mismatched files, colour-with-side swaps, passes, and agreement with the trainer's float output within a stated tolerance.
-2. **Corpus exporter (to be built, unless Phase 3 already did):** read the `24`-byte `.lab`/`.sib` rows and `17`-byte background rows named in the manifest. Require per-stage and per-source counts equal to `StageLedger`, keep the split roles, and shuffle across **stages and sources**, because the network shares weights between stages.
-3. **Same data as Phase 2:** all clean deep rows **plus** the `287.6M` `TRAIN_CORE` background rows, starting from Phase 2's final source weights. Stop on `VAL_EARLY_STOP`, select on `VAL_DEV`.
+   - `mpc` and `mpc-end` need managed depth zero and native search; they wait for `04b`.
+   - Test round-trip, malformed files, colour-with-side swaps, passes and bit-exact agreement with the trainer's integer export. Report float error separately.
+2. **Corpus exporter:** follow the [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns). Read `4 B` sibling headers, `24 B` labels/children, `17 B` background and lockstep `56 B` sidecars. Shuffle across stages and sources without splitting sibling groups; transform siblings together.
+3. **Same data as Phase 2:** reproduce the retained row and parent IDs, labels, transforms, weights and pair mass, not all raw background and deep records. Compare digests and counts per stage/source before shuffling. Stop on `VAL_EARLY_STOP`, select on `VAL_DEV` with explicit panels. No implicit Test inputs.
 4. **Lock before training:** the go/no-go thresholds (Section 5), seeds, and the time budget per rung. Measure rows per second on the RTX 4080 with the smallest rung, then give estimates for the whole ladder. Any run or connected campaign over `24 h` needs the owner's approval first.
 
 ---
@@ -42,7 +42,7 @@ You are executing **Phase 4a** of [making-stello-8-0-plan.md](../../Plans/making
 ## 3. Step 2 — Experiments in Strict Order
 
 ### `4A` — Enumerated Tables (No Runtime Cost)
-Following Takuto Yamana's IEEE ToG paper (*"Compressing the Evaluation Function With Small-Scale Deep Learning on Othello"*, `10.1109/TG.2025.3624825`), train small shared D4/shape-symmetric MLPs mapping ternary configuration + stage + symmetry-invariant context to pattern weights, enumerate every finite entry offline, and export into the existing `STELLOEV` v4 format. Compare on **identical data** against `A_lin` (and promoted FM) on rare `< 10` / medium `10..49` / common `50+` rows and tie-neutral `selective=off` exact regret.
+Following Takuto Yamana's IEEE ToG paper (*"Compressing the Evaluation Function With Small-Scale Deep Learning on Othello"*, `10.1109/TG.2025.3624825`), enumerate shape, folded ternary configuration and stage into `STELLOEV` v4. Board-dependent context cannot index a v4 pattern; use it only for training or the existing additive mobility term. Verify the enumerated file. Compare against the clean matched control and the incumbent on rare `< 10` / medium `10..49` / common `50+` rows and tie-neutral `selective=off` exact regret.
 
 ### `4B` — Pattern-Embedding NNUE
 1. **Network shape:** a *shared table* for all stages, summed and folded pairwise (`a × b` of the clamped halves) + a *phase table* with one set per group of stages, summed, clamped, squared + the side to move's mobility → per-stage stack `16 → 64 → 1`, with the table outputs also connected directly to the output.
@@ -61,16 +61,16 @@ Following Takuto Yamana's IEEE ToG paper (*"Compressing the Evaluation Function 
    - One table per orientation with symmetry taught through the data (one random symmetry per row and epoch) vs tables shared by symmetry. Report the spread of the value over the 8 symmetries.
    - Phase 2's sibling-difference objective in addition to the scalar one.
 4. **Training rules:**
-   - Mini-batch AdamW that updates only the rows a batch touches and catches up the decay each row missed. Check it against a plain dense update on a small table.
-   - Checkpoints hold weights, both moments, the last-update step per row, schedule position, seed and row order. Resuming in the middle of a run must reproduce the next epoch.
+   - Specify sparse update semantics. Catching up decay alone is not dense AdamW; test skipped steps, momentum, repeated rows and export. If different, treat the optimizer as an ablation. Budget peak GPU/host memory and disk per rung.
+   - Checkpoints hold weights, moments, row steps, schedule, sampler and RNG state. Compare resumed and uninterrupted updates.
    - Judge speed by whole-epoch time and give every speed change a loss control.
    - Clip weights to what the integer scales can hold. Compare **quantized** files only, through the managed reference.
-   - Report every metric per stage and averaged with the Phase 0 evaluation shares. Two seeds for every finalist.
+   - Report per-stage metrics and horizon-aligned exposure diagnostics with coverage. Two seeds for every finalist.
 
 ### `4C` — Web Candidates (Up to `~35 MB` Brotli)
 - **Square-input:** a compact incremental square-input network, aiming at `1–3 MB`.
 - **Narrow pattern network:** rung `XS` or `S`, shipped as `i8` and widened to `i16` on load.
-- Report quantized regret and compressed size here. The speed and strength rules (larger than today's `~8.8 MiB` must be stronger in the browser; smaller must be at least equal) are tested in `04b`.
+- Score the actual delivered quantization and report model and cold-package bytes using P8's size definition. The separate web primary runs in a real browser in `04b`, not here.
 
 ---
 
@@ -82,7 +82,7 @@ For each finalist, record table size, cache lines per evaluation and the integer
 ## 5. Go/No-Go
 
 - **Go** needs a quantized finalist whose tie-neutral `VAL_DEV_EXACT` regret is lower than the incumbent's at `d=1`, `d=2` and `d=3`, with the family-bootstrap 95 % interval of the `d=3` difference below zero for **both seeds**, and no material regression on `VAL_DEV_MID`.
-- A web candidate may be a go on 4C's terms alone. A `4A` table that qualifies needs no new runtime and goes straight to `04b`'s gate checks.
+- A strictly smaller separate web candidate may advance on P8's development non-regression and size limits. No offline result establishes a browser win. A qualifying `4A` table needs no new runtime.
 - **No-go:** record the evidence. `04b` then skips the engine work and only runs the final `TEST_SEALED` table and the closure.
 - Hand over at most **two** desktop finalists (different rungs) and **one** web finalist.
 

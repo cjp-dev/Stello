@@ -2,7 +2,7 @@
 
 - **Recommended Agent:** **Carbon** (`High` effort)
 - **Session Mode:** **Fresh conversation** after Prompt `04a` on `feature/stello-8.0`.
-- **Phase Gate:** **Gate E8-NNUE** (zero-dependency C++20 SIMD/WASM inference, `zmm = 0`, identical integers on all 5 paths, untouched `05b_reserve_*` + `MPC_05B_CONFIRM`, desktop/web packaging decision, and final cross-track `TEST_SEALED` table)
+- **Phase Gate:** **Gate E8-NNUE** (zero-dependency C++20 SIMD/WASM inference, ISA containment, exact integers per supported path, untouched `05b_reserve_*` + `MPC_05B_CONFIRM`, independent platform decisions and final `TEST_SEALED` table)
 
 ---
 
@@ -28,17 +28,17 @@ You are executing **Phase 4b** of [making-stello-8-0-plan.md](../../Plans/making
 
 ## 2. Runtime Integration, in This Order
 
-1. **Scalar path:** native `STELLONN` loader and scalar inference, accepted by `eval=`, **bit-exact** against `04a`'s managed reference. Extend `load_or_share_eval` so that a process holds one shared copy, and avoid a second full copy while decoding.
+1. **Scalar path:** native `STELLONN` loader and scalar inference, accepted by `eval=`, **bit-exact** against `04a`'s managed reference. Test simultaneous cold loads, including managed byte arrays and concurrent decodes outside the `load_or_share_eval` lock. Share immutable weights, not worker state.
 2. **Side-to-move indices:** `PatternState` holds one view chosen by disc parity; network rows need the side to move's view. Compare storing both views with deriving the second. With no network loaded, the linear path must keep its speed and its `105` signatures.
-3. **Fixed-depth match before optimising:** on `val_dev_play_200.txt`, `selective=off`, vs the incumbent. **If the network does not win here, stop**; speed work cannot rescue it. A web model smaller than today's `~8.8 MiB` may continue without a win if it is no more than the agreed margin (Section 5) worse, or if its measured speed could make up the difference.
+3. **Fixed-depth screen:** use `val_dev_play_200.txt`, predeclared depths, `selective=off` and family intervals. Stop on clear inferiority without plausible speed compensation. For ambiguous estimates allow one pre-budgeted equal-clock development check, not a reserve.
 4. **Sum the rows at the leaf** by default. Test per-move accumulator updates only if profiling shows that row reads dominate, and only **inside `Search`/`Endgame`** with passes, side-to-move changes and `eval_and_sort`, never in an isolated microbenchmark.
 5. **SIMD kernels**, each tested against the scalar oracle on random, extreme and real positions:
-   - `V4`: 256-bit `vpdpbusd`, **strictly `zmm = 0`**.
-   - `V3`: `vpmaddubsw`, or 256-bit AVX-VNNI where the CPU has it (the i7-12850HX laptop does). `vpmaddubsw` saturates where `vpdpbusd` does not: bound the weights and add back the exceptions exactly.
+   - Do not infer VNNI from V3/V4. Isolate and feature-guard 256-bit `vpdpbusd` for AVX-VNNI or AVX-512 VNNI+VL as applicable; require exact non-VNNI paths, feature-absence tests, ISA containment and **`zmm = 0`**.
+   - For AVX2 `vpmaddubsw`, prove pair sums cannot saturate or widen/correct them exactly.
    - `Portable` and `WASM SIMD128`.
-   - All five paths return **identical integers**. Prove that no `i32` sum can overflow.
-6. **Prefetch and evaluation cache:** a small lockless cache keyed by board **and** model. Values and node counts must be identical with the cache on and off. Tune its size on both PCs.
-7. **Price check:** measure the real speed ratio against the incumbent in midgame, `deep24` and FFO runs, on the 7800X3D (`1t`, `8t`, and `8` parallel workers sharing one model) and, for V3, on the laptop. Compare with the Phase 0 time-odds curve. If the fixed-depth gain is clearly smaller than the price, go back one rung or stop.
+   - Test all five kernels with a common fixture. Require **identical integers** for each real model on its supported paths, including native and WASM for any web model. Prove that no `i32` sum can overflow.
+6. **Optional cache:** use exact side-relative board, role and model identity. No D4 canonicalization for asymmetric networks. Test collision, resize and cache on/off parity at `1t` fixed depth, plus orientation spread in canonical book use.
+7. **Cost:** measure complete searches on the 7800X3D (`1t`, `8t`, `8` workers sharing one model) and V3 laptop. Use the time-odds curve as context, not a substitute for equal-clock play.
 
 ---
 
@@ -46,48 +46,43 @@ You are executing **Phase 4b** of [making-stello-8-0-plan.md](../../Plans/making
 
 1. The network everywhere vs **the network at leaves and in ProbCut static values, with `A_lin` for move ordering and the endgame**. Stello's linear evaluation is very cheap, so the mixed version is a serious candidate.
 2. Only if endgame ordering still limits the result: a small endgame network (Kuroobi and neural-reversi both use one from `30` empties down). It needs a short extra training run with `04a`'s tools.
-3. Last and conditional: choosing the evaluator by search window, **only** if the larger network has meaningfully lower fixed-depth regret. Validate any lazy cutoff against wide-window references.
+3. Never substitute a different leaf score based on the window. Only a proven equivalent bound may skip the locked computation.
 
-In every variant: scores from the two evaluators must not mix in one transposition table without a proof that this is safe, and heuristic bounds stay strictly out of `SEL_EXACT` solver entries. Compare variants on `val_dev_play_200.txt` at equal clock.
+Trace every route including raw skip, sibling ordering, mid/end MPC and whole-disc conversion against its assigned oracle. Segregate or clear TT, response and evaluation caches on configuration changes. No heuristic `SEL_EXACT` entries. Compare variants on `val_dev_play_200.txt` at equal clock.
 
 ---
 
 ## 4. `4E` — Lock, `Split.Mpc` Refits & Packaging Decision
 
-1. Lock one quantized challenger `B_nnue` **including its role assignment**, or a desktop/web pair if both independently clear their budgets.
-2. Run `mpc` and `mpc-end` (`--split mpc`, explicit model hash) for exactly that combination. These tools read depth-0 values through the managed evaluator, so check that they use the network. Isolate the refit from the weights in a crossed weights × tables comparison.
-3. **Web rule:** up to `~35 MB` brotli. A model larger than today's `~8.8 MiB` must be stronger in the browser at equal time; a smaller one must be at least equal. Measure with `engine.test.mjs` / `engine-mt.test.mjs` and in a real browser, including one phone.
-4. **Packaging decision:** *(a)* one unified evaluator, or *(b)* separate desktop and web models with independent `ProbCutErrors` / `EndProbCutErrors` fits.
-   - `embed_eval.cmake` writes C++ hex text and does not scale to these sizes. The linear `stello-eval.bin` stays embedded as the **fallback**; a network is a separate, SHA-256-checked file.
-   - Desktop files over `100 MB` cannot be committed to GitHub: plan a release asset plus manifest. A missing, damaged or incompatible file must fall back with a clear message in Stello and StelloGGS.
-   - Web: static file with its hash in the name, compressed before upload, cached, with load progress and the linear fallback. Check the Azure Static Web Apps storage limit.
-   - Phase 5 publishes the files; build and test the loading here.
+1. Follow the [common promotion protocol](../../Plans/making-stello-8-0-plan.md#common-promotion-protocol). Choose unified, desktop only, web only or a pair on development data. Declare outcomes if just one platform passes.
+2. Before lock, calibrate both `mpc` and `mpc-end` on exposed-only views (`--split mpc --family-manifest <partition> --allowed-roles MPC_EXPOSED --model <file>`). Verify managed depth zero and native search roles. Cross weights × tables independently per configuration.
+3. Rehearse the actual production loading and a resumable, equal-clock browser driver on development inputs. Test ST/MT, first load, peak RAM on a phone, upgrade, cache, resize and fallback. Use P8's size definition and margin. Node timing alone cannot establish strength.
+4. Pin each package's hashes, roles, tables and tested fallback. `stello-eval.bin` may now contain FM. Keep large networks separate; use release assets over `100 MB` and content-addressed web assets. Verify the app worker rather than just the WASM loader, and the desktop/GGS play, learning and BookTool paths. Alert on fallback in apps; prohibit silent substitution in trials or learning under the wrong identity. Check Azure storage.
 
 ---
 
 ## 5. Gate E8-NNUE & Final Cross-Architecture `TEST_SEALED` Table
 
-The reserves open **once**. With a desktop/web pair, lock both models first, run both in the same pass (the web model loaded natively, plus browser move times), and require a 97.5 % bound from each instead of 95 %.
+Before **any** `05b` opening, finish technical checks, approve the connected campaign as required and lock the incumbent and challenger packages, builds, roles, tables and schedule. Open once. Use two-sided 95% family intervals for a single challenger and **97.5% each** for a desktop/web pair, even if one fails. Report the plan's adjusted intervals separately.
 
-**Smaller web model (owner decision 2026-12-22):** a separate web model whose brotli size is below today's `~8.8 MiB` passes by being **not worse** than the incumbent. This changes only these points for that model:
-- **Margin:** before any `05b` reserve is opened, agree the margin with the owner and record it in the findings with the model hash. Starting proposal: `1` percentage point of game score (about `7` Elo). Never change it afterwards.
+**Strictly smaller separate web model:** use the owner-agreed size definition and margin from **Phase 0**. Do not infer either from the `~8.8 MiB` WASM package or the proposed `1` percentage point. This changes only these points:
 - **Item 1:** no material `d=3`, `d=5`, severe-loss or static MAE/RMSE regression, instead of lower values. Fix what counts as material together with the margin.
-- **Item 3:** the lower bound (97.5 % in a pair, 95 % alone) must lie above `50 %` minus the margin. Include this in the sizing from the pilot; if the match cannot settle it with the available starts, tell the owner before opening the primary panel.
+- **Item 3:** the lower bound (97.5% in a pair, 95% alone) must lie above `50%` minus the margin. If pilot variance makes the fixed `5,500` pairs inadequate, stop and tell the owner before opening the primary.
 - **Item 4:** no material `2 s 1t` regression, instead of a positive confirmation.
 
-Desktop models, unified models and larger web models must still be stronger on every point below.
+All other challengers require superiority. No candidate may move to an untested platform.
 
-1. **Sealed quality & `MPC_05B_CONFIRM`:** On untouched **`05b_reserve_sealed_quality_663.txt`**, require lower tie-neutral `d=3` exact regret vs incumbent, no material `d=5` or severe-loss regression, and lower static MAE/RMSE. Run the live directional cut audit on untouched **`MPC_05B_CONFIRM`** (`29` families) before timed play.
-2. **Speed, parity & budgets:** Verify `8`-worker nulls, interleaved whole passes (midgame/`deep24`/handover/FFO/random/pass), `5/5`-path `105`-signature within-model parity, exact solves, desktop binary and model size, and WASM ST/MT raw/gzip/brotli size, peak RAM, cold init, and warm move times.
-3. **Primary match (ask owner first if `> 24 h`!):** Size primary from untouched **`05b_reserve_pilot_500.txt`**, then run **`05b_reserve_primary_5500.txt`** (`500 ms 1t`, `--workers 8`, `hash-bits=19`, `book=off`, explicit `eval=` files) requiring lower two-sided 95 % family-clustered **game-score** bound **`> 50 %`** vs Phase 2–3 incumbent.
-4. **Prearranged check & Edax AVX comparison:** On untouched **`05b_reserve_check_587.txt`**, run `500 ms 8t` (`--workers 1`), `2,000 ms 1t/8t` (`300`-pair subset), and interleaved incumbent & `B_nnue` vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2,000 ms 1t`. Require positive `2 s 1t` confirmation and no material `8t` or external regression.
-5. **Final Unblinded `TEST_SEALED` Cross-Architecture Record:** Once all three tracks (`Phase 2`, `Phase 3`, `Phase 4`) are locked, run ONE final static + exact-regret evaluation pass on untouched **`TEST_SEALED`** comparing `v7.0` `A_P51`, Phase 2 `A_lin`, Phase 3 best FM finalist, and Phase 4 best NNUE finalist.
+1. **Sealed quality and risk:** generate complete exact truth from `05b_reserve_sealed_quality_663.txt` starts per P8. Require lower tie-neutral `d=3` exact regret, no material `d=5` or severe-loss regression and lower static MAE and RMSE. Audit live directional cut risk on `MPC_05B_CONFIRM` (`29` families); no fitting.
+2. **Technical evidence (completed pre-lock):** nulls, interleaved whole passes, seven-field parity for each supported configuration, exact solves and budgets for sizes, RAM, cold init and warm moves.
+3. **Primary:** check precision only on `05b_reserve_pilot_500.txt`. Run all `5,500` colour pairs on `05b_reserve_primary_5500.txt` at `500 ms 1t`, `book=off`, lower game-score bound above `50%` except as specified above. Desktop/unified: same native build, explicit `eval=`, `H_play`, `--workers 8`. **Separate web: actual incumbent and challenger WASM workers in a real browser**, pinned environment, clocks, models, warm-up and concurrency. Reject throttling, fallback and incomplete pairs. Native results cannot replace web games.
+4. **Check:** `05b_reserve_check_587.txt`, `500 ms 8t`, `2 s 1t/8t` on the fixed `300`-pair subset. Run separate web direct checks in-browser; unified requires the P8 browser regression check. Interleave both native arms vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2 s 1t`. Require positive `2 s 1t` confirmation and no material `8t` or external regression, subject to the smaller-web rule.
+5. **Final record, including no-go:** after all platform decisions are final, open `TEST_SEALED` once per the plan for static and exact-regret comparisons of `A`, `R_v8`, `A_lin` and archived locked finalists. Mark missing finalists `not run`. Report historical Test diagnostics separately, never revise selection from this table.
 
 ---
 
 ## 6. Cleanup, Verification & Handoff to Phase 5
 
 - **Zero external C++ runtime dependencies (`ONNX`/`libtorch` strictly forbidden in `Stello.Cpp`); never commit GPU `.pt`/`.ckpt` weights, model files over `100 MB`, or `Training data/`.** Follow Working Rule #1 for all runs.
-- Remove all unchosen prototypes and temporary `SearchOptions` switches. Only if `B_nnue` passes Gate E8-NNUE, update tracked eval weights/packaging and regenerate `positions.txt`/`patterns.txt`/`perft.txt`/`stello-v3-signatures.txt` with a dated header note.
+- Adopt only on passing platforms and preserve each other incumbent. Remove unchosen runtime prototypes and temporary switches. Only regenerate affected embedded fixtures on adoption, with a dated signature header. Record separate model-specific goldens.
 - Verify all `5` C++ presets (`5/5` CTest, `0` warnings, `0` ASan/UBSan), **`zmm = 0`** across all native binaries, `.NET -c Release -warnaserror` (all `4` test projects), WASM ST/MT `20/20`, `5/5`-path `105/105` exact parity, and that the engine starts and plays on the laptop (no AVX-512).
-- Append `## Phase 4b: Track 3 — NNUE Engine Integration (Gate E8-NNUE)` + the final `TEST_SEALED` cross-architecture summary table to `Plans/making-stello-8-0-findings.md` with curated `v8_nnue_*` reports. Update the dated snapshot pointing to [05 - Phase 5 Final Matches, Docs and v8.0 Release.md](05%20-%20Phase%205%20Final%20Matches%2C%20Docs%20and%20v8.0%20Release.md) (or closing cleanly if no track beat `v7.0`), commit on `feature/stello-8.0`, run `git fsck --no-dangling`, and ask before pushing.
+- Record the gate, platform identities, final table and curated `v8_nnue_*` reports in the findings. Update the snapshot pointing to [05](05%20-%20Phase%205%20Final%20Matches%2C%20Docs%20and%20v8.0%20Release.md) for any adoption, including web-only (unchanged desktop/GGS keeps the v7 book); otherwise close without release. Commit on `feature/stello-8.0`, run `git fsck --no-dangling`, and ask before pushing.

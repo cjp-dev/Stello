@@ -30,31 +30,31 @@ You are executing **Phase 0: Setup and `v7.0` Baselines** of [making-stello-8-0-
 ## 2. Exact Execution Checklist
 
 ### Step A — Branch & Pre-Change Verification (`main` → `feature/stello-8.0`)
-0. **Prerequisite:** confirm that the AVX-512 DLL blocker ("Open blocker", 2026-12-21, in `Plans/making-stello-7-0-findings.md`: `stello_engine.dll` crashes with `0xC000001D` on CPUs without AVX-512) is fixed in the released `v7.0`. If not, **stop and ask the owner** before freezing anything.
+0. **Prerequisites:** confirm Gate LP7 and the 7.0 release. Record hash sizes by workload, `H_play` for native matches, actual page allocations and any fallback per worker. Reproduce Phase 7 conditions; the match summary's separate probe is not proof. Confirm the resolved ISA leak remains fixed on the release artifacts. Stop if these prerequisites are missing.
 1. Confirm `main` is clean and at released `v7.0` (`7.0.0` / `70000`). Create branch `feature/stello-8.0` from `main`.
 2. Build and test the unmodified `7.0.0` codebase across:
    - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `5/5` CTest targets, `stello-cpp version` → `7.0.0 (70000)`, `0` ASan/UBSan findings.
-   - `llvm-objdump -d` **`zmm = 0`** across all native binaries (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `windows-ffi`).
+   - Require `stello_isa_checker`, `stello_isa_containment`, the shipped `windows-ffi` DLL/map audit and **`zmm = 0`**.
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` test projects (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests` incl. `14/14` `Sp05AuditTests`, `Stello.Net.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs` (`20/20`).
    - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors).
 
 ### Step A2 — Would a Faster Solver Pay for Itself? (Before the Freeze, About `15–30 min`)
 Phase 1 spends `~240–320 h` on data, part of it on exact solving. This step decides whether to speed up the solver first. After the freeze it is too late.
-1. With `clang-release` on an idle CPU, run `Stello.Trainer bench-gen` for both campaigns, with the worker count the campaigns will use and `--hash-bits 19` (its default is `20`):
+1. First do Step C's input and capacity checks. Stage and hash the unmodified release `clang-release` DLL in the trainer. On an idle CPU run `Stello.Trainer bench-gen --data <sp05-bin-v7> --hash-bits 19` for both campaigns with their actual worker count:
    - Phase 1a: `--mid-depth 14` and `--mid-depth 16`, `--exact-empties 21`;
    - Phase 1b: `--mid-depth 18`, `--exact-empties 22`, and a small separate run with `--exact-empties 23` for `d=41`.
    - Choose `--discs` to cover every stage range in the plan, and `--per-discs` so that each run lasts a few minutes. `bench-gen` reads training rows only for timing and writes nothing.
-2. Multiply seconds per position by the planned rows per stage, including sibling groups (`<= 20e` exact in 1a, `22e` in 1b). Add self-play time from the `SP05` generation logs. Report hours for exact and heuristic labels separately, and the exact share `E` of the total. Midgame searches also solve endgames inside their tree; name that as an uncounted extra.
-3. Read the `Equal-hash solver comparison` table in `Plans/making-stello-7-0-findings.md` and choose a realistic speed-up `s`: the `1t`, `32 MiB` rows are the relevant ones, because generation runs many single-threaded engines. If the table is missing, make it now by the rules in the 7.0 Phase 7 prompt, Part A item 2.
+2. Use provisional counts per stage, counting sibling **children**, and estimate self-play, strict labeling, I/O and audit costs separately. Report hours and a range for the exact-label share `E` of total campaign wall time.
+3. Use the `1t`, `32 MiB` equal-hash FFO comparison only as context for plausible speed-ups `s`. It does not measure a gain for the `20–23e` generation workload. Show sensitivity to the assumed speed-up and costs.
 4. Saving = `E × (1 − 1/s)`. Record `E`, `s`, the saving in percent and hours, and the decision in the findings (created in Step D).
-   - **About `20 %` or more (`50–60 h`): STOP and ask the owner** whether to do a short solver phase first (Phases 1 and 4A of [making-stello-9-0-plan.md](../../Plans/making-stello-9-0-plan.md)), with your estimate of the work against the hours saved. If yes, this prompt restarts afterwards from the improved release, and every `v7.0` / `70000` check below uses that version instead.
+   - **About `20 %` or more (`~48–64 h`): STOP and ask the owner** whether to do a short solver phase first (Phases 1 and 4A of [making-stello-9-0-plan.md](../../Plans/making-stello-9-0-plan.md)). If yes, restart P8 after that release with its own tag, alias, version and baselines. Do not redefine `stello-v7`.
    - **Below that:** go on to Step B.
 
 ### Step B — Freeze `stello_engine_v7.dll` & Wire `engine=stello-v7`
 1. Copy `Stello.Cpp/build/clang-release/stello_engine.dll` to git-ignored `Stello.Cpp/ref/stello_engine_v7.dll` and record its exact byte size and `SHA-256` (`Get-FileHash -Algorithm SHA256`). Also verify `Stello.Net/Book/stello-eval.bin` (`6840E3C0...`, `9,154,938` B) and preserve it as immutable Control `A`.
 2. Add `stello-v7` resolution across `MatchCommands.cs`, `BenchSearcher.cs`, and `StelloLibraryMatchPlayer.cs` cleanly mirroring `stello-v6` (`Stello.Cpp/ref/stello_engine_v7.dll`, checking `stello_version() == 70000`, `AbiVersion == 3`, and clean `IDisposable` teardown).
-3. Add unit tests in `Stello.Net/Egaroucid.Engine.Tests/StelloLibraryMatchTests.cs` verifying `stello-v7` loads, searches, and tears down cleanly side-by-side with `stello` and `stello-v6`. Re-run `.NET -warnaserror` + all 4 test projects.
+3. Test side-by-side load/search/teardown and `std-level=1,5,10` in `StelloLibraryMatchTests.cs`. Bind levels `1,5` to the preserved v7 file for the managed gap. Do not assume timed frozen references accept `eval=`. Re-run `.NET -warnaserror` + all 4 test projects.
 
 4. **Confirm the external match engines from Stello 7.0 Phase 7** (`engine=edax-fm`, `engine=kuroobi`, `engine=neural-reversi`): run their adapter tests and check the recorded binary and weight SHA-256. If one is missing, build it now by the rules in that prompt's Part A0; ask the owner before downloading weights. Their weights are for matches only: never a teacher, starting weights, or a filter for training rows.
 
@@ -62,7 +62,7 @@ Phase 1 spends `~240–320 h` on data, part of it on exact solving. This step de
 1. Verify all 20 SHA-256 hashes in `Training data/sp05-manifests/manifests_sha256.txt` against on-disk files (`ply8_family_partition.tsv`, `panels_manifest.json`, `val_dev_*`, `sp05_*`, `sp06_reserve_*`, `05b_reserve_*`). Stop and report immediately if any reserve file is missing or altered.
 2. Confirm `Training data/sp05-bin-v7/` (`21.51 GB`) and `SP05`'s `17.43M` clean deep rows (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`) are intact and verify free space on `C:` (`>= 50 GB` required).
 3. Probe Python / PyTorch / CUDA version, RTX 4080 VRAM/idle status, and total RAM (read-only check; do not install unapproved runtime dependencies in `Stello.Cpp`).
-4. Record the per-stage deep-row and complete-sibling-group counts (`StageLedger`, `d=12..58`) of `A_P51`'s legacy training data and of the clean `SP05` corpus in the findings. This is Phase 1a's target table: Step E adds the evaluation share per stage, which decides the order in which Phase 1a fills the missing rows.
+4. Record raw and effective per-disc training boards and complete sibling parents (`D=12..58`, by child disc count) for SP05 and comparable legacy counts where recoverable. Separate estimates, validation, overlapping smoothing windows and actual retained IDs. Check available supply and peak space, not just the `50 GB` floor.
 
 ### Step D — Create `Plans/making-stello-8-0-findings.md` & Record `v7.0-ref/` Baselines
 1. Initialize `Plans/making-stello-8-0-findings.md` with:
@@ -78,13 +78,17 @@ Estimate each run first and follow Working Rule #1. Use exposed development pane
 1. **Exposure table:** the plan's `81.9 %` at `d=24..39` counts nodes by the *searched root*; the evaluator is called deeper. In an isolated diagnostic build (a compile-time switch, reverted afterwards), count evaluation calls by disc count and by role: leaf, move ordering, ProbCut static value, endgame ordering.
    - Play at least `100` complete games from `val_dev_play_200.txt` at `500 ms 1t`, and a smaller set at `2,000 ms 1t`.
    - First prove that the diagnostic build searches the same nodes as the frozen engine at fixed depth.
-   - Save `Plans/benchmark-results/v8_p0_eval_exposure.md` and add the evaluation share per disc count to the Phase 1a target table.
-2. **Time-odds curve:** `stello-v7` at `time-ms=500` vs itself at `250`, `125` and `62` (`200` pairs each on `sp05_pilot_500.txt`, `1t`), plus `2,000` vs `500`. Save `v8_p0_time_odds.md` with Elo and 95 % interval per point: the strength an evaluator must win back if it makes the engine `2×`, `4×` or `8×` slower.
-3. **External baseline (no new matches):** copy the `v7.0` release results vs Edax AVX, Edax FM, Kuroobi, neural-reversi and Egaroucid, including Level `1/5/10`, into `v8_p0_external_baseline.md`.
+   - Save `Plans/benchmark-results/v8_p0_eval_exposure.md` with shares by **evaluated board**, timed probe distortion and separate `2 s` results. Use the `500 ms` shares for scheduling.
+2. **Time-odds curve:** `stello-v7` at `time-ms=500` vs itself at `250`, `125` and `62` (`200` pairs each on `sp05_pilot_500.txt`, `1t`), plus `2,000` vs `500`. Save `v8_p0_time_odds.md` with family intervals. This measures clock sensitivity, not a direct conversion from slowdown to Elo.
+3. **External baseline:** copy the `v7.0` release results into `v8_p0_external_baseline.md`; Level `1/5/10` only for supported opponents, not neural-reversi.
    - The level results vs Kuroobi and Edax FM (fixed depth, no selective search) are the closest measure of the evaluation gap. State clearly that the timed results also include search speed.
    - Only if a result is missing because its adapter was not ready, play it now with the same settings, after an estimate. Never a gate.
 
 ---
+
+### Step F — Prove the gates before spending data or reserves
+
+Complete **Phase 0 item 7** of the plan. Rehearse the [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns), full-ID parity, family analysis and sealed-label recipe on synthetic/development inputs. Implement missing tooling now, including the capped MPC row/sidecar alignment check above `500,000` rows. Separate `MPC_EXPOSED` fit/audit families; never use confirmation families to test the harness. Record the exposure ledger and agree the [decision sheet](../../Plans/making-stello-8-0-plan.md#common-promotion-protocol) with the owner, including numeric materiality limits, the browser regression schedule, size definition and smaller-web margin. No P8 pass without these.
 
 ## 3. Guardrails & End-of-Phase Handoff (`Gate P8`)
 

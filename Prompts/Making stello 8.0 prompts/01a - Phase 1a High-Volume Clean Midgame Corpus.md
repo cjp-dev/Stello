@@ -8,7 +8,7 @@
 
 ## Role & Mission
 
-You are executing **Phase 1a (Dataset 1: High-Volume Clean Midgame Corpus)** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-1-huge-clean-training-corpus-generation-100180-h--140-h). Your mission is to generate **~70–130M** 100 %-provenance `d14/d16` midgame deep rows (relabels + `play-depth 8` self-play + complete sibling groups concentrated in `d=16..42`, stages ordered by the Phase 0 exposure table) using the frozen `v7.0` `clang-release` engine (`stello_engine_v7.dll`), lifting clean deep volume to `>= 4.8M` rows and `>= 76k` sibling groups per stage at `d=24..39` and to at least `A_P51`'s per-stage density (Phase 0 target table) across the rest of `d=16..42`, so all three Stello 8.0 evaluation tracks run apples-to-apples without `SP05`'s `10.7×` midgame volume deficit.
+Execute **Phase 1a** under the plan's [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns) using the frozen `v7.0` `clang-release` engine. `~70–130M` is a gross estimate. Including clean SP05, target `>= 4.8M` distinct deep training boards and `>= 76k` complete sibling parents per `D=24..39` (group by child disc count), plus the approved P8 density elsewhere in `D=16..42`. Check coverage, not model performance.
 
 **Do not train models, modify search/eval code, or touch any confirmation reserve panel here.**
 
@@ -19,38 +19,35 @@ You are executing **Phase 1a (Dataset 1: High-Volume Clean Midgame Corpus)** of 
 1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 1`), `Plans/making-stello-8-0-findings.md` (`Phase 0`, including the target table with evaluation shares), and [README.md](README.md).
 2. Stage `Stello.Cpp/build/clang-release/stello_engine.dll` (matching frozen `Stello.Cpp/ref/stello_engine_v7.dll` SHA-256) into `Stello.Trainer`'s `bin/Release/net10.0/` and verify its SHA-256.
 3. Confirm `Training data/sp05-manifests/manifests_sha256.txt` (`ply8_family_partition.tsv` `0D985289...`), `Training data/sp05-bin-v7/`, and `SP05`'s `17.43M` clean deep directories (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`) are intact, and check free disk space on `C:` (`>= 50 GB` free).
-4. Inspect `Stello.Net/tools/Stello.Trainer/` (`GenerateA1Command.cs`, `Provenance.cs`, `LabeledData.cs`) to confirm exact flags for:
-   - Lockstep 56-byte `.prov` sidecar output (`--prov` / default enabled) and `ply8_family_partition.tsv` holdout D4 scrubbing (`TRAIN_CORE` + `VAL_EARLY_STOP` only).
-   - Zero book / `starts-v6.txt` seeding (`0` match-start seeds), deterministic keyed `SplitMix64Rng` per shard, and `--skip-existing-dirs` against prior clean shards (`sp05-clean-r`, `sp05-s2-c1`, `sp05-s2-c2`, plus earlier `v8-corpus` shards).
+4. Pass the contract's explicit `--data`, `--out`, `--eval`, `--hash-bits 19`, `--family-manifest` and `--write-prov on`. Keep early-stop rows out of training. Relabel with `--test-per-discs 0 --write-old off`; `--skip-existing-dirs` is comma-separated and only covers `new` relabel files. Self-play uses `--book-seeds off` and unique keyed seeds. Apply the additional D4 exclusions and whole-group checks to every source.
 
 ---
 
 ## 2. Step-by-Step Execution (`> 24 h` Explicit Owner Approval First!)
 
 ### Step 1 — Micro-Shard Calibration (`< 15 min`, Autonomous)
-- Run a quick `bench-gen` + tiny real calibration shard (e.g., `~50k` rows into a scratch path, then delete scratch) on idle CPU to measure **exact rows/hour, sibling-groups/hour, bytes/row (including `.prov` sidecars), peak RAM, and CPU utilization** on this machine with `v7.0` `clang-release`.
-- Compare the measured rate with the plan's planning figure (`~0.73M` rows/h measured in `SP05`). Size the campaign from the Phase 0 target table — rows still missing per stage — not from a fixed row total, and report the resulting hours.
-- **Order the stages by *share of evaluation calls × share of target rows still missing*, highest first.** The earlier "`d=24..39` first" came from counting searched roots, not evaluations; keep it only if this ranking gives it. If `d >= 40` ranks high, take its rows from the lowest-ranked stages: total rows and hours do not grow. Show the ranking in the schedule you present to the owner.
-- Compute the exact shard plan for `Training data/v8-corpus/tier1_mid_d14_d16/` (`s01..s10`, targeting `~12–18 h` per resumable shard, `~70–130M` total rows, `~6–11 GB` disk):
-  - **Midgame `d14/d16` relabels (`relabel-a1 --test-per-discs 0`):** Weighted by the ranking above across `d=16..42`, exact `<= 21e` at `d=43..58`.
-  - **Keyed `play-depth 8` self-play & sibling groups (`selfplay-a1`):** `0.05` random / `0.15` alternative exploration, complete `d14 / <= 20e` sibling groups, distinct deterministic seed per shard (`s01..s10`).
+- Use `bench-gen --data <sp05-bin-v7> --hash-bits 19` and a small real calibration shard. Measure gross throughput vs SP05's `~0.73M` rows/h, net new boards and complete groups/hour, bytes, RAM and solve tails per source/stage.
+- **Order by evaluation share × missing fraction**, including sibling deficits. Ranking changes order, not floors. The core alone needs about `69.6M` additional distinct boards at the quoted densities. Check source capacity and present shortfalls, cost and any needed changes to the owner before scheduling.
+- Plan `Training data/v8-corpus/tier1_mid_d14_d16/` (`s01..s10` illustrative, `~12–18 h` per resumable shard, `~6–11 GB` disk):
+  - **Relabels:** request `d14/d16` across `D=12..42`, accounting for the `e - 9` cap (`d13` at `D=42`), exact `<= 21e` at `D=43..58`.
+  - **Keyed `play-depth 8` self-play & sibling groups (`selfplay-a1`):** `0.05` random / `0.15` alternative exploration, complete `d14 / <= 20e` sibling groups, distinct deterministic seed per shard.
 
 ### Step 2 — Mandatory `> 24 h` Owner Approval Gate
-- Because the full Phase 1a campaign takes **`~100–180 hours` (`> 24 h`)**, **STOP and present a crisp numbered schedule** (exact shard names `s01..s10`, row/sibling targets per shard, measured duration per shard, total duration, and total disk projection) and wait for explicit owner approval before launching `s01`. **Never start a `> 24 h` campaign silently by splitting it into `< 24 h` pieces.**
+- **STOP** and present the full calibrated `~100–180 h` campaign as a numbered schedule (shard names, board/group targets, estimated duration per shard, total time and disk). Wait for explicit owner approval before `s01`. Never bypass approval by subdivision.
 
 ### Step 3 — Serial Resumable Execution (`s01 → s02 → …`, highest-ranked stages first)
 - Once approved, run shards **strictly one at a time** on idle CPU (no concurrent builds, matches, or GPU loads):
   - After **each** shard completes:
-    1. Immediately run `verify-split-v6 --check-mpc on --strict on` against Stage 0 + `ply8_family_partition.tsv` confirming `inventoried == checked` and **`0/0/0` leaks** across `Split.Test`, `Split.Mpc`, and all `SP05`/`SP06`/`05b`/`TEST_SEALED` reserves. Stop immediately if any leak or count mismatch occurs!
-    2. Record shard row counts, disc histogram, file bytes, actual elapsed time, and SHA-256 hashes.
+    1. Run the full manifest-aware verifier and independent overlap, integrity and stored-label checks from the corpus contract **per flat directory**. Require `inventoried == checked > 0` on new shards and zero violations. Stop on missing inputs, leaks or invalid labels.
+    2. Record raw and retained counts by disc count, bytes, elapsed time, configuration and SHA-256 hashes. Verify them before resume. Stop and re-estimate if the approved schedule is no longer feasible.
   - In **every final visible waiting reply** (Working Rule #1), report:
     - `Finished: <shard> (<actual duration>) — <rows, siblings, GB, verify-split-v6 0/0/0 leaks>`
     - `Started: <next shard> | Purpose: ... | Start time: <HH:MM> | Estimated duration: <~Xh Ym> | Estimated end: <HH:MM>`
 
 ### Step 4 — Phase 1a Independent Teacher Audit & Manifest Freeze (`Gate D8a`)
-1. Run `verify-split-v6 --check-mpc on --strict on` over the entire `Training data/v8-corpus/tier1_mid_d14_d16/` tree (`0/0/0` leaks, `inventoried == checked`).
-2. Run `crosscheck-a1 --audit-stored on` on a stratified sample across `s01..s10` (exact `<= 21e` + midgame `d=16..42` + siblings) against cold `Edax AVX 4.5.7` & `Egaroucid 7.8.4`. Save curated report to `Plans/benchmark-results/v8_p1a_crosscheck.md`. Require **`0` exact discrepancies** and clean heuristic MAE / tie-neutral sibling rank.
-3. Write `Training data/v8-corpus/tier1_mid_d14_d16/manifest_sha256.txt` and per-stage `StageLedger` CSV/summary.
+1. Reconcile every expected shard and SP05 tier, with the additional cross-directory D4 board and whole-parent checks. Require all approved density floors on **retained training** data.
+2. Save stratified `crosscheck-a1 --audit-stored on` results to `Plans/benchmark-results/v8_p1a_crosscheck.md` (train and validation separately, both external engines). Check exact scores including sampled sibling children, `0/N` with actual coverage, heuristic MAE and tie-aware rank.
+3. Write `Training data/v8-corpus/tier1_mid_d14_d16/manifest_sha256.txt` and the per-disc inventory vs targets using P8's audit tooling.
 
 ---
 

@@ -16,7 +16,7 @@ You are executing **Phase 3 (Track 2: Factorization Machine Evaluation)** of [ma
 
 1. Read the newest `Content and state of the Stello project as of YYYY.MM.DD.md`, [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`## Phase 3`, including item **3.4 — Carried over from `SP06`**, which lists the stop rules, training hygiene, quantization proofs, file-format tests and adapter checks this prompt does not repeat), `Plans/making-stello-8-0-findings.md` (`Phases 0–2`), [Stello 7 Edax FM Evaluation.md](../../Plans/Stello%207%20Edax%20FM%20Evaluation.md), and [README.md](README.md).
 2. Inspect `edax-fm-reversi-master/src/eval.c`, `eval_fm_avx2.c`, and `midgame.c` (if present locally) or the pinned upstream links in `Stello 7 Edax FM Evaluation.md`. Treat the IPSJ abstract strictly as motivation, never as a Stello Elo prediction.
-3. Verify frozen `v7.0` search DLL (`stello_engine_v7.dll` == staged `clang-release`), **`A_lin`** (Phase 2's accepted linear evaluator; archive `A_lin` separately even if FM wins), `Training data/v8-corpus/v8_corpus_manifest.json`, and Phase 3's **100 % untouched** confirmation reserves:
+3. Verify the immutable `stello_engine_v7.dll` reference, **`A_lin`** (archive separately even if FM wins), `Training data/v8-corpus/v8_corpus_manifest.json` and Phase 3's untouched confirmation reserves. Freeze the search algorithm, not the DLL bytes: the dual-format build must read both files and reproduce the control.
    - `sp06_reserve_pilot_500.txt` (`A7A1656B...`), `sp06_reserve_primary_5500.txt` (`6BF90A9D...`), `sp06_reserve_check_587.txt` (`157AAFDF...`), `sp06_reserve_sealed_quality_663.txt` (`2AA1AA8F...`), `MPC_SP06_CONFIRM` (`29` families).
    - Never reuse `sp05_*` confirmation panels or spend `05b_reserve_*` / `TEST_SEALED`.
 
@@ -24,7 +24,7 @@ You are executing **Phase 3 (Track 2: Factorization Machine Evaluation)** of [ma
 
 ## 2. Baseline & Feasibility Deliverable
 
-Before fitting a large model, replay an unbiased `VAL_DEV` sample of `A_lin` decisions to measure active folded feature IDs, duplicate multiplicities, joint residuals (e.g., edge pressure conditional on corner safety), and evaluation call rates across leaf, ordering, mid-MPC, end-MPC, and endgame ordering. Lock minimum useful regret gain, non-regression bands, native/WASM latency, RAM, init, and transfer budgets before looking at candidate outcomes. Use the Phase 0 time-odds curve to turn a measured slowdown into the Elo that FM must win back. If a stage-stratified training subset is used during piloting, fit a matched linear-only control `R_fm` on the **identical rows, weights, labels, splits, and budget** (compare FM vs `R_fm` for attribution and vs `A_lin` for promotion).
+Replay an unbiased `VAL_DEV` sample of `A_lin` decisions to measure active IDs, multiplicities, joint residuals and per-role calls. Apply the P8 limits; the time-odds curve is context, not an Elo conversion. Use a matched clean linear control `R_fm` on identical effective rows, parents, targets, weights, splits and budget, including subset pilots. If `A_lin = A`, an FM residual on legacy weights is a hybrid, not a clean architecture comparison. Promote only against `A_lin`.
 
 ---
 
@@ -35,7 +35,7 @@ Before fitting a large model, replay an unbiased `VAL_DEV` sample of `A_lin` dec
 - Treat placements as a **multiset**: for a shared row `r` occurring `c` times, the derivative of `F` is **`c * (S - v_r)`** (never `c * (S - c * v_r)`). Initialize supported rows with small seeded zero-mean **nonzero** values (pin unseen rows to zero) and check against explicit unordered pairs + central finite differences (including duplicates, singletons, empty masks).
 - Preserve `SP05`/Phase 2 scalar and sibling-difference objectives and uncertainty filters; train a single global phase-shared table across mixed stages with regularized mini-batch Adam (optional RTX 4080 PyTorch acceleration verified against the scalar oracle across two seeds):
   1. **`K = 0` & zero-factor control:** Verify exact `7`-field / `105`-signature parity with `A_lin` and harness overhead.
-  2. **`K = 8`, four-shape pilot (`stello16`):** `corner9`, `edge+2x`, `hv2`, `center10` (`16` occurrences, `120` pairs, `72,819` folded rows, `582,552` B uncompressed vector payload). Freeze `A_lin` linear weights and fit only FM factors to residuals first.
+  2. **`K = 8`, four-shape pilot (`stello16`):** `corner9`, `edge+2x`, `hv2`, `center10` (`16` occurrences, `120` pairs, `72,819` folded rows, `582,552` B uncompressed vector payload). Freeze the linear base and fit only FM residuals first. Recompute layout and costs for any changed geometry.
   3. **Cost vs coverage check:** Test `K = 4` on those 4 shapes for speed, OR broaden to all `64` occurrences at `K = 8` (`319,950` rows, `2.56 MB` raw) ONLY if omitted shapes explain substantial residual errors. No automatic `K = 32` independent-placement Edax copy (`156.8 MB` expanded).
   4. **At most one evidence-backed refinement:** Only after a clear quantized `VAL_DEV` signal, try ONE of `K = 16`, two broad phases if residuals flip sign by phase, a small joint linear+FM refit (paired with a refitted matched linear control `R_fm`), or **orientation-aware tying** at `K = 8` (`P_g v_r` instead of `v_r`; see the plan's Phase 3.1, step 4). Plain D4 tying cannot tell adjacent from opposite placements of the same shape; this variant can, and stays exactly D4-invariant. It is an untested idea and needs its own gradient formula, handling of self-mirrored configurations, and oracle tests.
 
@@ -53,16 +53,18 @@ Before fitting a large model, replay an unbiased `VAL_DEV` sample of `A_lin` dec
 
 ## 4. Gate E8-FM — One Locked FM Challenger `B_fm`
 
-1. Lock one quantized `B_fm` on `VAL_DEV`. On untouched **`sp06_reserve_sealed_quality_663.txt`**, require lower tie-neutral `d=3` exact regret vs `A_lin`, no material `d=5` or severe-loss regression, and lower static MAE/RMSE.
-2. Run model-specific `mpc` and `mpc-end` (`--split mpc`, explicit model hash) and the live directional false-cut / reversal audit on untouched **`MPC_SP06_CONFIRM`** (`29` families), paying special attention to **distance from solve handover**. Separate any refit from weights.
-3. Strip probes; run A/A nulls and interleaved A/B & B/A whole passes across midgame/`deep24`/handover/FFO/random/pass (`1t`/`8t`/`16t`), `5/5`-path `105`-signature within-model parity, exact solves, and desktop/WASM size, RAM, cold init, and warm browser/Node move time. Block on budget overruns.
-4. Size primary from untouched **`sp06_reserve_pilot_500.txt`**, then (requesting owner approval if `> 24 h`) run **`sp06_reserve_primary_5500.txt`** (`500 ms 1t`, `--workers 8`, `hash-bits=19`, `book=off`, explicit `eval=` files) requiring lower two-sided 95 % family-clustered **game-score** bound **`> 50 %`** vs `A_lin`.
+Follow the [common promotion protocol](../../Plans/making-stello-8-0-plan.md#common-promotion-protocol), including campaign approval and separate adjusted intervals. If development stops, keep all reserves closed.
+
+1. Before lock, calibrate `mpc` and `mpc-end` on exposed-only views (`--split mpc --family-manifest <partition> --allowed-roles MPC_EXPOSED --model <file>`). Cross any refit with the weights on development data.
+2. Strip probes; run A/A nulls and interleaved whole passes across midgame/`deep24`/handover/FFO/random/pass (`1t`/`8t`/`16t`), full seven-field parity at `1t`, exact solves and native/browser budget checks. Freeze one `B_fm` including code, weights and tables.
+3. Use the P8 recipe on `sp06_reserve_sealed_quality_663.txt` starts. Require lower tie-neutral `d=3` exact regret vs `A_lin`, no material `d=5` or severe-loss regression, and lower static MAE and RMSE. Run the live directional audit on `MPC_SP06_CONFIRM` (`29` families, handover included), never a refit.
+4. Check precision only on `sp06_reserve_pilot_500.txt`, then run all `5,500` pairs in `sp06_reserve_primary_5500.txt` (`500 ms 1t`, `--workers 8`, `H_play`, `book=off`, same `engine=stello` build with explicit `eval=` files). Require lower two-sided 95% family **game-score** bound **`> 50%`** vs `A_lin`. Include a real-browser regression check on the check panel.
 5. On untouched **`sp06_reserve_check_587.txt`**, run `500 ms 8t` (`--workers 1`), `2,000 ms 1t/8t` (`300`-pair subset), and interleaved `A_lin` & `B_fm` vs `Edax AVX 4.5.7` (`hash-bits=21`) at `500 ms 1t/8t` and `2,000 ms 1t` (plus optional `engine=edax-fm` separately). Require positive `2 s 1t` confirmation and no material `8t` or external regression.
 
 ---
 
 ## 5. Promotion, Verification & Handoff to Phase 4a
 
-- Follow Working Rule #1 (visible finished/started chat reporting, `> 24 h` approval, verified resume hashes).
+- Follow Working Rule #1. Preserve the locked model and reproducible offline scorer locally for the final table **before** removing any runtime, even on rejection. Do not open `TEST_SEALED`.
 - **Promote ONLY on a full gate pass:** Remove switches, revert rejected runtime FM code if `B_fm` does not pass, and verify all `5` C++ presets (`5/5` CTest, `0` warnings, `0` ASan/UBSan), `zmm = 0`, all `4` `.NET` test projects (`-warnaserror`), WASM ST/MT `20/20`, and `5/5`-path `105/105` parity. Only after acceptance update `stello-eval.bin` and affected fixtures/signatures with a header note. Preserve `A_lin` regardless.
 - Append `## Phase 3: Track 2 — Factorization Machine Evaluation (Gate E8-FM)` to `Plans/making-stello-8-0-findings.md` with curated `v8_fm_*` reports, update the dated snapshot pointing to [04a - Phase 4a NNUE Offline Training and Selection.md](04a%20-%20Phase%204a%20NNUE%20Offline%20Training%20and%20Selection.md), commit on `feature/stello-8.0`, run `git fsck --no-dangling`, and ask before pushing.

@@ -3,13 +3,13 @@
 - **Recommended Agent:** **Orchestrator** *(Primary: **Neon** `High` · Subagents: **Hydrogen** `Medium`)*
 - **Session Mode:** **Fresh conversation (start a new agent)**
 - **Branch:** `feature/stello-8.0` → `main` (tag `v8.0`)
-- **Phase Gate:** **Gate R8 (`v8.0` Release Gate)** — one approved release campaign: `v8` book re-search (same positions, `EngineVersion 8`) + `starts-v6.txt` release matrix (all clocks vs `stello-v7`, `stello-v6`, Edax, Egaroucid; `500 ms 1t` vs `v5`..`v1`), FFO `#40–59`, Level `1/5/10`, `8.0.0` build, 34-chapter docs `0` broken links, `v8.0` push, Azure SWA deploy, live browser check, final snapshot
+- **Phase Gate:** **Gate R8** — one approved campaign: `8.0.0` candidate, conditional book refresh, `38` timed matches (`stello-v6` at `500 ms 1t` only), FFO `#40–59`, Level `1/5/10`, full verification, 34-chapter docs, owner-approved release, deployment, live check and snapshot.
 
 ---
 
 ## Role & Mission
 
-You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md#phase-5-the-stello-80-release-gate-r8) (only after at least one evaluation track from Phases 2–4 passed its full gate and was adopted). Your mission is to benchmark the complete **Stello 8.0** engine head-to-head against **`Stello 7.0` (`engine=stello-v7`)**, the Stello lineage (`v6`, `v5`, `v4`, `v2`, `v1`), **Egaroucid `7.8.4`**, **Edax AVX `4.5.7`**, **Edax FM `4.6`**, and the NNUE engines **Kuroobi** and **neural-reversi**, re-search the values of the `10,010`-position book with the 8.0 engine (`EngineVersion` `7 → 8`, no new positions), bump the codebase cleanly to `8.0.0` (`80000`), write **Chapter `32`** and update documentation across `docs/` and `README.md`, release `v8.0` on `main`, monitor Azure Static Web Apps deployment, verify the live website in Chrome, and deliver the final `Content and state of the Stello project as of YYYY.MM.DD.md` snapshot.
+Execute [Phase 5](../../Plans/making-stello-8-0-plan.md#phase-5-the-stello-80-release-gate-r8) only after at least one platform adopts a change. If neither does, close with the findings, no book change or `v8.0`. Keep the incumbent on any platform that did not pass. Report both model identities and their own evidence.
 
 ---
 
@@ -25,48 +25,49 @@ You are executing **Phase 5: The Stello 8.0 Release** of [making-stello-8-0-plan
 ## 2. Phase 5 Checklist
 
 ### Part 0 — One Approval for the Whole Release Campaign
-Before the first run, present Part A0 (book re-search) and every match and suite in Part A as one numbered list, each with an estimated duration, plus the total, and wait for the owner's approval of the whole campaign (Working Rule #1). Afterwards report every finished/started run as usual.
+Before the first run, present applicable book work and every match and suite as one numbered list with durations and a total. Wait for the owner's approval (Working Rule #1). Then do **Part B item 1 before A0/A**, set the book version per A0, build and freeze the actual `80000` candidate, and pin the loaded models, roles, tables and binaries. Recheck hashes after final packaging. Invalidate affected evidence if the measured implementation changes.
 
-### Part A0 — `v8` Book Re-Search (Same `10,010` Positions, `EngineVersion 8`)
-1. Bump `OpeningBook.EngineVersion` `7 → 8`. With the final 8.0 `clang-release` engine, re-search every book value and every deviation record with the Stello 7.0 Phase 6 tooling and settings (`60 s`, `1t` per position, `hb=19`, a clean hash per search, half the logical processors as workers; the book changes only after all searches finish), then run the minimax. Add no positions.
-2. Require `Stello.BookTool verify` with `0` warnings, `0` unsupported proofs, `0` stale deviations and `0` unlinked links; re-verify the desktop/web publish SHA-256 and the `localStorage` Base64 budget.
-3. Run a book-on match of the 8.0 engine with the `v8` book vs the same engine with the `v7` book and record it as `match_v8_rel_book_*`.
+### Part A0 — Book Decision (Same `10,010` Positions)
+1. Compare the final desktop/GGS configuration with released 7.0. **If unchanged, keep `OpeningBook.EngineVersion = 7`, verify both v7 book files byte-for-byte, and skip steps 2–3.**
+2. If changed, set `EngineVersion = 8`. Rehearse with the selected desktop/GGS model in every BookTool worker (`60 s`, `1t`, `hb=19`, clean hash, half the logical processors as workers). Follow the plan's staging and proof rules. Clear inherited deviations before promotion; `--fresh` only clears the side cache. Recheck all distinct leaves including retained exact proofs, back up, then refill/promote deviations to convergence on a resumable staging copy. No bridges or expansion.
+3. Check identical canonical key sets, leaf and deviation provenance, and play book-on `v8` vs `v7` with the same final evaluator on the locked shallow panel (`match_v8_rel_book_*`).
+4. In either case require `Stello.BookTool verify` with zero warnings, unsupported proofs, missing/stale/beating deviations and unlinked links. Verify WPF/GGS/Web publish hashes and `localStorage` budget.
 
 ### Part A — Final Release Benchmarks & Match Matrix (Working Rule #1)
-Stage `clang-release\stello_engine.dll` (`hash-bits=19`, `book=off`) into `Stello.Benchmark`'s output, verify CPU idle, and confirm external versions (`Edax AVX 4.5.7`, `Edax FM 4.6`, `Egaroucid 7.8.4`, `hash-bits=21`; Kuroobi and neural-reversi by commit):
+Stage the frozen `clang-release\stello_engine.dll` and effective desktop model (`H_play` and page policy from P8, `book=off`); verify actual allocations, hashes and idle CPU. Keep Phase 7 opponent settings (`hash-bits=21` where supported, neural-reversi `--hash-size 32`, record Kuroobi's actual table). Native continuity results are not web strength evidence.
 1. Run the timed `starts-v6.txt` release matrix (`587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1`; covered by the Part 0 approval; follow mandatory visible chat reporting in every waiting turn):
    - All six conditions (about `13 h` per opponent): `stello-v7`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, `kuroobi`.
    - `neural-reversi`: `2,000 ms` `1t` + `8t`, and `game-s=15` `1t` (about `9 h`; it takes only whole seconds per move).
    - `2,000 ms 8t`: `--max-starts 300` (`600` games), as in the `v7.0` release.
    - `500 ms 1t` only (about `0.5 h` each): `stello-v6`, `stello-v5`, `stello-v4`, `stello-v2`, `stello-v1`.
    - Use the exact opponent builds, weights and settings of the `v7.0` release, so that the change in score is Stello's own. If an opponent has a newer release, tell the owner and propose extra matches; do not replace the old build.
-   - Score all timed matches with **standard Elo** and save reports as `Plans/benchmark-results/match_v8_rel_*`.
-2. Run final `solve-bench` FFO `#40–49` (`Passes=3`) and `#50–59` (`Passes=1`) at `1t`, `8t`, and `16t` (`100 %` exact moves & scores).
-3. Run FlipMind-inspired Level `1, 5, 10` (`std-level`, `1,174` games each, reporting standard game Elo AND Pair-Disc W/D/L % / Elo) vs `stello-v7`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi`. If a network was adopted, first confirm that the C# midgame gap uses the managed network reference, not the old linear file.
+   - Reconcile `38` matches / `41,168` games. Report standard Elo, separately flag-adjusted `game-s` results, and save as `Plans/benchmark-results/match_v8_rel_*`.
+2. Run final `solve-bench` FFO `#40–49` (three separate whole passes) and `#50–59` (one) at `1t`, `8t`, and `16t`. Require exact scores and certified optimal moves, allowing ties.
+3. Run Level `1, 5, 10` (`std-level`, `1,174` games each, game Elo and Pair-Disc W/D/L % / Elo) vs `stello-v7`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi`. Check the managed gap at levels `1,5` uses each side's own evaluator, including the preserved v7 file and correct FM/network role.
 4. Record all final tables in `Plans/making-stello-8-0-findings.md`.
 
 ### Part B — Version Bump (`8.0.0` / `80000`) & Cross-Platform Release Verification
-1. Bump version to `8.0.0` (`80000`; keep `AbiVersion = 3` unless modified):
+1. **Already done in Part 0:** bump version to `8.0.0` (`80000`; keep `AbiVersion = 3` unless modified):
    - `Stello.Cpp/CMakeLists.txt` (`VERSION 8.0.0`), `Stello.Cpp/src/core/version.hpp` (`"8.0.0"`, `80000`), `Stello.Cpp/tests/ffi_tests.cpp`, `Stello.Cpp/tests/test_main.cpp`, `Stello.Cpp/tests/wasm/engine.test.mjs` (`/^8\.\d+\.\d+$/`).
    - `Stello.Net/Stello.App/Models/AboutInfo.cs` (`"Stello Version 8.0"`), `Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs` (`80000u`), `Stello.Net/Stello.Net.Tests/ViewModelTests.cs` (`"Stello Version 8.0"`).
 2. Run **full `8.0.0` verification** and capture **exact measured `8.0.0` desktop & WASM raw/gzip/brotli sizes**:
    - All `5` C++ presets (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): `0` warnings, `5/5` CTest suites, `stello-cpp.exe version` → `8.0.0 (80000)`, `0` ASan/UBSan findings.
-   - `llvm-objdump -d` **`zmm = 0`** across all native binaries.
+   - Require ISA checker and containment tests, the actual shipped `windows-ffi` DLL/map audit, **`zmm = 0`** and per-configuration parity as specified by the plan.
    - `dotnet build Stello.Net/Stello.Net.slnx -c Release -warnaserror -p:StelloWasmThreads=required` (`0` warnings, `0` errors) + all `4` `.NET` test projects (`Stello.Engine.Tests`, `Egaroucid.Engine.Tests`, `Stello.Net.Tests`, `Stello.Ggs.Tests`).
    - `node --test Stello.Cpp/tests/wasm/engine.test.mjs Stello.Cpp/tests/wasm/engine-mt.test.mjs` (`20/20`) + `5/5`-path `105/105` exact signature parity.
-   - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors; the `v8` book from Part A0).
+   - `Stello.BookTool verify Stello.Net/Book/opening-book.txt Stello.Net/Book/opening-book.bin` (`0` warnings/errors; the applicable `v7` or `v8` book from Part A0).
 
-### Part B2 — Model Files & Notices (Only If a Network Was Adopted)
-1. Publish the model as Phase 4b decided: a GitHub release asset with a SHA-256 manifest for a desktop model over `100 MB` (never committed), a static file with its hash in the name for the web (up to `~35 MB` brotli).
-2. If the web model is not in git, make `.github/workflows/azure-static-web-apps.yml` download it and check its SHA-256 before publishing. Check the app's total size against the current storage limit of the Azure plan.
-3. Test clean installs of Stello and StelloGGS with the model file present, missing, damaged and from another version: the last three must fall back to the embedded linear evaluation with a clear message.
+### Part B2 — Applicable Model Files & Notices
+1. Stage optional assets as approved in Phase 4b: verified release download over `100 MB` for desktop, content-addressed web file within the P8 budget. Never commit oversized models.
+2. Ensure non-Git web assets are available **before** the push to `main` triggers deployment. Have `.github/workflows/azure-static-web-apps.yml` fetch and verify the expected hash before publishing. Check Azure storage.
+3. Test clean installs with optional assets present, missing, damaged and incompatible. Show users when the embedded fallback and its own tables are active. Do not record fallback learning under the selected model's identity.
 4. Test the web app's first load on a slow connection and on a phone (progress, peak RAM, fallback).
 5. Complete `THIRD-PARTY-NOTICES.md` and file headers for all adapted Kuroobi (MIT), neural-reversi and neural-reversi-training (GPL-3.0) code.
 
 ### Part C — Documentation (`34` Chapters + `README.md`)
 1. Run `git mv docs/33-references.md docs/34-references.md` FIRST, then `git mv docs/32-glossary.md docs/33-glossary.md`.
 2. Update `docs/33-glossary.md` (`# 33 – Glossary`, footer linking `32` & `34`, Stello 8.0 evaluation terms) and `docs/34-references.md` (`# 34 – References`, footer linking `33` & `README.md`, `## 32 Stello 8.0: ...` entries).
-3. Write `docs/32-stello-8-0-evaluation.md` summarizing Phases 0–5 (`~120–190M` clean corpus, Linear Super-Minimaxing vs Factorization Machine vs NNUE on identical data & `TEST_SEALED`, final `starts-v6.txt` matrix, FFO `#40–59`, Level `1/5/10`, exact `8.0.0` sizes & test counts, `Where in the code`, `Tests`, `Further reading`, footer linking `31` & `33`).
+3. Write `docs/32-stello-8-0-evaluation.md` summarizing Phases 0–5 (actual gross and retained data, matched Linear/FM/NNUE comparisons vs any legacy hybrids, `TEST_SEALED`, platform decisions, final `starts-v6.txt` matrix, FFO `#40–59`, Level `1/5/10`, exact `8.0.0` sizes & test counts, `Where in the code`, `Tests`, `Further reading`, footer linking `31` & `33`).
 4. Update `docs/31-stello-7-0-*.md` footer (`Next` → `32`, References → `34-references.md`).
 5. Update `docs/README.md`:
    - **CRITICAL:** Preserve `<!-- GameShell lists chapters in the order of their first link; keep these tables before other chapter links. -->` — keep **ZERO `.md` chapter links** above `## Chapters`!

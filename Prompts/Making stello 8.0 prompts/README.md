@@ -2,7 +2,7 @@
 
 This folder contains the phase execution prompts and operating rules for implementing **Stello 8.0** from [making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md) (`feature/stello-8.0` → `main`, tagged `v8.0`).
 
-**Stello 8.0 is a pure evaluation milestone.** It branches from `main` after **Stello 7.0** (`v7.0`, `7.0.0` / `70000`) ships, freezes the accepted Stello 7.0 search, threading, endgame solver, and clocks, keeps the `10,010` positions of the `v7` opening book (re-searched with the 8.0 engine in Phase 5 if a new evaluator is adopted), builds a unified 100 %-provenance clean training corpus upfront that closes `SP05`'s measured midgame volume gap (`~120–190M` clean deep rows), and tests **three evaluation architectures** apples-to-apples on identical audited data and untouched family-disjoint confirmation reserves:
+**Stello 8.0 is a pure evaluation milestone.** It branches from `main` after Stello 7.0 (`v7.0`, `70000`) ships. Freeze search, threads, solver and clocks. Generate both full campaigns upfront (`~120–190M` gross deep records including SP05); verify actual training coverage before testing the three architectures. Keep the `10,010` book positions and refresh them only if the desktop/GGS evaluator changes.
 1. **Phase 2 (Track 1):** Super-minimaxing of the linear pattern evaluator (`stello16 + Format v4 2D mobility`, continuing `SP05`).
 2. **Phase 3 (Track 2):** Factorization Machine (FM) pattern-interaction evaluation (moved from `SP06` / [Stello 7 Edax FM Evaluation.md](../../Plans/Stello%207%20Edax%20FM%20Evaluation.md)).
 3. **Phase 4 (Track 3):** NNUE / neural evaluation experiment on the RTX 4080 with zero-dependency C++20 SIMD / WebAssembly inference (moved from Stello 7.0 `05b`), split into `04a` (offline training and selection) and `04b` (engine integration and gate).
@@ -22,7 +22,7 @@ Start a **fresh conversation (fresh agent)** for every prompt below so each phas
 | 3 | [03 - Phase 3 Factorization Machine Evaluation.md](03%20-%20Phase%203%20Factorization%20Machine%20Evaluation.md) | Track 2 D4-tied multiset FM (`K=0`/`K=8` pilot → coverage/refinement), `int8`/`int64` `STELLOEV` v5, Portable/V3/V4 (`zmm=0`)/WASM SIMD128, `engine=edax-fm` as an extra reference | **Orchestrator:** **Neon** (`Extra High`) + **Neon** (`High`) | Prompt `02` (`A_lin`) | **Gate E8-FM** (`sp06_reserve_*` + `MPC_SP06_CONFIRM`) + snapshot |
 | 4a | [04a - Phase 4a NNUE Offline Training and Selection.md](04a%20-%20Phase%204a%20NNUE%20Offline%20Training%20and%20Selection.md) | Track 3 offline on the RTX 4080: managed `STELLONN` reference, corpus export, `4A` enumerated tables → `4B` NNUE size ladder → `4C` web candidates (up to `~35 MB`) → go/no-go | **Single:** **Carbon** · `High` | Prompt `03` (best incumbent + preserved `A_lin`) | **`04a` go/no-go** (`VAL_DEV` only) + snapshot |
 | 4b | [04b - Phase 4b NNUE Engine Integration and Gate.md](04b%20-%20Phase%204b%20NNUE%20Engine%20Integration%20and%20Gate.md) | Native integration (Portable/V3/V4 `zmm=0`/WASM SIMD128), `4D` evaluator roles, `4E` desktop/web packaging decision, final cross-track table | **Single:** **Carbon** · `High` | Prompt `04a` | **Gate E8-NNUE** (`05b_reserve_*` + `MPC_05B_CONFIRM` + `TEST_SEALED`) + snapshot |
-| 5 | [05 - Phase 5 Final Matches, Docs and v8.0 Release.md](05%20-%20Phase%205%20Final%20Matches%2C%20Docs%20and%20v8.0%20Release.md) | One approved release campaign: `v8` book re-search (same positions, `EngineVersion 8`), `starts-v6.txt` matrix (`1t`/`8t` vs `v7`, Egaroucid, Edax AVX, Edax FM, Kuroobi and neural-reversi; `500 ms 1t` vs `v6`..`v1`), FFO `#40–59`, L1/L5/L10, `8.0.0` bump, Chapter `32` docs, `main` ff + `v8.0` tag, Azure SWA deploy & live check | **Orchestrator:** **Neon** (`High`) + **Hydrogen** (`Medium`) | Prompt `04b` (at least one adopted eval win) | **Gate R8 (`v8.0`)** + final live check & snapshot |
+| 5 | [05 - Phase 5 Final Matches, Docs and v8.0 Release.md](05%20-%20Phase%205%20Final%20Matches%2C%20Docs%20and%20v8.0%20Release.md) | One approved release campaign: freeze `8.0.0`, conditional `v8` book refresh (web-only keeps `v7`), native matrix, FFO `#40–59`, L1/L5/L10, Chapter `32`, `main` ff + `v8.0` tag, Azure SWA deploy & live check | **Orchestrator:** **Neon** (`High`) + **Hydrogen** (`Medium`) | Prompt `04b` (at least one adopted change) | **Gate R8 (`v8.0`)** + final live check & snapshot |
 
 ---
 
@@ -35,17 +35,19 @@ All three evaluation tracks consume **strictly disjoint, 100 % unexposed** ply-8
 - **Phase 3 (FM):** `sp06_reserve_pilot_500.txt` (`A7A1656B...`), `sp06_reserve_primary_5500.txt` (`6BF90A9D...`), `sp06_reserve_check_587.txt` (`157AAFDF...`), `sp06_reserve_sealed_quality_663.txt` (`2AA1AA8F...`), `MPC_SP06_CONFIRM` (`29` families).
 - **Phase 4b (NNUE; `04a` touches none of these):** `05b_reserve_pilot_500.txt` (`7821B1C1...`), `05b_reserve_primary_5500.txt` (`C685A563...`), `05b_reserve_check_587.txt` (`53315886...`), `05b_reserve_sealed_quality_663.txt` (`FA8CDA60...`), `MPC_05B_CONFIRM` (`29` families), plus final `TEST_SEALED`.
 
-Never borrow another track's reserve, never tune on confirmation/sealed/`Split.Test`/`starts-v6.txt`, and never pool clocks, levels, game score, and pair-disc score to clear a gate.
+Recheck the SP05 exposure ledger at P8. Never borrow another track's reserve or tune on confirmation, `Split.Test` or `starts-v6.txt`. The clean Test stream **is** `TEST_SEALED`; `Split.Mpc` includes all three confirmation roles. Fit on `MPC_EXPOSED` only. Do not pool clocks, levels, game score or pair-disc score.
 
 ---
 
 ## 3. Shared Policies Enforced by Every Prompt
 
+Use the plan's [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-contract-for-both-campaigns) and [common promotion protocol](../../Plans/making-stello-8-0-plan.md#common-promotion-protocol). The `5,500` primary pairs are fixed; pilots check precision only. Lock models, roles, tables and numerical limits before confirmation. Use `H_play` from LP7/Phase 7, not an assumed hash default. Only a separate `04b` web candidate plays the full browser primary; shared models require a native primary and a real-browser regression check. Report adjusted intervals separately.
+
 ### A. Fresh Agent & Dated Project Snapshot Chain
 - Every prompt starts by locating and reading the **newest** `Content and state of the Stello project as of YYYY.MM.DD.md` in the [repository root](../../), then `Plans/making-stello-8-0-findings.md` and [Plans/making-stello-8-0-plan.md](../../Plans/making-stello-8-0-plan.md).
 - Every successful handoff requires:
-  1. Removing temporary `SearchOptions` switches (`opt=`) and reverting unchosen prototypes. Only update `positions.txt`/`patterns.txt`/`perft.txt`/`stello-v3-signatures.txt` (with a dated header note) AFTER an evaluation passes its full gate.
-  2. Passing the full cross-platform gate (`0` warnings, `zmm = 0`, all `5` C++ presets, `.NET -c Release -warnaserror`, all `4` `.NET` test projects incl. `Stello.Ggs.Tests`, WASM ST/MT `20/20`, and `5/5`-path `105/105` exact signature parity within the active build).
+  1. Removing temporary `SearchOptions` switches and unchosen prototypes after preserving locked offline scorers for the final table. Update affected embedded fixtures only after adoption, with a dated signature header note. Keep separate goldens for external models.
+  2. Passing the cross-platform gate (`0` warnings, all `5` C++ presets including ISA checker and containment, `windows-ffi` map audit, `zmm = 0`, `.NET -c Release -warnaserror`, all `4` test projects, all WASM ST/MT tests and the plan's full `105`-ID, seven-field parity per applicable model/path). Node smoke tests and `--compare` alone are insufficient.
   3. Appending verified results to `Plans/making-stello-8-0-findings.md` using distinct `v8_p1_`, `v8_lin_`, `v8_fm_`, `v8_nnue_`, and `v8_rel_` report names in `Plans/benchmark-results/`.
   4. Updating the dated snapshot (`git mv` only if the calendar date changed).
   5. Committing cleanly on `feature/stello-8.0` (`cjp-dev <cjp230364@gmail.com>` + the running agent's own trailer — Google Antigravity: `Co-Authored-By: Antigravity <noreply@google.com>`; Claude: the running Claude model's own `Co-Authored-By: Claude <model> <noreply@anthropic.com>`), running `git fsck --no-dangling`, and asking the user before pushing.
@@ -67,7 +69,7 @@ Never borrow another track's reserve, never tune on confirmation/sealed/`Split.T
 1. **Shell is Windows PowerShell 5.1:** Never use `&&` or `||`; chain with `;` and check `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`.
 2. **C++ Toolchain Activation (`vcvars64.bat` + LLVM + VS CMake/Ninja):** Native CMake presets require VS BuildTools `vcvars64.bat` plus `C:\Program Files\LLVM\bin`, VS CMake, and VS Ninja on `PATH`.
 3. **CRITICAL — Equal-Compiler `Stello.Benchmark` & `Stello.Trainer` DLL Staging:** `dotnet build -c Release` writes `windows-ffi/stello_engine.dll`; always copy `Stello.Cpp/build/clang-release/stello_engine.dll` into `Stello.Benchmark` and `Stello.Trainer` `bin/Release/net10.0/` and verify SHA-256 hashes before running data generation, benchmarks, or matches.
-4. **Zero-ZMM Audit (`zmm = 0`):** Every AVX-512 native binary must pass `(& "C:\Program Files\LLVM\bin\llvm-objdump.exe" -d <bin> | Select-String -Pattern 'zmm' | Measure-Object).Count -eq 0`.
+4. **ISA audit:** zero `zmm` is necessary but not sufficient. Run the [map-based checker](../../Stello.Cpp/cmake/check_isa_containment.py) on the actual artifacts. Neither V3 nor V4 alone implies VNNI.
 5. **Verified External Engine Identities:**
    - `engine=edax`: **Edax `4.7`** (`edax-reversi-master/bin/wEdax-native.exe`, `-hash-bits 21`)
    - `engine=edax-avx`: **Edax AVX `4.5.7`** (`edax-reversi-AVX-master/bin/wEdax-avx-native.exe`, `-hash-bits 21`)
