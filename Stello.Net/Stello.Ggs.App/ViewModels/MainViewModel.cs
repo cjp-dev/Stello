@@ -30,6 +30,8 @@ public sealed record RequestItem(GgsRequestMessage Request, bool IsOurs, bool Is
 public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
     private const int MaxConsoleLines = 5000;
+    private const int GamesTab = 0;
+    private const int PlayersTab = 1;
 
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _clock;
@@ -38,6 +40,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private SavedSettings _saved;
     private GgsSession? _session;
     private (string Login, int HashBits, bool Learn)? _sessionKey;
+    private string? _shownMatch;
     private int _historyIndex;
     private bool _refreshQueued;
 
@@ -48,6 +51,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SeekType = _saved.Ggs.SeekType;
         SeekClock = _saved.Ggs.SeekClock;
         AutoAccept = _saved.Ggs.AutoAccept;
+        Players = new PlayersViewModel(() => _session?.Bot, () => _saved.Ggs, SaveSettings);
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
@@ -55,6 +59,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     public ObservableCollection<GameViewModel> Games { get; } = [];
+
+    public PlayersViewModel Players { get; }
+
+    [ObservableProperty]
+    public partial int SelectedTab { get; set; }
 
     public ObservableCollection<RequestItem> Requests { get; } = [];
 
@@ -260,7 +269,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ConsoleLineAdded?.Invoke();
     }
 
-    partial void OnStatusChanged(GgsStatus value) => DisconnectCommand.NotifyCanExecuteChanged();
+    partial void OnStatusChanged(GgsStatus value)
+    {
+        DisconnectCommand.NotifyCanExecuteChanged();
+        if (SelectedTab == PlayersTab && value == GgsStatus.Ready)
+        {
+            _session?.Bot.RefreshPlayers();
+        }
+    }
+
+    partial void OnSelectedTabChanged(int value)
+    {
+        if (value == PlayersTab)
+        {
+            _session?.Bot.RefreshPlayers();
+        }
+    }
 
     /// <summary>Logs out and stops the session; safe to wait for on the UI thread (it never resumes there).</summary>
     public async ValueTask DisposeAsync()
@@ -368,7 +392,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         DisconnectCommand.NotifyCanExecuteChanged();
         SendCommand.NotifyCanExecuteChanged();
 
+        _ = Players.UpdateAsync();
+
         GgsMatchMessage? match = bot?.CurrentMatch;
+        if (match is not null && match.Id != _shownMatch)
+        {
+            SelectedTab = GamesTab;
+        }
+
+        _shownMatch = match?.Id;
         MatchText = match is null
             ? (bot?.LearningStatus is { } learning ? $"No match — {learning}" : "No match")
             : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "

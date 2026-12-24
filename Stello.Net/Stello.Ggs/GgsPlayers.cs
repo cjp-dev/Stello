@@ -1,0 +1,91 @@
+namespace Stello.Ggs;
+
+/// <summary>A player online in the Othello service: the replies to <c>who</c>, <c>/os finger</c> and <c>finger</c> together.</summary>
+public sealed record GgsPlayerInfo(string Login)
+{
+    /// <summary>Takes requests now (<c>+</c> in who): online and playing fewer games than its <c>open</c> value.</summary>
+    public bool IsOpen { get; init; }
+
+    public bool IsPlaying { get; init; }
+
+    /// <summary>The player's <c>rated</c> setting: with <c>rated -</c> the server refuses rated requests.</summary>
+    public bool Rated { get; init; } = true;
+
+    /// <summary>Stored games with anyone, or null when unknown.</summary>
+    public int? Stored { get; init; }
+
+    /// <summary>The decline formula as text; empty when none is set, null while the finger has not arrived.</summary>
+    public string? Decline
+    {
+        get;
+        init
+        {
+            field = value;
+            Formula = GgsFormula.TryParse(value ?? "", out GgsFormula formula) ? formula : null;
+        }
+    }
+
+    /// <summary>The decline formula, or null when there is none or it can't be read.</summary>
+    public GgsFormula? Formula { get; private init; }
+
+    /// <summary>Ratings by type key (<c>8</c>, <c>8r</c>); a type without rated games is missing.</summary>
+    public IReadOnlyDictionary<string, GgsRating> Ratings { get; init; } = new Dictionary<string, GgsRating>();
+
+    /// <summary>The name and info text the player gave to GGS; the only hint whether it is a program.</summary>
+    public string Name { get; init; } = "";
+
+    public string Info { get; init; } = "";
+
+    public string Description => Info.Length == 0 ? Name : Name.Length == 0 ? Info : $"{Name} — {Info}";
+
+    /// <summary>The rating in games of <paramref name="type"/>, or null without rated games.</summary>
+    public GgsRating? RatingFor(GgsMatchType type) => Ratings.GetValueOrDefault(type.RatingKey);
+}
+
+/// <summary>
+/// Collects the descriptions from a <c>finger</c> of the GGS server itself. Its lines are not continuation lines, so
+/// each arrives as a message: <c>: finger</c>, <c>login  : ant+</c>, <c>name   : …</c>, <c>info   : …</c>, <c>info  : …</c>;
+/// the next <c>: finger</c> or <c>READY</c> ends it.
+/// </summary>
+internal sealed class GgsDescriptionReader
+{
+    private string? _login;
+    private string _name = "";
+    private readonly List<string> _info = [];
+    private bool _reading;
+
+    /// <summary>Takes the next message; returns a description when one is complete.</summary>
+    public (string Login, string Name, string Info)? Add(string header)
+    {
+        bool starts = header == ": finger";
+        if (starts || header == "READY")
+        {
+            (string, string, string)? done = _reading && _login is not null ? (_login, _name, string.Join(' ', _info)) : null;
+            _reading = starts;
+            _login = null;
+            _name = "";
+            _info.Clear();
+            return done;
+        }
+
+        int colon = _reading ? header.IndexOf(':') : -1;
+        if (colon > 0)
+        {
+            string value = header[(colon + 1)..].Trim();
+            switch (header[..colon].Trim())
+            {
+                case "login":
+                    _login = value;
+                    break;
+                case "name":
+                    _name = value;
+                    break;
+                case "info" when value.Length > 0:
+                    _info.Add(value);
+                    break;
+            }
+        }
+
+        return null;
+    }
+}

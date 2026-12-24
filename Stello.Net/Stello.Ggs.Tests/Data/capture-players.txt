@@ -1,0 +1,740 @@
+   6.063 >> tell /os who 8 a
+   6.388 << READY
+   6.388 << 
+   6.388 << /os: who    27      change:    win    draw    loss         match(es)
+   6.388 << |/ax      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |stlcap1  - 1720.0@350.0 
+   6.388 << |nyanyan3 - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |gothmog  - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |Rhapsody + 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/ams     - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/td      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/snort   - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/phb     - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/os      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/hex     - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/go      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/dm      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/db      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/cs      - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |/cks     - 1720.0@350.0 ->  +324.4    +0.0  -324.4 @290.2 
+   6.388 << |ohr      + 1728.7@350.0 ->  +329.9    +5.4  -319.0 @290.2 
+   6.388 << |scorp+   + 1630.8@236.3 ->  +277.2   -70.4  -418.0 @274.7 
+   6.388 << |HCyrano  + 1572.9@220.5 ->  +239.8  -120.1  -479.9 @276.2 
+   6.388 << |piglet   + 2441.4@350.0 ->  +807.6  +378.7   -50.2 @333.7 
+   6.388 << |ant      + 1219.2@ 97.2 ->   +66.7  -490.9 -1048.5 @318.4 
+   6.388 << |ant+     + 1471.7@141.1 ->  +175.2  -235.3  -645.8 @279.5 
+   6.388 << |fly      + 1398.8@103.0 ->  +135.1  -323.9  -782.9 @289.6 
+   6.388 << |patzer   + 1657.0@129.9 ->  +294.9   -58.7  -412.3 @257.8 
+   6.388 << |viper    + 1655.5@ 97.0 ->  +292.7   -62.3  -417.3 @254.0 
+   6.388 << |OO7      + 2018.2@133.5 ->  +724.0  +287.5  -149.1 @287.0 
+   6.388 << |scorpion + 1929.5@102.5 ->  +608.9  +207.7  -193.4 @270.7
+   6.388 << READY
+   7.891 >> tell /os finger /ax stlcap1 nyanyan3 gothmog Rhapsody /ams /td /snort /phb /os /hex /go /dm /db /cs /cks ohr scorp+ HCyrano piglet
+   8.215 << READY
+   8.215 << 
+   8.215 << /os: finger /ams
+   8.215 << |login  : /ams
+   8.215 << |dblen  : 100.0 = 142 / 142
+   8.215 << |level  : 1
+   8.215 << |open   : 0
+   8.215 << |client : -
+   8.215 << |trust  : -
+   8.215 << |rated  : -
+   8.215 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.215 << |vt100  : -
+   8.215 << |hear   : +
+   8.215 << |play   : 
+   8.215 << |stored (-) : 0
+   8.215 << |notify (-) : 
+   8.215 << |track  (-) : 
+   8.215 << |ignore (-) : 
+   8.215 << |request(-) :  : 
+   8.215 << |watch  (-) : 
+   8.215 << |accept : 
+   8.215 << |decline: 
+   8.215 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.215 << READY
+   8.215 << 
+   8.215 << READY
+   8.215 << 
+   8.215 << READY
+   8.215 << 
+   8.215 << READY
+   8.215 << 
+   8.215 << READY
+   8.215 << 
+   8.216 << READY
+   8.216 << 
+   8.216 << READY
+   8.216 << 
+   8.216 << READY
+   8.216 << 
+   8.216 << READY
+   8.216 << 
+   8.216 << READY
+   8.216 << 
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger /td
+   8.216 << |login  : /td
+   8.216 << |dblen  : 100.0 = 141 / 141
+   8.216 << |level  : 1
+   8.216 << |open   : 0
+   8.216 << |client : +
+   8.216 << |trust  : -
+   8.216 << |rated  : +
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (-) : * 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : 
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (-) : 
+   8.216 << |accept : 
+   8.216 << |decline: 
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger HCyrano
+   8.216 << |login  : HCyrano
+   8.216 << |dblen  : 100.0 = 284 / 284
+   8.216 << |level  : 1
+   8.216 << |open   : 1
+   8.216 << |client : +
+   8.216 << |trust  : +
+   8.216 << |rated  : +
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (+) : * 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : 
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (+) : 
+   8.216 << |accept : F
+   8.216 << |decline: T
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << |8     1572.9@220.5= 296.17:41:35+@169.5 -30.3     19      2    104
+   8.216 << |8a    1734.3@350.0=8043.11:06:36+@348.1 -44.0      0      0      1
+   8.216 << |8r    1844.8@350.0=8693.22:18:59+@273.7 +11.0      1      0      0
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger Rhapsody
+   8.216 << |login  : Rhapsody
+   8.216 << |dblen  : 100.0 = 2,552 / 2,552
+   8.216 << |level  : 1
+   8.216 << |open   : 1
+   8.216 << |client : +
+   8.216 << |trust  : +
+   8.216 << |rated  : +
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (+) : * 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : 
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (+) : 
+   8.216 << |accept : T
+   8.216 << |decline: !saved & (size!=8 | anti | !synchro | !rand | komi | discs<14 | discs>20 | mt1<60 | mt1 != ot1 | mt2 != ot2 |mt3 != ot3 | stored > 0 | md(+1.0) <= 0.0)
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << |8r    2547.9@ 25.7=     14:21:24+@ 24.9  +0.9   1772   1132    751
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger gothmog
+   8.216 << |login  : gothmog
+   8.216 << |dblen  : 100.0 = 145 / 145
+   8.216 << |level  : 1
+   8.216 << |open   : 0
+   8.216 << |client : +
+   8.216 << |trust  : -
+   8.216 << |rated  : -
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (-) : 
+   8.216 << |track  (-) : * 
+   8.216 << |ignore (-) : 
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (-) : 
+   8.216 << |accept : 
+   8.216 << |decline: 
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger nyanyan3
+   8.216 << |login  : nyanyan3
+   8.216 << |dblen  :   0.0 = 0 / 0
+   8.216 << |level  : 0
+   8.216 << |open   : 0
+   8.216 << |client : -
+   8.216 << |trust  : -
+   8.216 << |rated  : -
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (-) : 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : 
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (-) : 
+   8.216 << |accept : 
+   8.216 << |decline: 
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger ohr
+   8.216 << |login  : ohr
+   8.216 << |dblen  : 100.0 = 193 / 193
+   8.216 << |level  : 1
+   8.216 << |open   : 1
+   8.216 << |client : +
+   8.216 << |trust  : +
+   8.216 << |rated  : +
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (+) : * 
+   8.216 << |track  (-) : rho
+   8.216 << |ignore (-) : 
+   8.216 << |request(+) :  : 
+   8.216 << |watch  (+) : 
+   8.216 << |accept : 
+   8.216 << |decline: 
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << |8     1728.7@350.0=3342.13:21:38+@333.0 +32.0      1      0      0
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger piglet
+   8.216 << |login  : piglet
+   8.216 << |dblen  : 100.0 = 2,615 / 2,615
+   8.216 << |level  : 1
+   8.216 << |open   : 1
+   8.216 << |client : +
+   8.216 << |trust  : +
+   8.216 << |rated  : +
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (+) : 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : 
+   8.216 << |request(+) :  : 
+   8.216 << |watch  (-) : 
+   8.216 << |accept : T
+   8.216 << |decline: !saved & (size!=8 | anti | !synchro | !rand | mc!=? | discs<16 | discs>20 | mt1<200 | mm1!=0 | ml1==F | mt1 != ot1 | mt2 != ot2 |mt3 != ot3 | stored > 0 | md(+1.0) <= 0.0)
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << |8     2441.4@350.0=10075.08:31:25+@ 31.1  +8.7   2987    132    629
+   8.216 << |8r    2350.0@ 29.7=     14:21:24+@ 29.1  +0.1  16193   9035  23989
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger scorp+
+   8.216 << |login  : scorp+
+   8.216 << |dblen  : 100.0 = 394 / 394
+   8.216 << |level  : 1
+   8.216 << |open   : 1
+   8.216 << |client : +
+   8.216 << |trust  : +
+   8.216 << |rated  : +
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (+) : 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : BotTest
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (-) : 
+   8.216 << |accept : 
+   8.216 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << |8     1630.8@236.3= 433.17:39:58+@163.5 +17.7 152210   4456  67559
+   8.216 << |8r    1383.3@285.3= 436.01:43:37+@228.3  -3.1   6872    692  13228
+   8.216 << READY
+   8.216 << 
+   8.216 << /os: finger stlcap1
+   8.216 << |login  : stlcap1
+   8.216 << |dblen  :   0.0 = 0 / 0
+   8.216 << |level  : 0
+   8.216 << |open   : 0
+   8.216 << |client : -
+   8.216 << |trust  : -
+   8.216 << |rated  : -
+   8.216 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+   8.216 << |vt100  : -
+   8.216 << |hear   : +
+   8.216 << |play   : 
+   8.216 << |stored (-) : 0
+   8.216 << |notify (-) : 
+   8.216 << |track  (-) : 
+   8.216 << |ignore (-) : 
+   8.216 << |request(-) :  : 
+   8.216 << |watch  (-) : 
+   8.216 << |accept : 
+   8.216 << |decline: 
+   8.216 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+   8.216 << READY
+   9.718 >> finger /ax stlcap1 nyanyan3 gothmog Rhapsody /ams /td /snort /phb /os /hex /go /dm /db /cs /cks ohr scorp+ HCyrano piglet
+   9.881 << : finger
+   9.881 << login  : /ams
+   9.881 << dblen  : 100.0 = 754 / 754
+   9.881 << name   : Amazons Service
+   9.881 << info   : 
+   9.881 << since  : Wed 09 Dec 2026 20:44:35 CST
+   9.881 << idle   : 3.21:28:14, on line : 14.06:45:40
+   9.881 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.881 << verbose: -news -ack -help -faq
+   9.881 << vt100  : -
+   9.881 << hear   : +
+   9.881 << groups(-) : _client _service
+   9.881 << channs(-) : 
+   9.881 << notify(-) : * 
+   9.881 << ignore(-) : 
+   9.881 << : finger
+   9.881 << login  : /td
+   9.881 << dblen  : 100.0 = 871 / 871
+   9.881 << name   : Tournament Director
+   9.881 << info   : This is a local copy of TD (c) Chris Welty (n2)
+   9.881 << since  : Wed 09 Dec 2026 20:44:35 CST
+   9.881 << idle   : 3.09:40:20, on line : 14.06:45:40
+   9.881 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.881 << verbose: -news -ack -help -faq
+   9.881 << vt100  : -
+   9.881 << hear   : +
+   9.881 << groups(-) : _client _service _td
+   9.881 << channs(-) : .chat .tourney
+   9.881 << notify(-) : * 
+   9.881 << ignore(-) : 
+   9.881 << : finger
+   9.881 << login  : HCyrano
+   9.881 << dblen  : 100.0 = 901 / 901
+   9.881 << name   : Author One
+   9.881 << info   : 
+   9.881 << since  : Thu 24 Dec 2026 03:05:55 CST
+   9.881 << idle   : 00:00:20, on line : 00:24:20
+   9.881 << bell   : +t -tc -tg -n -nc -ng -ni -nn
+   9.881 << verbose: +news -ack +help +faq
+   9.881 << vt100  : -
+   9.881 << hear   : +
+   9.881 << groups(-) : _client _td
+   9.881 << channs(+) : .Harmony .Kalmia .Melody .Rainia .Rhapsod .chat .iEdax .kuroobi .morgoth .natsu .rho .tourney
+   9.881 << notify(+) : * /os
+   9.881 << ignore(-) : 
+   9.881 << : finger
+   9.881 << login  : Rhapsody
+   9.881 << dblen  : 100.0 = 794 / 794
+   9.881 << name   : Author One
+   9.881 << info   : i5-5257U 2,7ghz
+   9.881 << since  : Wed 23 Dec 2026 11:34:50 CST
+   9.881 << idle   : 00:00:16, on line : 15:55:25
+   9.881 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.881 << verbose: +news -ack +help +faq
+   9.881 << vt100  : -
+   9.881 << hear   : +
+   9.881 << groups(-) : _client
+   9.881 << channs(-) : .Rhapsod
+   9.881 << notify(+) : * /os
+   9.881 << ignore(-) : 
+   9.881 << : finger
+   9.881 << login  : gothmog
+   9.881 << dblen  : 100.0 = 797 / 797
+   9.881 << name   : Player Two
+   9.881 << info   : 
+   9.881 << since  : Tue 22 Dec 2026 14:48:29 CST
+   9.881 << idle   : 00:09:19, on line : 1.12:41:46
+   9.881 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.881 << verbose: -news -ack -help -faq
+   9.881 << vt100  : -
+   9.881 << hear   : +
+   9.882 << groups(-) : _client
+   9.882 << channs(-) : .chat .help
+   9.882 << notify(-) : /os
+   9.882 << ignore(-) : 
+   9.882 << : finger
+   9.882 << login  : nyanyan3
+   9.882 << dblen  :   0.0 = 0 / 0
+   9.882 << name   : 
+   9.882 << info   : 
+   9.882 << since  : Thu 17 Dec 2026 01:52:26 CST
+   9.882 << idle   : 00:00:30, on line : 7.01:37:49
+   9.882 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.882 << verbose: +news +ack +help +faq
+   9.882 << vt100  : -
+   9.882 << hear   : +
+   9.882 << groups(-) : _client
+   9.882 << channs(-) : .chat .help
+   9.882 << notify(-) : 
+   9.882 << ignore(-) : 
+   9.882 << : finger
+   9.882 << login  : ohr
+   9.882 << dblen  : 100.0 = 908 / 908
+   9.882 << name   : Player Three
+   9.882 << info   : /os
+   9.882 << since  : Thu 24 Dec 2026 01:31:58 CST
+   9.882 << idle   : 00:26:37, on line : 01:58:17
+   9.882 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.882 << verbose: +news -ack +help +faq
+   9.882 << vt100  : -
+   9.882 << hear   : +
+   9.882 << groups(-) : _client
+   9.882 << channs(-) : .Harmony .Kalmia .Melody .Mimosa .Rhapsod .asia .chat .edax .egrcd .iEdax .kuroobi .morgoth .natsu .nyanyan .rho .tourney
+   9.882 << notify(-) : * /os
+   9.882 << ignore(-) : 
+   9.882 << : finger
+   9.882 << login  : piglet
+   9.882 << dblen  : 100.0 = 900 / 900
+   9.882 << name   : Logistello (currently playing synchro games)
+   9.882 << info   : running on an Athlon MP 2400+ (2.0GHz)
+   9.882 << since  : Thu 24 Dec 2026 02:50:57 CST
+   9.882 << idle   : 00:09:17, on line : 00:39:18
+   9.882 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.882 << verbose: -news -ack -help -faq
+   9.882 << vt100  : -
+   9.882 << hear   : +
+   9.882 << groups(-) : _client
+   9.882 << channs(-) : 
+   9.882 << notify(+) : /os
+   9.882 << ignore(-) : MisterX
+   9.882 << : finger
+   9.882 << login  : scorp+
+   9.882 << dblen  : 100.0 = 811 / 811
+   9.882 << name   : 6-ply LOGISTELLO with 16-ply endgame
+   9.882 << info   : only accepting komi games
+   9.882 << since  : Wed 09 Dec 2026 20:44:48 CST
+   9.882 << idle   : 00:14:17, on line : 14.06:45:27
+   9.882 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.882 << verbose: -news -ack -help -faq
+   9.882 << vt100  : -
+   9.882 << hear   : +
+   9.882 << groups(-) : _client
+   9.882 << channs(-) : 
+   9.882 << notify(+) : /os
+   9.882 << ignore(-) : 
+   9.882 << : finger
+   9.882 << login  : stlcap1
+   9.882 << dblen  :   0.0 = 0 / 0
+   9.882 << name   : 
+   9.882 << info   : 
+   9.882 << email  : 
+   9.882 << since  : Thu 24 Dec 2026 03:30:08 CST
+   9.882 << idle   : 00:00:00, on line : 00:00:07
+   9.882 << host   : <host>
+   9.882 << sock   : <sock>
+   9.882 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+   9.882 << verbose: -news -ack -help -faq
+   9.882 << vt100  : -
+   9.882 << hear   : +
+   9.882 << groups(-) : _client
+   9.882 << channs(-) : .chat .help
+   9.882 << notify(-) : 
+   9.882 << ignore(-) : 
+   9.882 << READY
+  11.385 >> tell /os finger ant ant+ fly patzer viper OO7 scorpion
+  11.548 << READY
+  11.710 << 
+  11.710 << /os: finger OO7
+  11.710 << |login  : OO7
+  11.710 << |dblen  : 100.0 = 2,467 / 2,467
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 1
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : BotTest
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     2018.2@133.5=   4.01:23:16+@132.5  +2.1 132864  22127 224599
+  11.710 << |8r    1941.8@ 62.5=   2.08:46:04+@ 61.2  -1.1  24081   2576  33035
+  11.710 << READY
+  11.710 << 
+  11.710 << /os: finger ant
+  11.710 << |login  : ant
+  11.710 << |dblen  : 100.0 = 2,421 / 2,421
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 0
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : 
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0)
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     1219.2@ 97.2=   4.01:55:35+@ 95.8  +2.6  67051   2288  60075
+  11.710 << |8r    1762.1@137.4=   4.08:44:13+@136.3 -16.2   1312     29   3568
+  11.710 << READY
+  11.710 << 
+  11.710 << /os: finger ant+
+  11.710 << |login  : ant+
+  11.710 << |dblen  : 100.0 = 1,074 / 1,074
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 0
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : 
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     1471.7@141.1=   4.01:45:02+@140.2 +14.5  95876   2976  42061
+  11.710 << |8r    1286.2@219.2=  82.20:27:41+@206.1  -5.2    730     26   1119
+  11.710 << READY
+  11.710 << 
+  11.710 << /os: finger fly
+  11.710 << |login  : fly
+  11.710 << |dblen  : 100.0 = 966 / 966
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 0
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : 
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     1398.8@103.0=  38.18:17:48+@ 89.5  +9.7  84324   3132  45750
+  11.710 << |8r    1624.3@199.9=  75.16:37:25+@186.8  -6.4    918     31   1443
+  11.710 << READY
+  11.710 << 
+  11.710 << /os: finger patzer
+  11.710 << |login  : patzer
+  11.710 << |dblen  : 100.0 = 383 / 383
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 0
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : 
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     1657.0@129.9= 125.20:01:20+@ 91.8 +16.9 102016   3137  37085
+  11.710 << |8r    1761.7@195.3=  75.16:35:54+@181.8  -2.9   1111     33   1431
+  11.710 << READY
+  11.710 << 
+  11.710 << /os: finger scorpion
+  11.710 << |login  : scorpion
+  11.710 << |dblen  : 100.0 = 1,894 / 1,894
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 0
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : BotTest
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     1929.5@102.5=   4.01:35:57+@101.1 +14.2  56026   2262  42186
+  11.710 << |8r    1801.3@133.5=  31.06:21:25+@125.4  -2.5   3729    284   5801
+  11.710 << READY
+  11.710 << 
+  11.710 << /os: finger viper
+  11.710 << |login  : viper
+  11.710 << |dblen  : 100.0 = 446 / 446
+  11.710 << |level  : 1
+  11.710 << |open   : 1
+  11.710 << |client : +
+  11.710 << |trust  : +
+  11.710 << |rated  : +
+  11.710 << |bell   : -r -p -w -n -ns -nn -nt -ni -nr -nw -ta -to -tp
+  11.710 << |vt100  : -
+  11.710 << |hear   : +
+  11.710 << |play   : 
+  11.710 << |stored (-) : 0
+  11.710 << |notify (+) : 
+  11.710 << |track  (-) : 
+  11.710 << |ignore (-) : 
+  11.710 << |request(-) :  : 
+  11.710 << |watch  (-) : 
+  11.710 << |accept : 
+  11.710 << |decline: !saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated
+  11.710 << |Type  Rating@StDev      Inactive       AScore    Win   Draw   Loss
+  11.710 << |8     1655.5@ 97.0=  34.08:33:23+@ 84.2 +22.2 123945   2760  29777
+  11.710 << |8r    1842.0@161.8=  75.16:34:34+@145.2  -7.4   2320    143   5492
+  11.710 << READY
+  13.212 >> finger ant ant+ fly patzer viper OO7 scorpion
+  13.375 << : finger
+  13.375 << login  : OO7
+  13.375 << dblen  : 100.0 = 782 / 782
+  13.375 << name   : James Bond :) 7-ply LOG + 18-ply perfect endgame
+  13.375 << info   : 
+  13.375 << since  : Sun 20 Dec 2026 02:04:48 CST
+  13.375 << idle   : 00:10:09, on line : 4.01:25:30
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : BotTest
+  13.375 << : finger
+  13.375 << login  : ant
+  13.375 << dblen  : 100.0 = 959 / 959
+  13.375 << name   : 1-ply LOGISTELLO
+  13.375 << info   : here is how I search: first I do a 1-ply search 
+  13.375 << info  : (with corner extensions). Then, if the evaluation
+  13.375 << info  : is > 92%, I switch to a 2-ply search in order to
+  13.375 << info  : avoid silly wipe-outs
+  13.375 << info  : 
+  13.375 << since  : Wed 23 Dec 2026 11:25:45 CST
+  13.375 << idle   : 00:04:29, on line : 16:04:33
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : 
+  13.375 << : finger
+  13.375 << login  : ant+
+  13.375 << dblen  : 100.0 = 977 / 977
+  13.375 << name   : 1-ply LOGISTELLO with 16 ply endgame-search
+  13.375 << info   : here is how I search: first I do a 1-ply search 
+  13.375 << info  : (with corner extensions). Then, if the evaluation
+  13.375 << info  : is > 92%, I switch to a 2-ply search in order to
+  13.375 << info  : avoid silly wipe-outs
+  13.375 << info  : 
+  13.375 << since  : Sun 20 Dec 2026 01:45:14 CST
+  13.375 << idle   : 00:14:43, on line : 4.01:45:04
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : 
+  13.375 << : finger
+  13.375 << login  : fly
+  13.375 << dblen  : 100.0 = 750 / 750
+  13.375 << name   : 2-ply LOGISTELLO
+  13.375 << info   : I'm a lemon
+  13.375 << since  : Wed 09 Dec 2026 20:44:48 CST
+  13.375 << idle   : 00:14:21, on line : 14.06:45:30
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : 
+  13.375 << : finger
+  13.375 << login  : patzer
+  13.375 << dblen  : 100.0 = 766 / 766
+  13.375 << name   : 3-ply LOGISTELLO
+  13.375 << info   : 
+  13.375 << since  : Wed 09 Dec 2026 20:44:48 CST
+  13.375 << idle   : 00:14:21, on line : 14.06:45:30
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : 
+  13.375 << : finger
+  13.375 << login  : scorpion
+  13.375 << dblen  : 100.0 = 784 / 784
+  13.375 << name   : 6-ply LOGISTELLO
+  13.375 << info   : 
+  13.375 << since  : Sun 20 Dec 2026 01:53:45 CST
+  13.375 << idle   : 00:06:13, on line : 4.01:36:33
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : 
+  13.375 << : finger
+  13.375 << login  : viper
+  13.375 << dblen  : 100.0 = 757 / 757
+  13.375 << name   : 4-ply LOGISTELLO
+  13.375 << info   : 
+  13.375 << since  : Wed 09 Dec 2026 20:44:48 CST
+  13.375 << idle   : 00:14:21, on line : 14.06:45:30
+  13.375 << bell   : -t -tc -tg -n -nc -ng -ni -nn
+  13.375 << verbose: -news -ack -help -faq
+  13.375 << vt100  : -
+  13.375 << hear   : +
+  13.375 << groups(-) : _client
+  13.375 << channs(-) : 
+  13.375 << notify(+) : /os
+  13.375 << ignore(-) : 
+  13.375 << READY

@@ -14,9 +14,16 @@ public partial class SettingsWindow : Window
         _form = new SettingsForm(current);
         DataContext = _form;
         Password.Password = current.Ggs.Password;
+        ShowFormulaEffect();
     }
 
     public SavedSettings? Result { get; private set; }
+
+    private void OnFormulaFromRules(object sender, RoutedEventArgs e) => Formula.Text = _form.FormulaFromRules();
+
+    private void OnFormulaChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => ShowFormulaEffect();
+
+    private void ShowFormulaEffect() => FormulaEffect.Text = _form?.FormulaEffect(Formula.Text) ?? "";
 
     private void OnOk(object sender, RoutedEventArgs e)
     {
@@ -89,8 +96,34 @@ public sealed class SettingsForm(SavedSettings current)
 
     public bool ResumeStoredGames { get => _ggs.ResumeStoredGames; set => _ggs.ResumeStoredGames = value; }
 
+    /// <summary>The formula as typed.</summary>
+    public string DeclineFormula { get; set; } = current.Ggs.DeclineFormula ?? "";
+
+    public string FormulaFromRules() => GgsAcceptPolicy.ToFormula(_ggs);
+
+    /// <summary>What others can ask Stello for with this formula.</summary>
+    public string FormulaEffect(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            return _ggs.DeclineFormula is null
+                ? "Not set here; a formula already stored on the server stays as it is."
+                : "GGS refuses nothing; Stello applies the rules above itself.";
+        }
+
+        return GgsFormula.TryParse(text, out _)
+            ? $"Others can ask for: {GgsAcceptance.Summarize(new GgsPlayerInfo(Login) { Decline = text, Rated = AcceptRated, Stored = 0 }, null)}"
+            : "This is not a valid formula.";
+    }
+
     public string? Validate()
     {
+        if (DeclineFormula.Trim().Length > 0 && !GgsFormula.TryParse(DeclineFormula, out _))
+        {
+            return "The decline formula is not valid.";
+        }
+
         if (Host.Length == 0)
         {
             return "Enter the server's host name.";
@@ -148,6 +181,8 @@ public sealed class SettingsForm(SavedSettings current)
     {
         GgsSettings ggs = _ggs.Clone();
         ggs.Password = password;
+        // Stays null (the formula on the server is left alone) until one is entered here.
+        ggs.DeclineFormula = DeclineFormula.Trim() is { Length: > 0 } text ? text : _ggs.DeclineFormula is null ? null : "";
         return new SavedSettings { Ggs = ggs, RememberPassword = RememberPassword };
     }
 }

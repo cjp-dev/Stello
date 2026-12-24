@@ -75,6 +75,19 @@ public static partial class GgsParser
                 : null;
         }
 
+        if (body.StartsWith("who ", StringComparison.Ordinal))
+        {
+            return new GgsWhoMessage([.. message.Lines
+                .Select(l => WhoRegex().Match(l))
+                .Where(m => m.Success)
+                .Select(m => new GgsWhoEntry(m.Groups[1].Value, m.Groups[2].Value[0], Words(m.Groups[3].Value)))]);
+        }
+
+        if (body.StartsWith("dform ERR", StringComparison.Ordinal))
+        {
+            return new GgsErrorMessage(body);
+        }
+
         if (body.StartsWith("finger ", StringComparison.Ordinal))
         {
             return ParseFinger(message);
@@ -111,7 +124,17 @@ public static partial class GgsParser
 
         return Field("login") is { Length: > 0 } login && Field("decline") is { } decline
             ? new GgsFingerMessage(login, int.TryParse(Field("stored"), NumberStyles.None, CultureInfo.InvariantCulture, out int stored) ? stored : null, decline)
+            {
+                Rated = Field("rated") != "-",
+                Ratings = message.Lines
+                    .Select(l => RatingRegex().Match(l))
+                    .Where(m => m.Success)
+                    .GroupBy(m => m.Groups[1].Value)
+                    .ToDictionary(g => g.Key, g => new GgsRating(Number(g.First().Groups[2]), Number(g.First().Groups[3]))),
+            }
             : null;
+
+        static double Number(Group group) => double.Parse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
     // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.stored]
@@ -316,6 +339,14 @@ public static partial class GgsParser
 
         return new Board(black, white);
     }
+
+    // ant+     + 1471.7@141.1 ->  +175.2  -235.3  -645.8 @279.5 .12 .15        (our own line has no "-> …" part)
+    [GeneratedRegex(@"^(\S+)\s+([-+x])\s+-?[\d.]+@\s*[\d.]+(?:\s*->.*?@\s*[\d.]+)?(.*)$")]
+    private static partial Regex WhoRegex();
+
+    // 8r    1286.2@219.2=  82.20:27:41+@206.1  -5.2    730     26   1119
+    [GeneratedRegex(@"^(\d+[ra]*)\s+(-?\d+(?:\.\d+)?)@\s*(\d+(?:\.\d+)?)=")]
+    private static partial Regex RatingRegex();
 
     [GeneratedRegex(@"^/os: (join|update) (\S+) (\S+) K(\S+)\s*$")]
     private static partial Regex BoardHeaderRegex();

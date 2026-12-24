@@ -1,0 +1,66 @@
+<UserControl x:Class="Stello.Ggs.App.Views.PlayersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="4">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+            <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="10,2" />
+            <CheckBox Content="Only engines" IsChecked="{Binding OnlyEngines}" Margin="12,0,0,0" VerticalAlignment="Center"
+                      ToolTip="Show only the players you marked as engines. GGS doesn't say which players are programs." />
+            <TextBlock Text="{Binding UpdatedText}" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray" />
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#DDD"
+                  SelectionMode="Single" RowHeaderWidth="0" Background="White">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsOther}" Value="False">
+                            <Setter Property="FontWeight" Value="Bold" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Status}" Value="closed">
+                            <Setter Property="Foreground" Value="Gray" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Engine" SortMemberPath="IsEngine">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsEngine, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Visibility="{Binding IsOther, Converter={StaticResource BoolToVisibility}}" ToolTip="Your own mark: this player is a program" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Player" Binding="{Binding Login}" />
+                <DataGridTextColumn Header="Rating 8" Binding="{Binding RatingText}" SortMemberPath="Rating" />
+                <DataGridTextColumn Header="Rating 8r" Binding="{Binding RandomRatingText}" SortMemberPath="RandomRating" />
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" />
+                <DataGridTemplateColumn Header="Accepts" SortMemberPath="Accepts" Width="2*" MinWidth="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Accepts}" ToolTip="{Binding FormulaText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Description" SortMemberPath="Description" Width="2*" MinWidth="100">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Description}" ToolTip="{Binding Description}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Content="Challenge…" Padding="6,0" Margin="2,1"
+                                    Visibility="{Binding IsOther, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding DataContext.ChallengeCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

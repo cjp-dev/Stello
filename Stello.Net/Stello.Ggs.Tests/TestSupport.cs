@@ -131,12 +131,12 @@ internal sealed class FakeEngine : IGgsEngine
 /// <summary>A bot logged in as <paramref name="login"/> over a fake connection, with searches run inline.</summary>
 internal sealed class BotHarness : IAsyncDisposable
 {
-    public BotHarness(string login = "stello", GgsSettings? settings = null)
+    public BotHarness(string login = "stello", GgsSettings? settings = null, TimeProvider? time = null)
     {
         settings ??= new GgsSettings();
         settings.Login = login;
         settings.Password = "secret";
-        Bot = new GgsBot(settings, () => Connection, slot => Engines[slot]) { ThinkRunner = action => { action(); return Task.CompletedTask; } };
+        Bot = new GgsBot(settings, () => Connection, slot => Engines[slot], time) { ThinkRunner = action => { action(); return Task.CompletedTask; } };
         Bot.Traffic += t =>
         {
             if (t.Kind == GgsTrafficKind.Sent)

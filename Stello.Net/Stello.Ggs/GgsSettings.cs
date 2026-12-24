@@ -87,6 +87,18 @@ public sealed class GgsSettings
     /// <summary>Hash table size of each learning engine (the book tool's default).</summary>
     public const int LearningHashBits = 19;
 
+    /// <summary>
+    /// Stello's own decline formula (<c>dform</c>): the server refuses requests it matches. Null leaves the one stored on
+    /// the server alone; empty removes it.
+    /// </summary>
+    public string? DeclineFormula { get; set; }
+
+    /// <summary>Logins the user marked as programs in the player list. Replace the array to change it: clones share it.</summary>
+    public string[] EngineLogins { get; set; } = [];
+
+    /// <summary>Show only the marked programs in the player list.</summary>
+    public bool OnlyEngines { get; set; }
+
     public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>Default game type and clock for the Seek button.</summary>
@@ -112,6 +124,51 @@ public static class GgsAcceptPolicy
         }
 
         return type.Anti ? "I don't play anti games" : null;
+    }
+
+    /// <summary>
+    /// The rules of <see cref="Check"/> as a decline formula, so that the server refuses what Stello would decline.
+    /// <c>&amp;</c> and <c>|</c> group to the right: <c>!saved &amp; a | b</c> is <c>!saved &amp; (a | b)</c>.
+    /// </summary>
+    public static string ToFormula(GgsSettings settings)
+    {
+        static string Seconds(TimeSpan time) => ((long)time.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        List<string> refused = ["size != 8", "anti"];
+        if (!settings.AcceptSynchro)
+        {
+            refused.Add("synchro");
+        }
+
+        if (!settings.AcceptKomi)
+        {
+            refused.Add("komi");
+        }
+
+        if (!settings.AcceptRandom)
+        {
+            refused.Add("rand");
+        }
+
+        if (!settings.AcceptRated)
+        {
+            refused.Add("rated");
+        }
+
+        if (!settings.AcceptUnrated)
+        {
+            refused.Add("!rated");
+        }
+
+        refused.Add($"mt1 < {Seconds(settings.MinTime)}");
+        refused.Add($"mt1 > {Seconds(settings.MaxTime)}");
+        if (settings.RequireEqualClocks)
+        {
+            refused.Add("ot1 > mt1");
+        }
+
+        string rules = string.Join(" | ", refused);
+        return settings.ResumeStoredGames ? $"!saved & ({rules})" : $"saved | {rules}";
     }
 
     /// <summary>Null if the request is acceptable, otherwise the reason (as told to the challenger).</summary>

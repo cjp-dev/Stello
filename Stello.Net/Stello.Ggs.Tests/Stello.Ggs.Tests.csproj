@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -20,6 +21,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Stello.Ggs\Stello.Ggs.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- View models without WPF types: linked, because the app itself only builds for Windows. -->
+    <Compile Include="..\Stello.Ggs.App\ViewModels\PlayersViewModel.cs" Link="App\PlayersViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\ChallengeViewModel.cs" Link="App\ChallengeViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

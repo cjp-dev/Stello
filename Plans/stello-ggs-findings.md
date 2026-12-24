@@ -176,8 +176,35 @@ and the bot login is not registered, so its requests are unrated (`!rated`). The
 - **Tests.** `Stello.Ggs.Tests` 128/128 on Linux with the real engine (`FormulaTests` is new); `Stello.Ggs.App` builds
   with 0 warnings. Not yet tried against the live server.
 
+## Players tab, challenges and Stello's own formula (2026-12-24)
+
+The user asked for a list of who is online with what they accept, a challenge window per player, and a way to set
+Stello's own decline formula.
+
+- **Capture.** `who 8 a`, `/os finger …` and `finger …` were captured read-only with `stlcap1`
+  (`Data/capture-players.txt`; real names, host and address removed).
+  - `who 8 a` also lists the services, whose names start with `/`; they are left out.
+  - `/os finger a b c` gives one message per login. The central `finger` sends every line as its own message.
+- **What the players accept.** `GgsAcceptance` tries a grid of types, disc counts, clocks and rated/unrated against
+  the formula, so it works for any formula.
+  - `ant` has the usual formula without `!rated` and accepts unrated games. `ant+`, `fly`, `patzer`, `viper`, `OO7`,
+    `scorpion` and `scorp+` take rated games only.
+  - `HCyrano` has `T` and refuses everything. `ohr` has no formula.
+- **Rating changes.** `md`/`od` are now computed with the server's Glicko code (`Rating::rate` and its score with
+  K = 0.75), checked against values from the server's own C++. `md(+1.0) <= 0.0` (`piglet`, `Rhapsody`) refuses a
+  registered login at the starting rating 1720 too: a win by one disc would cost them 6.5 and 7.9 points.
+- **Rated per challenge.** The server fixes a request's rated state when it reads `ask`, so the bot sends `rated ±`,
+  `ask …` and `rated <setting>` together, and only when the choice differs from Settings.
+- **Own formula.** `dform` without a formula only shows the current one, so clearing sends `dform F`. A `dform ERR`
+  reply is shown as an error, and the old formula stays.
+- **Tests.** `Stello.Ggs.Tests` 175/175 on Linux with the real engine. New: `PlayersTests`, `AcceptanceTests`,
+  `ChallengeTests` and `ViewModelTests`. The last one links the two WPF-free view models into the test project.
+  `Stello.Ggs.App` builds with 0 warnings.
+- **Not verified:** the new windows on Windows; the list, a challenge and `dform` sent by the app to the live server.
+
 ## Next
 
+- On Windows, try the Players tab, a challenge to a player who accepts unrated games (`ant`), and *From my rules*.
 - Run on Windows: `dotnet build Stello.Net/Stello.Ggs.App -c Release`, start `StelloGGS.exe`, log in with the bot
   account, and play `8`, `s8`, `8k` and `s8r20` games against a second login or a human. Check the clocks, the GGF
   files, and that the learned book grows.

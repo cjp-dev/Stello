@@ -37,6 +37,10 @@ public sealed class GgsBot : IAsyncDisposable
 
     private static readonly TimeSpan PendingAcceptTimeout = TimeSpan.FromSeconds(20);
 
+    private static readonly TimeSpan PlayersTimeout = TimeSpan.FromSeconds(10);
+
+    private const int LoginsPerFinger = 20;
+
     private readonly Func<IGgsConnection> _connectionFactory;
     private readonly Func<int, IGgsEngine> _engineFactory;
     private readonly TimeProvider _time;
@@ -64,6 +68,15 @@ public sealed class GgsBot : IAsyncDisposable
     // formula was asked for (finger).
     private GgsAsk? _ask;
     private GgsAsk? _refusedAsk;
+
+    // The player list: who is online, their settings and their descriptions (asked for once per login).
+    private readonly Dictionary<string, GgsFingerMessage> _fingers = [];
+    private readonly Dictionary<string, (string Name, string Info)> _descriptions = [];
+    private readonly GgsDescriptionReader _descriptionReader = new();
+    private IReadOnlyList<GgsWhoEntry> _online = [];
+    private HashSet<string>? _awaitedFingers;
+    private bool _awaitingWho;
+    private ITimer? _playersTimeout;
 
     // GGS said the login is not registered, so every game it asks for is unrated.
     private bool _unregistered;
@@ -139,6 +152,47 @@ public sealed class GgsBot : IAsyncDisposable
             lock (_lock)
             {
                 return [.. _requests.Values];
+            }
+        }
+    }
+
+    /// <summary>The players online in the Othello service at the last <see cref="RefreshPlayers"/>, Stello included.</summary>
+    public IReadOnlyList<GgsPlayerInfo> Players
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _online.Select(PlayerInfo)];
+            }
+        }
+    }
+
+    /// <summary>Changes whenever <see cref="Players"/> does.</summary>
+    public int PlayersVersion { get; private set; }
+
+    /// <summary>When the player list was last complete.</summary>
+    public DateTime? PlayersUpdated { get; private set; }
+
+    public bool IsRefreshingPlayers
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _awaitingWho || _awaitedFingers is not null;
+            }
+        }
+    }
+
+    /// <summary>False once GGS has said that the login is not registered: it can then only play unrated games.</summary>
+    public bool IsRegistered
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return !_unregistered;
             }
         }
     }
@@ -270,7 +324,8 @@ public sealed class GgsBot : IAsyncDisposable
                 _settings.Password = old.Password;
             }
             if (Status == GgsStatus.Ready
-                && (old.Open != settings.Open || old.AcceptGlobalRequests != settings.AcceptGlobalRequests || old.AcceptRated != settings.AcceptRated))
+                && (old.Open != settings.Open || old.AcceptGlobalRequests != settings.AcceptGlobalRequests || old.AcceptRated != settings.AcceptRated
+                    || old.DeclineFormula != settings.DeclineFormula))
             {
                 SendServiceSetup();
             }
@@ -350,6 +405,67 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Challenges a player. Whether a game is rated is a setting of the login, fixed for a request when the server reads
+    /// it, so it is switched just for this request if it differs from the settings.
+    /// </summary>
+    public void Challenge(GgsAsk ask)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready || RefuseWhileLearning())
+            {
+                return;
+            }
+
+            if (_match is not null)
+            {
+                Note("Stello is playing; challenge again when the match has ended.", GgsTrafficKind.Error);
+                return;
+            }
+
+            if (GgsAcceptPolicy.CheckType(ask.Type) is { } reason)
+            {
+                Note($"Challenge: {ask.Type} is a game Stello can't play ({reason}).", GgsTrafficKind.Error);
+                return;
+            }
+
+            bool rated = ask.Rated && !_unregistered;
+            bool switchRated = !_unregistered && rated != _settings.AcceptRated;
+            if (switchRated)
+            {
+                Enqueue($"tell /os rated {(rated ? '+' : '-')}");
+            }
+
+            string clocks = ask.OpponentClock == ask.AskerClock ? $"{ask.AskerClock}" : $"{ask.AskerClock} {ask.OpponentClock}";
+            _ask = ask with { Rated = rated };
+            Enqueue($"tell /os ask {ask.Type} {clocks} {ask.Opponent}");
+            if (switchRated)
+            {
+                Enqueue($"tell /os rated {(_settings.AcceptRated ? '+' : '-')}");
+            }
+        }
+    }
+
+    /// <summary>Asks who is online and what they accept; <see cref="Players"/> is up to date when it has all arrived.</summary>
+    public void RefreshPlayers()
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready || _awaitingWho || _awaitedFingers is not null)
+            {
+                return;
+            }
+
+            _awaitingWho = true;
+            _playersTimeout?.Dispose();
+            _playersTimeout = _time.CreateTimer(_ => EndPlayersRefresh(), null, PlayersTimeout, Timeout.InfiniteTimeSpan);
+            Enqueue("tell /os who 8 a");
+        }
+
+        RaiseStateChanged();
+    }
+
     /// <summary>Ends the running searches now; Stello plays the best moves found so far.</summary>
     public void MoveNow()
     {
@@ -370,6 +486,7 @@ public sealed class GgsBot : IAsyncDisposable
             _userDisconnected = true;
             _reconnect?.Dispose();
             _keepAlive?.Dispose();
+            _playersTimeout?.Dispose();
             connection = _connection;
             CancelAllThinking();
         }
@@ -482,6 +599,14 @@ public sealed class GgsBot : IAsyncDisposable
             _pendingAccept = null;
             _ask = null;
             _refusedAsk = null;
+            _playersTimeout?.Dispose();
+            _playersTimeout = null;
+            _awaitingWho = false;
+            _awaitedFingers = null;
+            _online = [];
+            _fingers.Clear();
+            PlayersUpdated = null;
+            PlayersVersion++;
             // Reconnect only a session that was logged in (not a wrong host, port or password).
             reconnect = !_userDisconnected && _settings.AutoReconnect && _wasLoggedIn;
             if (reconnect)
@@ -578,6 +703,14 @@ public sealed class GgsBot : IAsyncDisposable
     private bool Handle(GgsMessage message, List<GgsGameRecord> finished)
     {
         object? parsed = GgsParser.Parse(message);
+        bool described = false;
+        if (_descriptionReader.Add(message.Header) is { } description)
+        {
+            _descriptions[description.Login] = (description.Name, description.Info);
+            PlayersVersion++;
+            described = true;
+        }
+
         switch (parsed)
         {
             case GgsPrompt.Login:
@@ -615,8 +748,17 @@ public sealed class GgsBot : IAsyncDisposable
             case GgsGameEndMessage end:
                 return HandleGameEnd(end);
 
+            case GgsWhoMessage who when _awaitingWho:
+                HandleWho(who);
+                return true;
+
             case GgsFingerMessage finger:
-                ExplainRefusal(finger);
+                HandleFinger(finger);
+                return true;
+
+            case GgsErrorMessage error when error.Text.StartsWith("dform ERR", StringComparison.Ordinal):
+                Note($"GGS does not accept Stello's decline formula ({error.Text["dform ERR".Length..].Trim()}); the previous one stays. Change it in Settings.",
+                    GgsTrafficKind.Error);
                 return false;
 
             case GgsErrorMessage error:
@@ -644,7 +786,7 @@ public sealed class GgsBot : IAsyncDisposable
                 return false;
 
             default:
-                return false;
+                return described;
         }
     }
 
@@ -670,7 +812,96 @@ public sealed class GgsBot : IAsyncDisposable
         Enqueue("tell /os client -");
         Enqueue($"tell /os rated {(_settings.AcceptRated ? '+' : '-')}");
         Enqueue($"tell /os request {(_settings.AcceptGlobalRequests ? '+' : '-')}");
+        if (_settings.DeclineFormula is { } formula)
+        {
+            // An empty dform command only shows the formula; F refuses nothing.
+            Enqueue($"tell /os dform {(string.IsNullOrWhiteSpace(formula) ? "F" : string.Join(' ', formula.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))}");
+        }
+
         Enqueue($"tell /os open {OpenValue}");
+    }
+
+    private void HandleWho(GgsWhoMessage who)
+    {
+        _awaitingWho = false;
+        // The services (/ams, /td…) are listed as players too; x marks players who left during a match.
+        _online = [.. who.Players.Where(p => p.State != 'x' && !p.Login.StartsWith('/'))];
+        _fingers.Clear();
+        _awaitedFingers = [.. _online.Select(p => p.Login)];
+        foreach (string[] logins in _online.Select(p => p.Login).Chunk(LoginsPerFinger))
+        {
+            Enqueue($"tell /os finger {string.Join(' ', logins)}");
+        }
+
+        foreach (string[] logins in _online.Select(p => p.Login).Where(l => !_descriptions.ContainsKey(l)).Chunk(LoginsPerFinger))
+        {
+            Enqueue($"finger {string.Join(' ', logins)}");
+        }
+
+        PlayersVersion++;
+        if (_online.Count == 0)
+        {
+            FinishPlayersRefresh();
+        }
+    }
+
+    private void HandleFinger(GgsFingerMessage finger)
+    {
+        ExplainRefusal(finger);
+        if (_online.Any(p => p.Login == finger.Login))
+        {
+            _fingers[finger.Login] = finger;
+            PlayersVersion++;
+        }
+
+        if (_awaitedFingers is { } awaited && awaited.Remove(finger.Login) && awaited.Count == 0)
+        {
+            FinishPlayersRefresh();
+        }
+    }
+
+    private void FinishPlayersRefresh()
+    {
+        _awaitedFingers = null;
+        _playersTimeout?.Dispose();
+        _playersTimeout = null;
+        PlayersUpdated = _time.GetUtcNow().UtcDateTime;
+    }
+
+    /// <summary>Someone left between who and finger, or GGS did not answer: show what has arrived.</summary>
+    private void EndPlayersRefresh()
+    {
+        lock (_lock)
+        {
+            if (_awaitingWho)
+            {
+                _awaitingWho = false;
+                Note("GGS did not answer the request for the player list; try again.", GgsTrafficKind.Error);
+            }
+            else if (_awaitedFingers is not null)
+            {
+                FinishPlayersRefresh();
+            }
+        }
+
+        RaiseStateChanged();
+    }
+
+    private GgsPlayerInfo PlayerInfo(GgsWhoEntry entry)
+    {
+        GgsFingerMessage? finger = _fingers.GetValueOrDefault(entry.Login);
+        (string name, string info) = _descriptions.GetValueOrDefault(entry.Login, ("", ""));
+        return new GgsPlayerInfo(entry.Login)
+        {
+            IsOpen = entry.State == '+',
+            IsPlaying = entry.Matches.Count > 0,
+            Rated = finger?.Rated ?? true,
+            Stored = finger?.Stored,
+            Decline = finger?.Decline,
+            Ratings = finger?.Ratings ?? new Dictionary<string, GgsRating>(),
+            Name = name,
+            Info = info,
+        };
     }
 
     /// <summary>Remembers a request to a named player, to explain it if the opponent's formula refuses it.</summary>
@@ -678,7 +909,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         if (GgsAsk.TryParse(line, out GgsAsk ask))
         {
-            _ask = ask;
+            _ask = ask with { Rated = _settings.AcceptRated && !_unregistered };
         }
     }
 
@@ -691,10 +922,9 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         _refusedAsk = null;
-        bool rated = _settings.AcceptRated && !_unregistered;
-        // No stored games at all means none with Stello; otherwise the server would have to tell.
-        var facts = new GgsFormulaFacts(ask, rated, finger.Stored == 0 ? 0 : null);
-        IReadOnlyList<string> reasons = GgsFormula.TryParse(finger.Decline, out GgsFormula formula) ? formula.Reasons(facts) : [];
+        var player = new GgsPlayerInfo(finger.Login) { Rated = finger.Rated, Stored = finger.Stored, Decline = finger.Decline, Ratings = finger.Ratings };
+        GgsPlayerInfo? me = _online.FirstOrDefault(p => p.Login == _settings.Login) is { } own ? PlayerInfo(own) : null;
+        IReadOnlyList<string> reasons = GgsAcceptance.Check(player, me, ask, ask.Rated).Reasons;
         if (reasons.Count == 0)
         {
             Note($"{finger.Login} refused the request automatically; Stello can't tell which condition did it. Its decline formula: {finger.Decline}");
@@ -702,11 +932,11 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         Note($"{finger.Login} refuses this request automatically because {string.Join("; ", reasons)}.");
-        if (!rated && formula.Evaluate(facts with { Rated = true }) == false)
+        if (!ask.Rated && GgsAcceptance.Check(player, me, ask, rated: true).Kind == GgsVerdictKind.Accepted)
         {
             Note("As a rated game the same request would fit. " + (_unregistered
                 ? "Stello's login is not registered, so it can only ask for unrated games (see \"Registering the account\" in the README)."
-                : "Turn on \"Rated games\" in Settings to ask for rated games."));
+                : "Tick Rated in the challenge window, or turn on \"Rated games\" in Settings."));
         }
     }
 

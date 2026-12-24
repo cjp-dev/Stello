@@ -101,6 +101,19 @@
             </Grid>
         </GroupBox>
 
+        <GroupBox Header="Stello's decline formula (GGS refuses requests that match it, before Stello sees them)" Padding="6" Margin="0,8,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="From my rules" Click="OnFormulaFromRules" Padding="8,0" Margin="6,3,0,3"
+                            ToolTip="Write the rules above as a formula, so that others see in advance what Stello accepts" />
+                    <TextBox x:Name="Formula" Text="{Binding DeclineFormula, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
+                             TextWrapping="Wrap" MinHeight="40" MaxHeight="100" MaxWidth="640" VerticalScrollBarVisibility="Auto" TextChanged="OnFormulaChanged"
+                             ToolTip="E.g. !saved &amp; (anti | komi | mt1 &lt; 60). &amp; and | group to the right. For the language, type: tell /os help formula. Empty: nothing is refused." />
+                </DockPanel>
+                <TextBlock x:Name="FormulaEffect" TextWrapping="Wrap" MaxWidth="740" HorizontalAlignment="Left" Foreground="Gray" />
+            </StackPanel>
+        </GroupBox>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Content="OK" IsDefault="True" Width="80" Click="OnOk" />
             <Button Content="Cancel" IsCancel="True" Width="80" Margin="8,0,0,0" />

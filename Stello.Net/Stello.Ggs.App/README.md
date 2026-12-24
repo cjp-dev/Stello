@@ -38,10 +38,42 @@ Projects:
      request automatically because the game is unrated*. It also says so if the same request would fit as a rated game.
      This works for Seek and for `tell /os ask …` typed in the console. If the answer depends on something only the
      server knows (e.g. ratings), Stello shows the formula instead.
+   - The **Players** tab shows who is online and what they accept, before you ask. See
+     [Finding an opponent](#finding-an-opponent).
 5. **Move now** makes Stello play the best move found so far.
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
 it plays both games at once, one engine per game, each with half the threads.
+
+## Finding an opponent
+
+The **Players** tab lists everyone in the Othello service, highest `8` rating first. It is updated when you open the
+tab and with **Refresh**, not by itself.
+
+- **Engine** is your own mark, because GGS doesn't say which players are programs (the description often does). The
+  marks are remembered, and **Only engines** hides everybody else.
+- **Accepts** sums up the player's decline formula, e.g. `8, 8k, s8r14–20, 8kr14–20 · 01:00–30:00 · rated only`: the
+  game types, the range of initial times, and whether the game must be rated. Point at it to see the formula. Stello
+  works it out by trying typical requests against the formula, so the exact limits can differ a little.
+- **Challenge…** opens a window with the game type, random discs, colour, clocks and *Rated*, filled in with values
+  the player accepts. Game types the player never accepts are greyed out. The line at the bottom says, as you type,
+  whether the player's rules let the request through and, if not, why. The player can still decline it.
+  The button is off for players who are closed or busy, and while Stello plays or learns.
+- **Rated** applies to that challenge only; Stello puts the setting from Settings back right after the request. It
+  needs a registered login.
+- **Ratings can be in the way too.** Some formulas look at the ratings. `piglet` and `Rhapsody` refuse games in which
+  a narrow win would cost them rating points, so a new login (rating 1720) is refused even when it is registered. The
+  list then says *nothing at your rating; stronger players: …*.
+
+### Stello's own decline formula
+
+Settings → *Stello's decline formula* sets the formula that others see and that GGS applies before a request reaches
+Stello. **From my rules** writes the accept rules in Settings as a formula, and the line below the box says what others
+can then ask for. If you change the rules later, press the button again.
+
+Stello sends the formula at login and when you change it. As long as you have never entered one, the formula stored on
+the server is left alone. If you clear it, Stello sends `dform F`, which refuses nothing. The accept rules in Settings
+always apply as well.
 
 ## Registering the account
 
@@ -142,4 +174,5 @@ dotnet test  Stello.Net/Stello.Ggs.Tests -c Release
 dotnet publish Stello.Net/Stello.Ggs.App -c Release -r win-x64 --self-contained -o publish/StelloGGS
 ```
 
-`Stello.Ggs.Tests` needs no native engine. On Linux, build it with `-p:StelloNativeEngine=false`.
+On Linux, `Stello.Ggs.Tests` also builds with `-p:StelloNativeEngine=false`; the learning tests that search with the
+real engine then fail, and all others pass.

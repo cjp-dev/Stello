@@ -40,7 +40,7 @@
                 <RowDefinition Height="2*" MinHeight="120" />
             </Grid.RowDefinitions>
 
-            <!-- Games (one, or both games of a synchro match) and the requests. -->
+            <!-- Games (one, or both games of a synchro match), the players online, and the requests. -->
             <Grid Grid.Row="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -48,86 +48,93 @@
                     <ColumnDefinition Width="330" MinWidth="200" />
                 </Grid.ColumnDefinitions>
 
-                <Grid>
-                    <TextBlock Text="No game. Connect, then wait for a request or Seek a game."
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Games.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <ItemsControl ItemsSource="{Binding Games}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Rows="1" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <GroupBox Header="{Binding Title}" Margin="4">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                <TabControl SelectedIndex="{Binding SelectedTab}" Margin="4,4,0,4">
+                    <TabItem Header="Games" Padding="12,3">
+                        <Grid>
+                            <TextBlock Text="No game. Connect, then wait for a request, Seek a game or challenge someone in Players."
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Gray">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Games.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding Games}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="1" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <GroupBox Header="{Binding Title}" Margin="4">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
 
-                                        <Ellipse Width="12" Height="12" Fill="#111" Margin="2,2,6,2" />
-                                        <TextBlock Grid.Column="1" Text="{Binding BlackName}" VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding BlackToMove}" Value="True">
-                                                            <Setter Property="FontWeight" Value="Bold" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <TextBlock Grid.Column="2" Text="{Binding BlackClock}" FontFamily="Consolas" FontSize="16" />
+                                                <Ellipse Width="12" Height="12" Fill="#111" Margin="2,2,6,2" />
+                                                <TextBlock Grid.Column="1" Text="{Binding BlackName}" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding BlackToMove}" Value="True">
+                                                                    <Setter Property="FontWeight" Value="Bold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="2" Text="{Binding BlackClock}" FontFamily="Consolas" FontSize="16" />
 
-                                        <Ellipse Grid.Row="1" Width="12" Height="12" Fill="#F4F4F4" Stroke="#222" StrokeThickness="0.5" Margin="2,2,6,2" />
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding WhiteName}" VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding WhiteToMove}" Value="True">
-                                                            <Setter Property="FontWeight" Value="Bold" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding WhiteClock}" FontFamily="Consolas" FontSize="16" />
+                                                <Ellipse Grid.Row="1" Width="12" Height="12" Fill="#F4F4F4" Stroke="#222" StrokeThickness="0.5" Margin="2,2,6,2" />
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding WhiteName}" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding WhiteToMove}" Value="True">
+                                                                    <Setter Property="FontWeight" Value="Bold" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding WhiteClock}" FontFamily="Consolas" FontSize="16" />
 
-                                        <views:BoardView Grid.Row="2" Grid.ColumnSpan="3" Margin="0,4" />
+                                                <views:BoardView Grid.Row="2" Grid.ColumnSpan="3" Margin="0,4" />
 
-                                        <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Score}" FontWeight="Bold" Margin="0,0,12,0" />
-                                            <TextBlock Text="{Binding Status}" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding SearchInfo}" TextWrapping="Wrap" Foreground="#225" />
-                                        <TextBlock Grid.Row="5" Grid.ColumnSpan="3" Text="{Binding MoveList}" FontFamily="Consolas" TextWrapping="Wrap" Foreground="#444" />
-                                    </Grid>
-                                </GroupBox>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Grid>
+                                                <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Score}" FontWeight="Bold" Margin="0,0,12,0" />
+                                                    <TextBlock Text="{Binding Status}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding SearchInfo}" TextWrapping="Wrap" Foreground="#225" />
+                                                <TextBlock Grid.Row="5" Grid.ColumnSpan="3" Text="{Binding MoveList}" FontFamily="Consolas" TextWrapping="Wrap" Foreground="#444" />
+                                            </Grid>
+                                        </GroupBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </TabItem>
+                    <TabItem Header="Players" Padding="12,3">
+                        <views:PlayersView DataContext="{Binding Players}" />
+                    </TabItem>
+                </TabControl>
 
                 <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
 

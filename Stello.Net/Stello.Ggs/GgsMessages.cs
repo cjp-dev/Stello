@@ -121,7 +121,28 @@ public sealed record GgsTimeoutMessage(string GameId, string Login, bool Fatal);
 /// <summary><c>/os: finger ant+</c>: the parts of a player's Othello settings Stello uses.</summary>
 /// <param name="Stored">The player's stored games (with anyone), or null when not shown.</param>
 /// <param name="Decline">The decline formula: requests that match it are refused by the server. Empty when not set.</param>
-public sealed record GgsFingerMessage(string Login, int? Stored, string Decline);
+public sealed record GgsFingerMessage(string Login, int? Stored, string Decline)
+{
+    /// <summary>The player's <c>rated</c> setting; true when not shown.</summary>
+    public bool Rated { get; init; } = true;
+
+    /// <summary>The player's ratings by type key; types without rated games are missing.</summary>
+    public IReadOnlyDictionary<string, GgsRating> Ratings { get; init; } = new Dictionary<string, GgsRating>();
+}
+
+/// <summary>A Glicko rating: the estimate and its deviation (with the inactive time already added).</summary>
+public sealed record GgsRating(double Rating, double Deviation)
+{
+    /// <summary>What the server gives a player without rated games.</summary>
+    public static readonly GgsRating New = new(1720, 350);
+}
+
+/// <summary>A line of <c>tell /os who 8 a</c>.</summary>
+/// <param name="State"><c>+</c> takes requests, <c>-</c> does not (closed or busy), <c>x</c> has disconnected.</param>
+public sealed record GgsWhoEntry(string Login, char State, IReadOnlyList<string> Matches);
+
+/// <summary><c>/os: who</c>: everyone in the Othello service, the server's own services (<c>/ams</c>) included.</summary>
+public sealed record GgsWhoMessage(IReadOnlyList<GgsWhoEntry> Players);
 
 /// <summary><c>/os: ERR …</c> or <c>: ERR …</c>.</summary>
 public sealed record GgsErrorMessage(string Text);

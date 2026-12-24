@@ -8,6 +8,9 @@ namespace Stello.Ggs;
 /// <param name="OpponentClock">The asked player's clock (the asker's unless given).</param>
 public sealed partial record GgsAsk(GgsMatchType Type, GgsClock? AskerClock, GgsClock? OpponentClock, string Opponent)
 {
+    /// <summary>Asked as a rated game (the asker's <c>rated</c> setting when the server read the request).</summary>
+    public bool Rated { get; init; }
+
     /// <summary>Reads an <c>ask</c> command to a named player; false for anything else, including a global request.</summary>
     public static bool TryParse(string line, out GgsAsk ask)
     {
@@ -42,13 +45,20 @@ public sealed partial record GgsAsk(GgsMatchType Type, GgsClock? AskerClock, Ggs
 
 /// <summary>What is known about a request when a formula is evaluated.</summary>
 /// <param name="StoredGames">Stored games between the two players, or null when unknown.</param>
-public sealed record GgsFormulaFacts(GgsAsk Ask, bool Rated, int? StoredGames);
+public sealed record GgsFormulaFacts(GgsAsk Ask, bool Rated, int? StoredGames)
+{
+    /// <summary>The rating of the formula's owner in this type of game, or null when unknown.</summary>
+    public GgsRating? OwnerRating { get; init; }
+
+    public GgsRating? AskerRating { get; init; }
+}
 
 /// <summary>
 /// A GGS request formula (<c>dform</c>/<c>aform</c>, GGS help "formula"), read the way the server reads it
 /// (VC_Formula.C): <c>&amp;</c> and <c>|</c> have the same precedence and every binary operator groups to the right, so
 /// <c>a &amp; b | c</c> is <c>a &amp; (b | c)</c>. "My" values (<c>mt1</c>) are those of the formula's owner, the player asked.
-/// Values only the server knows (ratings, <c>rnd</c>, <c>playing</c>) are unknown, and so is a result that depends on them.
+/// Values only the server knows (<c>rnd</c>, <c>playing</c>, ratings not looked up) are unknown, and so is a result that
+/// depends on them.
 /// </summary>
 public sealed partial class GgsFormula
 {
@@ -56,7 +66,14 @@ public sealed partial class GgsFormula
 
     private readonly Node _root;
 
-    private GgsFormula(Node root) => _root = root;
+    private GgsFormula(Node root, IReadOnlyList<long> integers)
+    {
+        _root = root;
+        Integers = integers;
+    }
+
+    /// <summary>The whole numbers in the formula, where its answer can change with a clock or a number of discs.</summary>
+    public IReadOnlyList<long> Integers { get; }
 
     public static bool TryParse(string text, out GgsFormula formula)
     {
@@ -82,7 +99,10 @@ public sealed partial class GgsFormula
             return false;
         }
 
-        formula = new GgsFormula(root);
+        formula = new GgsFormula(root, [.. tokens
+            .Select(t => long.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out long n) ? n : -1)
+            .Where(n => n >= 0)
+            .Distinct()]);
         return true;
     }
 
@@ -112,7 +132,10 @@ public sealed partial class GgsFormula
 
         if (node.Op is "md" or "od")
         {
-            return facts.Rated ? null : 0.0;
+            return !facts.Rated ? 0.0
+                : facts is { OwnerRating: { } owner, AskerRating: { } asker } && Eval(node.Args[0], facts) is double result
+                    ? node.Op == "md" ? RatingChange(result, owner, asker) : RatingChange(result, asker, owner)
+                    : null;
         }
 
         object? a = Eval(node.Args[0], facts);
@@ -141,6 +164,20 @@ public sealed partial class GgsFormula
                 _ => null,
             },
         };
+    }
+
+    /// <summary>
+    /// What a player's rating gains with a result in discs, as the server computes it (RegularBoardGame::score and
+    /// Rating::rate: Glicko, with K at least 16).
+    /// </summary>
+    internal static double RatingChange(double result, GgsRating player, GgsRating opponent)
+    {
+        double score = 0.5 + result * 0.75 * 0.5 / (1 + Math.Abs(result) * 0.75);
+        const double p = 0.00001007241561756780, q = 0.00575646273248511421;
+        double f = 1 / Math.Sqrt(1 + p * opponent.Deviation * opponent.Deviation);
+        double expected = 1 / (1 + Math.Pow(10, -(player.Rating - opponent.Rating) * f / 400));
+        double k = 1 / (player.Deviation * player.Deviation) + q * q * f * f * expected * (1 - expected);
+        return 2 * Math.Max(16, q * f / k) * (score - expected);
     }
 
     private static object? Compare(string op, int order) => op switch
@@ -201,6 +238,8 @@ public sealed partial class GgsFormula
             "anti" => type.Anti,
             "rated" => facts.Rated,
             "saved" => false,
+            "mr" => facts.OwnerRating?.Rating,
+            "or" => facts.AskerRating?.Rating,
             "stored" => facts.StoredGames is int stored ? (long)stored : null,
             "size" => (long)type.Size,
             "discs" => type.Random ? (long)type.RandomDiscs : -1L,
@@ -248,6 +287,11 @@ public sealed partial class GgsFormula
 
     private static string Describe(Node node, bool want, GgsFormulaFacts facts)
     {
+        if (node.Literal is bool)
+        {
+            return "every request is refused";
+        }
+
         if (node.Args.Length == 0)
         {
             return (node.Op, want) switch
@@ -302,12 +346,17 @@ public sealed partial class GgsFormula
 
         string Show(object? value) => time && value is long s
             ? GgsTime.Format(TimeSpan.FromSeconds(s))
+            : value is double d ? d.ToString("0.#", CultureInfo.InvariantCulture)
             : Convert.ToString(value, CultureInfo.InvariantCulture)!;
         return $"{left} ({Show(Eval(node.Args[0], facts))}) {op} {Name(right.Op) ?? Show(Eval(right, facts))}";
     }
 
     private static string? Name(string variable) => variable switch
     {
+        "mr" => "their rating",
+        "or" => "your rating",
+        "md" => "their rating change",
+        "od" => "your rating change",
         "size" => "the board size",
         "discs" => "the number of random discs",
         "stored" => "the number of stored games between you",

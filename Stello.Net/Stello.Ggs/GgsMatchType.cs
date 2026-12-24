@@ -14,6 +14,9 @@ public sealed record GgsMatchType(int Size, bool Synchro, bool Komi, int RandomD
     /// <summary>A standard 8×8 board (88 is the 10×10 octagon).</summary>
     public bool IsEightByEight => Size == 8;
 
+    /// <summary>The key the server rates this type under: <c>8</c>, <c>8r</c>, <c>8a</c> (synchro and komi don't matter).</summary>
+    public string RatingKey => Size.ToString(CultureInfo.InvariantCulture) + (Random ? "r" : "") + (Anti ? "a" : "");
+
     /// <summary>Two games are played at once: synchro, and random games that are not komi games.</summary>
     public bool HasTwoGames => Synchro;
 

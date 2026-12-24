@@ -16,6 +16,7 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         viewModel.EditSettings = EditSettings;
+        viewModel.Players.EditChallenge = EditChallenge;
         viewModel.ConsoleLineAdded += ScrollConsoleToEnd;
     }
 
@@ -23,6 +24,12 @@ public partial class MainWindow : Window
     {
         var dialog = new SettingsWindow(current) { Owner = this };
         return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
+    private GgsAsk? EditChallenge(ChallengeViewModel challenge)
+    {
+        var dialog = new ChallengeWindow(challenge) { Owner = this };
+        return dialog.ShowDialog() == true ? challenge.Ask : null;
     }
 
     private void ScrollConsoleToEnd()
