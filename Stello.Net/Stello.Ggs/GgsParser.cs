@@ -10,6 +10,9 @@ namespace Stello.Ggs;
 /// </summary>
 public static partial class GgsParser
 {
+    // The end of a finger reply that names logins GGS doesn't know: "finger ERR not found: a b".
+    private const string NotFound = "ERR not found:";
+
     /// <summary>Returns the parsed message: one of the Ggs*Message records or a <see cref="GgsPrompt"/>; null if unknown.</summary>
     public static object? Parse(GgsMessage message)
     {
@@ -34,6 +37,11 @@ public static partial class GgsParser
                 return GgsPrompt.OthelloOn;
             case ": - /os 1":
                 return GgsPrompt.OthelloOff;
+        }
+
+        if (header.StartsWith(": finger " + NotFound, StringComparison.Ordinal))
+        {
+            return new GgsNotFoundMessage(Words(header[(": finger " + NotFound).Length..]), FromOthelloService: false);
         }
 
         if (header.StartsWith(": ERR", StringComparison.Ordinal))
@@ -80,12 +88,25 @@ public static partial class GgsParser
             return new GgsWhoMessage([.. message.Lines
                 .Select(l => WhoRegex().Match(l))
                 .Where(m => m.Success)
-                .Select(m => new GgsWhoEntry(m.Groups[1].Value, m.Groups[2].Value[0], Words(m.Groups[3].Value)))]);
+                .Select(m => new GgsWhoEntry(m.Groups[1].Value, m.Groups[2].Value[0], Rating(m.Groups[3], m.Groups[4]), Words(m.Groups[5].Value)))]);
+        }
+
+        if (body.StartsWith("top ", StringComparison.Ordinal))
+        {
+            return new GgsTopMessage([.. message.Lines
+                .Select(l => TopRegex().Match(l))
+                .Where(m => m.Success)
+                .Select(m => new GgsTopEntry(m.Groups[1].Value, Rating(m.Groups[2], m.Groups[3])))]);
         }
 
         if (body.StartsWith("dform ERR", StringComparison.Ordinal))
         {
             return new GgsErrorMessage(body);
+        }
+
+        if (body.StartsWith("finger " + NotFound, StringComparison.Ordinal))
+        {
+            return new GgsNotFoundMessage(Words(body[("finger " + NotFound).Length..]), FromOthelloService: true);
         }
 
         if (body.StartsWith("finger ", StringComparison.Ordinal))
@@ -130,12 +151,14 @@ public static partial class GgsParser
                     .Select(l => RatingRegex().Match(l))
                     .Where(m => m.Success)
                     .GroupBy(m => m.Groups[1].Value)
-                    .ToDictionary(g => g.Key, g => new GgsRating(Number(g.First().Groups[2]), Number(g.First().Groups[3]))),
+                    .ToDictionary(g => g.Key, g => Rating(g.First().Groups[2], g.First().Groups[3])),
             }
             : null;
-
-        static double Number(Group group) => double.Parse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
+
+    private static GgsRating Rating(Group rating, Group deviation) => new(
+        double.Parse(rating.Value, NumberStyles.Float, CultureInfo.InvariantCulture),
+        double.Parse(deviation.Value, NumberStyles.Float, CultureInfo.InvariantCulture));
 
     // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.stored]
     private static GgsMatchMessage? ParseMatch(string body)
@@ -341,8 +364,12 @@ public static partial class GgsParser
     }
 
     // ant+     + 1471.7@141.1 ->  +175.2  -235.3  -645.8 @279.5 .12 .15        (our own line has no "-> …" part)
-    [GeneratedRegex(@"^(\S+)\s+([-+x])\s+-?[\d.]+@\s*[\d.]+(?:\s*->.*?@\s*[\d.]+)?(.*)$")]
+    [GeneratedRegex(@"^(\S+)\s+([-+x])\s+(-?\d+(?:\.\d+)?)@\s*(\d+(?:\.\d+)?)(?:\s*->.*?@\s*[\d.]+)?(.*)$")]
     private static partial Regex WhoRegex();
+
+    //    4 kuroobi  2184.2@204.9= 146.07:13:20+@179.3 +36.0      6      0      0
+    [GeneratedRegex(@"^\s*\d+\s+(\S+)\s+(-?\d+(?:\.\d+)?)@\s*(\d+(?:\.\d+)?)=")]
+    private static partial Regex TopRegex();
 
     // 8r    1286.2@219.2=  82.20:27:41+@206.1  -5.2    730     26   1119
     [GeneratedRegex(@"^(\d+[ra]*)\s+(-?\d+(?:\.\d+)?)@\s*(\d+(?:\.\d+)?)=")]

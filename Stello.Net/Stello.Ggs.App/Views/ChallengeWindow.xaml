@@ -12,6 +12,8 @@
     <StackPanel Margin="12">
         <TextBlock Text="{Binding Description, Mode=OneWay}" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,4" />
         <TextBlock Text="{Binding Accepts, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding Warning, Mode=OneWay}" TextWrapping="Wrap" Foreground="#B45309" Margin="0,0,0,8"
+                   Visibility="{Binding HasWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />

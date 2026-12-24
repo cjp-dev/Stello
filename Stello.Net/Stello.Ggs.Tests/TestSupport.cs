@@ -131,12 +131,12 @@ internal sealed class FakeEngine : IGgsEngine
 /// <summary>A bot logged in as <paramref name="login"/> over a fake connection, with searches run inline.</summary>
 internal sealed class BotHarness : IAsyncDisposable
 {
-    public BotHarness(string login = "stello", GgsSettings? settings = null, TimeProvider? time = null)
+    public BotHarness(string login = "stello", GgsSettings? settings = null, TimeProvider? time = null, GgsPlayerStore? players = null)
     {
         settings ??= new GgsSettings();
         settings.Login = login;
         settings.Password = "secret";
-        Bot = new GgsBot(settings, () => Connection, slot => Engines[slot], time) { ThinkRunner = action => { action(); return Task.CompletedTask; } };
+        Bot = new GgsBot(settings, () => Connection, slot => Engines[slot], time, Players = players ?? new GgsPlayerStore()) { ThinkRunner = action => { action(); return Task.CompletedTask; } };
         Bot.Traffic += t =>
         {
             if (t.Kind == GgsTrafficKind.Sent)
@@ -155,6 +155,9 @@ internal sealed class BotHarness : IAsyncDisposable
     public FakeEngine[] Engines { get; } = [new FakeEngine(), new FakeEngine()];
 
     public GgsBot Bot { get; }
+
+    /// <summary>The known opponents; share it with another harness to test a second session.</summary>
+    public GgsPlayerStore Players { get; }
 
     public List<string> Sent { get; } = [];
 
@@ -180,4 +183,52 @@ internal sealed class BotHarness : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => Bot.DisposeAsync();
+}
+
+/// <summary>Real time, but one-shot timers fire only when told to.</summary>
+internal sealed class ManualTime : TimeProvider
+{
+    private readonly List<ManualTimer> _timers = [];
+
+    /// <summary>How often a timer was started again before it fired.</summary>
+    public int Restarts { get; private set; }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new ManualTimer(this, () => callback(state)) { Due = dueTime };
+        _timers.Add(timer);
+        return timer;
+    }
+
+    public void Fire(TimeSpan due)
+    {
+        foreach (ManualTimer timer in _timers.Where(t => t.Due == due).ToList())
+        {
+            timer.Due = null;
+            timer.Run();
+        }
+    }
+
+    private sealed class ManualTimer(ManualTime time, Action run) : ITimer
+    {
+        /// <summary>Null when fired or disposed.</summary>
+        public TimeSpan? Due { get; set; }
+
+        public Action Run { get; } = run;
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            time.Restarts++;
+            Due = dueTime;
+            return true;
+        }
+
+        public void Dispose() => Due = null;
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
 }

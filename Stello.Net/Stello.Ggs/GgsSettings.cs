@@ -99,6 +99,9 @@ public sealed class GgsSettings
     /// <summary>Show only the marked programs in the player list.</summary>
     public bool OnlyEngines { get; set; }
 
+    /// <summary>Hide the players who are offline in the player list.</summary>
+    public bool OnlyOnline { get; set; }
+
     public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(60);
 
     /// <summary>Default game type and clock for the Seek button.</summary>

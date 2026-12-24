@@ -222,8 +222,32 @@ asked whether it could be true. It is: the same position in the sandbox (24-thre
 - **The display now says so**: `depth 35 selective, now searching to the end`. The engine is unchanged: `StelloGgsEngine`
   uses its existing callback for finished depths to see when the midgame search is over.
 
+## A saved opponent list (2026-12-24)
+
+The user wanted the list kept between sessions, a start that asks only about new opponents, a mark for opponents already
+seen, and more engines from `tell /os top 8 40`.
+
+- **Capture.** One more read-only login with `stlcap1` (`Data/capture-top.txt`; real names and a personal link replaced).
+  - `top 8 40` gave only 19 players, and its header says 19 too. 8 of them were online and 11 offline, among the
+    latter engines such as `kuroobi`.
+  - `/os finger` and `finger` also answer for offline players. `/os finger` shows `open : 1` for them, so whether a
+    player is online can only come from `who`.
+  - Logins that don't exist come last, in one line: `finger ERR not found: zzqq8 zzqq9`.
+- **Ratings without asking.** `who` and `top` carry the current `8` rating, so known opponents get it without a
+  `finger`. `1720@350` there means no rated games and is not saved. `piglet` has a deviation of 350 with a real rating,
+  so the deviation alone doesn't tell.
+- **What is asked when** is in the app's README, *Finding an opponent*. A login without an answer keeps no fetch time,
+  so it is asked about next time. The 10 s limit for a refresh now counts from the last answer.
+- **Saving.** `GgsPlayerStore` writes `players.json` when a refresh ends or a mark changes, through a temporary file.
+  Stello's own data is not in it.
+- **Tests.** `Stello.Ggs.Tests` 202/202 on Linux with the real engine (183 before). `Stello.Ggs.App` builds with 0
+  warnings.
+- **Not verified:** the tab on Windows, and the app's own start against the live server.
+
 ## Next
 
+- On Windows, connect and check that the list fills in yellow; press **Mark all as verified** and restart: the list is
+  there without colour. Connect again: the console shows `finger` only for Stello and new opponents.
 - On Windows, try the Players tab, a challenge to a player who accepts unrated games (`ant`), and *From my rules*.
 - Run on Windows: `dotnet build Stello.Net/Stello.Ggs.App -c Release`, start `StelloGGS.exe`, log in with the bot
   account, and play `8`, `s8`, `8k` and `s8r20` games against a second login or a human. Check the clocks, the GGF

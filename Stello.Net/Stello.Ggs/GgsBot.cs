@@ -25,6 +25,19 @@ public enum GgsTrafficKind
 /// <summary>A line for the console: what GGS sent, what Stello sent, or a note from the bot.</summary>
 public sealed record GgsTraffic(DateTime Time, GgsTrafficKind Kind, string Text);
 
+/// <summary>How much <see cref="GgsBot.RefreshPlayers"/> asks for. Opponents without saved data are always asked about.</summary>
+public enum GgsPlayersRefresh
+{
+    /// <summary>Who is online.</summary>
+    Opened,
+
+    /// <summary>Who is online, and the server's top list.</summary>
+    Start,
+
+    /// <summary>As <see cref="Start"/>, and the current data of everyone online.</summary>
+    Full,
+}
+
 /// <summary>
 /// Plays Othello on GGS with Stello: logs in, sets up the Othello service, accepts the match requests the settings allow,
 /// plays every game Stello is in (both games of a synchro match at once) and reports finished games. Follows the
@@ -37,9 +50,14 @@ public sealed class GgsBot : IAsyncDisposable
 
     private static readonly TimeSpan PendingAcceptTimeout = TimeSpan.FromSeconds(20);
 
+    // Since the last answer: a full refresh can bring 50 or more of them.
     private static readonly TimeSpan PlayersTimeout = TimeSpan.FromSeconds(10);
 
+    private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(3);
+
     private const int LoginsPerFinger = 20;
+
+    private const int TopPlayers = 40;
 
     private readonly Func<IGgsConnection> _connectionFactory;
     private readonly Func<int, IGgsEngine> _engineFactory;
@@ -69,22 +87,35 @@ public sealed class GgsBot : IAsyncDisposable
     private GgsAsk? _ask;
     private GgsAsk? _refusedAsk;
 
-    // The player list: who is online, their settings and their descriptions (asked for once per login).
-    private readonly Dictionary<string, GgsFingerMessage> _fingers = [];
-    private readonly Dictionary<string, (string Name, string Info)> _descriptions = [];
+    // The player list: the known opponents, Stello's own data, who is online (null = not known), and what the running
+    // refresh and single fetches still wait for.
+    private readonly GgsPlayerStore _players;
     private readonly GgsDescriptionReader _descriptionReader = new();
-    private IReadOnlyList<GgsWhoEntry> _online = [];
-    private HashSet<string>? _awaitedFingers;
+    private readonly HashSet<string> _awaitedFingers = [];
+    private readonly HashSet<string> _awaitedDescriptions = [];
+    private readonly List<PlayerFetch> _fetches = [];
+    private GgsSavedPlayer? _own;
+    private Dictionary<string, GgsWhoEntry>? _online;
+    private GgsPlayersRefresh? _refresh;
     private bool _awaitingWho;
+    private bool _awaitingTop;
     private ITimer? _playersTimeout;
+    private int _playersVersion;
 
     // GGS said the login is not registered, so every game it asks for is unrated.
     private bool _unregistered;
     private string? _learningStatus;
     private long _lastProgressTicks;
 
-    public GgsBot(GgsSettings settings, Func<IGgsConnection> connectionFactory, Func<int, IGgsEngine> engineFactory, TimeProvider? time = null)
+    /// <param name="players">The known opponents; null starts with none and keeps them in memory only.</param>
+    public GgsBot(
+        GgsSettings settings,
+        Func<IGgsConnection> connectionFactory,
+        Func<int, IGgsEngine> engineFactory,
+        TimeProvider? time = null,
+        GgsPlayerStore? players = null)
     {
+        _players = players ?? new GgsPlayerStore();
         _settings = settings.Clone();
         _connectionFactory = connectionFactory;
         _engineFactory = engineFactory;
@@ -156,22 +187,32 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
-    /// <summary>The players online in the Othello service at the last <see cref="RefreshPlayers"/>, Stello included.</summary>
+    /// <summary>Stello itself, once its data has arrived, and every known opponent, online or not.</summary>
     public IReadOnlyList<GgsPlayerInfo> Players
     {
         get
         {
             lock (_lock)
             {
-                return [.. _online.Select(PlayerInfo)];
+                IEnumerable<GgsPlayerInfo> others = _players.Players.Where(p => p.Login != _settings.Login).Select(PlayerInfo);
+                return OwnInfo is { } own ? [own, .. others] : [.. others];
             }
         }
     }
 
     /// <summary>Changes whenever <see cref="Players"/> does.</summary>
-    public int PlayersVersion { get; private set; }
+    public int PlayersVersion
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _playersVersion + _players.Version;
+            }
+        }
+    }
 
-    /// <summary>When the player list was last complete.</summary>
+    /// <summary>When the last refresh in this session ended.</summary>
     public DateTime? PlayersUpdated { get; private set; }
 
     public bool IsRefreshingPlayers
@@ -180,7 +221,7 @@ public sealed class GgsBot : IAsyncDisposable
         {
             lock (_lock)
             {
-                return _awaitingWho || _awaitedFingers is not null;
+                return _refresh is not null;
             }
         }
     }
@@ -447,23 +488,53 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
-    /// <summary>Asks who is online and what they accept; <see cref="Players"/> is up to date when it has all arrived.</summary>
-    public void RefreshPlayers()
+    /// <summary>
+    /// Asks who is online and, depending on <paramref name="kind"/>, for more opponents and their data;
+    /// <see cref="Players"/> is up to date when <see cref="IsRefreshingPlayers"/> is false again.
+    /// </summary>
+    public void RefreshPlayers(GgsPlayersRefresh kind)
     {
         lock (_lock)
         {
-            if (Status != GgsStatus.Ready || _awaitingWho || _awaitedFingers is not null)
+            if (Status != GgsStatus.Ready || _refresh is not null)
             {
                 return;
             }
 
+            _refresh = kind;
             _awaitingWho = true;
             _playersTimeout?.Dispose();
-            _playersTimeout = _time.CreateTimer(_ => EndPlayersRefresh(), null, PlayersTimeout, Timeout.InfiniteTimeSpan);
+            _playersTimeout = _time.CreateTimer(_ => OnPlayersTimeout(), null, PlayersTimeout, Timeout.InfiniteTimeSpan);
             Enqueue("tell /os who 8 a");
+            if (kind != GgsPlayersRefresh.Opened)
+            {
+                _awaitingTop = true;
+                Enqueue($"tell /os top 8 {TopPlayers}");
+            }
         }
 
         RaiseStateChanged();
+    }
+
+    /// <summary>
+    /// Asks for the current settings and ratings of one player and of Stello, before a challenge. False when GGS did not
+    /// send them within 3 seconds, or does not know the player.
+    /// </summary>
+    public Task<bool> FetchPlayerAsync(string login)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready)
+            {
+                return Task.FromResult(false);
+            }
+
+            var fetch = new PlayerFetch(login, [login, _settings.Login]);
+            _fetches.Add(fetch);
+            fetch.Timeout = _time.CreateTimer(_ => EndFetch(fetch, false), null, FetchTimeout, Timeout.InfiniteTimeSpan);
+            Enqueue($"tell /os finger {string.Join(' ', fetch.Awaited)}");
+            return fetch.Done.Task;
+        }
     }
 
     /// <summary>Ends the running searches now; Stello plays the best moves found so far.</summary>
@@ -487,6 +558,8 @@ public sealed class GgsBot : IAsyncDisposable
             _reconnect?.Dispose();
             _keepAlive?.Dispose();
             _playersTimeout?.Dispose();
+            EndFetches();
+            _players.Save();
             connection = _connection;
             CancelAllThinking();
         }
@@ -601,12 +674,12 @@ public sealed class GgsBot : IAsyncDisposable
             _refusedAsk = null;
             _playersTimeout?.Dispose();
             _playersTimeout = null;
-            _awaitingWho = false;
-            _awaitedFingers = null;
-            _online = [];
-            _fingers.Clear();
+            ClearRefresh();
+            EndFetches();
+            _players.Save();
+            _online = null;
             PlayersUpdated = null;
-            PlayersVersion++;
+            _playersVersion++;
             // Reconnect only a session that was logged in (not a wrong host, port or password).
             reconnect = !_userDisconnected && _settings.AutoReconnect && _wasLoggedIn;
             if (reconnect)
@@ -681,6 +754,11 @@ public sealed class GgsBot : IAsyncDisposable
 
             wasPlaying = _match is not null;
             changed = Handle(message, finished);
+            if (_refresh is null)
+            {
+                _players.Save();
+            }
+
             playing = _match is not null;
         }
 
@@ -706,8 +784,9 @@ public sealed class GgsBot : IAsyncDisposable
         bool described = false;
         if (_descriptionReader.Add(message.Header) is { } description)
         {
-            _descriptions[description.Login] = (description.Name, description.Info);
-            PlayersVersion++;
+            UpdatePlayer(description.Login, p => p with { Name = description.Name, Info = description.Info });
+            _awaitedDescriptions.Remove(description.Login);
+            ContinueRefresh();
             described = true;
         }
 
@@ -750,6 +829,14 @@ public sealed class GgsBot : IAsyncDisposable
 
             case GgsWhoMessage who when _awaitingWho:
                 HandleWho(who);
+                return true;
+
+            case GgsTopMessage top when _awaitingTop:
+                HandleTop(top);
+                return true;
+
+            case GgsNotFoundMessage missing:
+                HandleNotFound(missing);
                 return true;
 
             case GgsFingerMessage finger:
@@ -821,87 +908,232 @@ public sealed class GgsBot : IAsyncDisposable
         Enqueue($"tell /os open {OpenValue}");
     }
 
+    // ---- players ----------------------------------------------------------------------------------------------
+
     private void HandleWho(GgsWhoMessage who)
     {
         _awaitingWho = false;
-        // The services (/ams, /td…) are listed as players too; x marks players who left during a match.
-        _online = [.. who.Players.Where(p => p.State != 'x' && !p.Login.StartsWith('/'))];
-        _fingers.Clear();
-        _awaitedFingers = [.. _online.Select(p => p.Login)];
-        foreach (string[] logins in _online.Select(p => p.Login).Chunk(LoginsPerFinger))
+        DateTime now = _time.GetUtcNow().UtcDateTime;
+        _online = [];
+        // x marks players who left during a match.
+        foreach (GgsWhoEntry entry in who.Players.Where(p => p.State != 'x' && !IsService(p.Login)))
+        {
+            _online[entry.Login] = entry;
+            AddPlayer(entry.Login, p => p.With(entry.Rating) with { LastOnline = now });
+        }
+
+        _playersVersion++;
+        AskForPlayers();
+    }
+
+    private void HandleTop(GgsTopMessage top)
+    {
+        _awaitingTop = false;
+        foreach (GgsTopEntry entry in top.Players.Where(p => !IsService(p.Login)))
+        {
+            AddPlayer(entry.Login, p => p.With(entry.Rating));
+        }
+
+        AskForPlayers();
+    }
+
+    /// <summary>When the lists have arrived: asks for the data the refresh needs.</summary>
+    private void AskForPlayers()
+    {
+        ExtendPlayersTimeout();
+        if (_awaitingWho || _awaitingTop)
+        {
+            return;
+        }
+
+        bool all = _refresh == GgsPlayersRefresh.Full;
+        List<GgsSavedPlayer> others = [.. _players.Players.Where(p => p.Login != _settings.Login)];
+        bool Wanted(GgsSavedPlayer player, bool known) => !known || (all && _online!.ContainsKey(player.Login));
+        string[] fingers = [_settings.Login, .. others.Where(p => Wanted(p, p.Fetched is not null)).Select(p => p.Login)];
+        string[] descriptions = [.. others.Prepend(Own).Where(p => Wanted(p, p.Name is not null)).Select(p => p.Login)];
+        _awaitedFingers.UnionWith(fingers);
+        _awaitedDescriptions.UnionWith(descriptions);
+        foreach (string[] logins in fingers.Chunk(LoginsPerFinger))
         {
             Enqueue($"tell /os finger {string.Join(' ', logins)}");
         }
 
-        foreach (string[] logins in _online.Select(p => p.Login).Where(l => !_descriptions.ContainsKey(l)).Chunk(LoginsPerFinger))
+        foreach (string[] logins in descriptions.Chunk(LoginsPerFinger))
         {
             Enqueue($"finger {string.Join(' ', logins)}");
-        }
-
-        PlayersVersion++;
-        if (_online.Count == 0)
-        {
-            FinishPlayersRefresh();
         }
     }
 
     private void HandleFinger(GgsFingerMessage finger)
     {
         ExplainRefusal(finger);
-        if (_online.Any(p => p.Login == finger.Login))
+        DateTime now = _time.GetUtcNow().UtcDateTime;
+        UpdatePlayer(finger.Login, p => p.With(finger, now));
+        foreach (PlayerFetch fetch in _fetches.ToList())
         {
-            _fingers[finger.Login] = finger;
-            PlayersVersion++;
+            if (fetch.Awaited.Remove(finger.Login) && fetch.Awaited.Count == 0)
+            {
+                EndFetch(fetch, true);
+            }
         }
 
-        if (_awaitedFingers is { } awaited && awaited.Remove(finger.Login) && awaited.Count == 0)
+        _awaitedFingers.Remove(finger.Login);
+        ContinueRefresh();
+    }
+
+    private void HandleNotFound(GgsNotFoundMessage missing)
+    {
+        if (missing.FromOthelloService)
         {
-            FinishPlayersRefresh();
+            foreach (PlayerFetch fetch in _fetches.Where(f => missing.Logins.Contains(f.Login)).ToList())
+            {
+                EndFetch(fetch, false);
+            }
+        }
+
+        (missing.FromOthelloService ? _awaitedFingers : _awaitedDescriptions).ExceptWith(missing.Logins);
+        ContinueRefresh();
+    }
+
+    /// <summary>An answer arrived: the refresh ends with the last one.</summary>
+    private void ContinueRefresh()
+    {
+        if (_refresh is null || _awaitingWho || _awaitingTop)
+        {
+            return;
+        }
+
+        if (_awaitedFingers.Count == 0 && _awaitedDescriptions.Count == 0)
+        {
+            FinishRefresh();
+        }
+        else
+        {
+            ExtendPlayersTimeout();
         }
     }
 
-    private void FinishPlayersRefresh()
+    private void ExtendPlayersTimeout() => _playersTimeout?.Change(PlayersTimeout, Timeout.InfiniteTimeSpan);
+
+    private void FinishRefresh()
     {
-        _awaitedFingers = null;
-        _playersTimeout?.Dispose();
-        _playersTimeout = null;
+        ClearRefresh();
         PlayersUpdated = _time.GetUtcNow().UtcDateTime;
     }
 
-    /// <summary>Someone left between who and finger, or GGS did not answer: show what has arrived.</summary>
-    private void EndPlayersRefresh()
+    private void ClearRefresh()
+    {
+        _refresh = null;
+        _awaitingWho = false;
+        _awaitingTop = false;
+        _awaitedFingers.Clear();
+        _awaitedDescriptions.Clear();
+        _playersTimeout?.Dispose();
+        _playersTimeout = null;
+    }
+
+    /// <summary>GGS stopped answering, or someone left between who and finger: go on with what has arrived.</summary>
+    private void OnPlayersTimeout()
     {
         lock (_lock)
         {
+            if (_refresh is null)
+            {
+                return;
+            }
+
             if (_awaitingWho)
             {
-                _awaitingWho = false;
+                ClearRefresh();
                 Note("GGS did not answer the request for the player list; try again.", GgsTrafficKind.Error);
             }
-            else if (_awaitedFingers is not null)
+            else if (_awaitingTop)
             {
-                FinishPlayersRefresh();
+                _awaitingTop = false;
+                Note("GGS did not answer the request for the top players.", GgsTrafficKind.Error);
+                AskForPlayers();
+            }
+            else
+            {
+                // Those without an answer still have no data, so the next refresh asks about them again.
+                FinishRefresh();
+            }
+
+            if (_refresh is null)
+            {
+                _players.Save();
             }
         }
 
         RaiseStateChanged();
     }
 
-    private GgsPlayerInfo PlayerInfo(GgsWhoEntry entry)
+    private void EndFetch(PlayerFetch fetch, bool arrived)
     {
-        GgsFingerMessage? finger = _fingers.GetValueOrDefault(entry.Login);
-        (string name, string info) = _descriptions.GetValueOrDefault(entry.Login, ("", ""));
-        return new GgsPlayerInfo(entry.Login)
+        lock (_lock)
         {
-            IsOpen = entry.State == '+',
-            IsPlaying = entry.Matches.Count > 0,
-            Rated = finger?.Rated ?? true,
-            Stored = finger?.Stored,
-            Decline = finger?.Decline,
-            Ratings = finger?.Ratings ?? new Dictionary<string, GgsRating>(),
-            Name = name,
-            Info = info,
-        };
+            _fetches.Remove(fetch);
+            fetch.Timeout?.Dispose();
+        }
+
+        fetch.Done.TrySetResult(arrived);
+    }
+
+    private void EndFetches()
+    {
+        foreach (PlayerFetch fetch in _fetches.ToList())
+        {
+            EndFetch(fetch, false);
+        }
+    }
+
+    // GGS's own services (/ams, /td…) are listed as players too.
+    private static bool IsService(string login) => login.StartsWith('/');
+
+    private GgsSavedPlayer Own => _own is { } own && own.Login == _settings.Login ? own : new GgsSavedPlayer(_settings.Login);
+
+    /// <summary>Stello as a player, or null until its data has arrived.</summary>
+    private GgsPlayerInfo? OwnInfo => Own is { Fetched: not null } own ? PlayerInfo(own) : null;
+
+    private GgsPlayerInfo PlayerInfo(GgsSavedPlayer player)
+    {
+        GgsWhoEntry? entry = _online?.GetValueOrDefault(player.Login);
+        return player.ToInfo(_online is null ? null : entry is not null, entry);
+    }
+
+    /// <summary>Changes the data of Stello itself or of an opponent, who is added if new.</summary>
+    private void AddPlayer(string login, Func<GgsSavedPlayer, GgsSavedPlayer> change)
+    {
+        if (login == _settings.Login)
+        {
+            _own = change(Own);
+            _playersVersion++;
+        }
+        else
+        {
+            _players.Update(login, _time.GetUtcNow().UtcDateTime, change);
+        }
+    }
+
+    /// <summary>As <see cref="AddPlayer"/>, but ignores players who are not in the list (asked about in the console).</summary>
+    private void UpdatePlayer(string login, Func<GgsSavedPlayer, GgsSavedPlayer> change)
+    {
+        if (login == _settings.Login || _players.Contains(login))
+        {
+            AddPlayer(login, change);
+        }
+    }
+
+    /// <summary>A running <see cref="FetchPlayerAsync"/>.</summary>
+    private sealed class PlayerFetch(string login, HashSet<string> awaited)
+    {
+        public string Login { get; } = login;
+
+        public HashSet<string> Awaited { get; } = awaited;
+
+        public ITimer? Timeout { get; set; }
+
+        public TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>Remembers a request to a named player, to explain it if the opponent's formula refuses it.</summary>
@@ -923,7 +1155,7 @@ public sealed class GgsBot : IAsyncDisposable
 
         _refusedAsk = null;
         var player = new GgsPlayerInfo(finger.Login) { Rated = finger.Rated, Stored = finger.Stored, Decline = finger.Decline, Ratings = finger.Ratings };
-        GgsPlayerInfo? me = _online.FirstOrDefault(p => p.Login == _settings.Login) is { } own ? PlayerInfo(own) : null;
+        GgsPlayerInfo? me = OwnInfo;
         IReadOnlyList<string> reasons = GgsAcceptance.Check(player, me, ask, ask.Rated).Reasons;
         if (reasons.Count == 0)
         {

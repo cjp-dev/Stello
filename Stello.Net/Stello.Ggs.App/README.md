@@ -39,7 +39,7 @@ Projects:
      request automatically because the game is unrated*. It also says so if the same request would fit as a rated game.
      This works for Seek and for `tell /os ask …` typed in the console. If the answer depends on something only the
      server knows (e.g. ratings), Stello shows the formula instead.
-   - The **Players** tab shows who is online and what they accept, before you ask. See
+   - The **Players** tab lists the opponents Stello knows, who is online and what they accept, before you ask. See
      [Finding an opponent](#finding-an-opponent).
 5. **Move now** makes Stello play the best move found so far.
 
@@ -112,18 +112,36 @@ continue it later.
 
 ## Finding an opponent
 
-The **Players** tab lists everyone in the Othello service, highest `8` rating first. It is updated when you open the
-tab and with **Refresh**, not by itself.
+The **Players** tab lists every opponent Stello has seen online on GGS or in its top list, highest `8` rating first.
+The list is saved, so it is there before you connect. Opponents are never removed from it.
 
+GGS is asked for as little as possible:
+
+| When | Stello asks | And fetches the data of |
+|---|---|---|
+| You connect, or Stello reconnects | who is online, and the top 40 by `8` rating | new opponents |
+| You open the tab | who is online | new opponents |
+| **Refresh** | who is online, and the top 40 | everyone online, and new opponents |
+| **Challenge…** | | that opponent, just before the window opens |
+
+The *data* is the formula, ratings, stored games and description (**Challenge…** leaves out the description). Stello's own
+is fetched each time too. The top 40 also finds opponents who are offline now, among them engines. The list is not updated by itself in between.
+
+- **New opponents** have a yellow background until you tick **Verified**, your own mark for having seen them. **Mark all
+  as verified** ticks every opponent shown, so with a filter on it leaves the hidden ones alone.
+- **Status** is *open*, *playing*, *closed* (online, but takes no requests), *offline*, or `–` when Stello isn't
+  connected. **Only online** hides those who are offline; while Stello isn't connected it hides nobody.
 - **Engine** is your own mark, because GGS doesn't say which players are programs (the description often does). The
   marks are remembered, and **Only engines** hides everybody else.
 - **Accepts** sums up the player's decline formula, e.g. `8, 8k, s8r14–20, 8kr14–20 · 01:00–30:00 · rated only`: the
-  game types, the range of initial times, and whether the game must be rated. Point at it to see the formula. Stello
-  works it out by trying typical requests against the formula, so the exact limits can differ a little.
+  game types, the range of initial times, and whether the game must be rated. Point at it to see the formula and
+  when it was fetched. Stello works it out by trying typical requests against the formula, so the exact limits can
+  differ a little.
 - **Challenge…** opens a window with the game type, random discs, colour, clocks and *Rated*, filled in with values
   the player accepts. Game types the player never accepts are greyed out. The line at the bottom says, as you type,
   whether the player's rules let the request through and, if not, why. The player can still decline it.
-  The button is off for players who are closed or busy, and while Stello plays or learns.
+  If GGS doesn't send the opponent's current settings within 3 seconds, the window uses the saved ones and says so.
+  The button is only on for players who are *open*, and it is off while Stello plays or learns.
 - **Rated** applies to that challenge only; Stello puts the setting from Settings back right after the request. It
   needs a registered login.
 - **Ratings can be in the way too.** Some formulas look at the ratings. `piglet` and `Rhapsody` refuse games in which
@@ -162,6 +180,7 @@ Everything lives in `%AppData%\Stello GGS`:
 | Path | Content |
 |---|---|
 | `ggs-settings.json` | Settings (the password DPAPI-encrypted) |
+| `players.json` | The opponents in the Players tab, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
 | `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
 | `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |
 | `games.txt` | One line per game: date, id, type, players, Black's result, moves |

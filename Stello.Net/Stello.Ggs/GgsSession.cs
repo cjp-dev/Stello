@@ -26,13 +26,15 @@ public sealed class GgsSession : IAsyncDisposable
     /// The search per position when learning; null for the settings. With an <paramref name="engineFactory"/>, games
     /// are learned only if this is given.
     /// </param>
+    /// <param name="players">The known opponents; null keeps them in memory only.</param>
     public GgsSession(
         GgsSettings settings,
         string dataFolder,
         string? shippedBookPath,
         Func<IGgsConnection>? connectionFactory = null,
         Func<int, IGgsEngine>? engineFactory = null,
-        Func<SearchLimits>? learningLimits = null)
+        Func<SearchLimits>? learningLimits = null,
+        GgsPlayerStore? players = null)
     {
         DataFolder = dataFolder;
         Directory.CreateDirectory(dataFolder);
@@ -55,7 +57,8 @@ public sealed class GgsSession : IAsyncDisposable
         Bot = new GgsBot(
             settings,
             connectionFactory ?? (() => new GgsConnection()),
-            engineFactory ?? (_ => new StelloGgsEngine(hashBits, Books)));
+            engineFactory ?? (_ => new StelloGgsEngine(hashBits, Books)),
+            players: players);
         Bot.Traffic += OnTraffic;
         Bot.GameFinished += OnGameFinished;
 

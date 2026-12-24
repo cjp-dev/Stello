@@ -17,8 +17,10 @@ public sealed partial class ChallengeViewModel : ObservableObject
     private readonly GgsPlayerInfo _player;
     private readonly GgsPlayerInfo? _me;
 
-    public ChallengeViewModel(GgsPlayerInfo player, GgsPlayerInfo? me, GgsSettings settings, bool registered)
+    /// <param name="warning">Why the opponent's data may be out of date, or null.</param>
+    public ChallengeViewModel(GgsPlayerInfo player, GgsPlayerInfo? me, GgsSettings settings, bool registered, string? warning = null)
     {
+        Warning = warning;
         _player = player;
         _me = me;
         IsRegistered = registered;
@@ -47,6 +49,10 @@ public sealed partial class ChallengeViewModel : ObservableObject
     public string Description => _player.Description;
 
     public string Accepts => $"Accepts: {GgsAcceptance.Summarize(_player, _me)}";
+
+    public string? Warning { get; }
+
+    public bool HasWarning => Warning is not null;
 
     public bool IsRegistered { get; }
 

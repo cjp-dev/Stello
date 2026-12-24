@@ -3,9 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel Margin="4">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
-            <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="10,2" />
+            <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="10,2"
+                    ToolTip="Fetch the current data of everyone online, and look for new opponents" />
+            <Button Content="Mark all as verified" Command="{Binding VerifyAllCommand}" Padding="10,2" Margin="8,0,0,0"
+                    ToolTip="Tick Verified for every opponent shown below. Opponents hidden by a filter are not changed." />
             <CheckBox Content="Only engines" IsChecked="{Binding OnlyEngines}" Margin="12,0,0,0" VerticalAlignment="Center"
                       ToolTip="Show only the players you marked as engines. GGS doesn't say which players are programs." />
+            <CheckBox Content="Only online" IsChecked="{Binding OnlyOnline}" Margin="12,0,0,0" VerticalAlignment="Center"
+                      ToolTip="Hide the opponents who are offline" />
             <TextBlock Text="{Binding UpdatedText}" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray" />
         </StackPanel>
         <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
@@ -17,13 +22,27 @@
                         <DataTrigger Binding="{Binding IsOther}" Value="False">
                             <Setter Property="FontWeight" Value="Bold" />
                         </DataTrigger>
+                        <DataTrigger Binding="{Binding IsNew}" Value="True">
+                            <Setter Property="Background" Value="#FFF6C8" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding Status}" Value="closed">
+                            <Setter Property="Foreground" Value="Gray" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Status}" Value="offline">
                             <Setter Property="Foreground" Value="Gray" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
+                <DataGridTemplateColumn Header="Verified" SortMemberPath="IsVerified">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsVerified, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Visibility="{Binding IsOther, Converter={StaticResource BoolToVisibility}}" ToolTip="You have seen this opponent; the others are new" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTemplateColumn Header="Engine" SortMemberPath="IsEngine">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>

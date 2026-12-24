@@ -37,6 +37,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly DispatcherTimer _clock;
     private readonly List<ConsoleLine> _allLines = [];
     private readonly List<string> _history = [];
+    private readonly GgsPlayerStore _players;
     private SavedSettings _saved;
     private GgsSession? _session;
     private (string Login, int HashBits, bool Learn)? _sessionKey;
@@ -51,11 +52,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SeekType = _saved.Ggs.SeekType;
         SeekClock = _saved.Ggs.SeekClock;
         AutoAccept = _saved.Ggs.AutoAccept;
-        Players = new PlayersViewModel(() => _session?.Bot, () => _saved.Ggs, SaveSettings);
+        _players = GgsPlayerStore.Load(AppPaths.PlayersFile, out string? problem);
+        _players.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
+        Players = new PlayersViewModel(() => _session?.Bot, _players, () => _saved.Ggs, SaveSettings);
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
             $"Stello GGS. Data folder: {AppPaths.DataFolder}. Set your GGS login in Settings, then Connect."));
+        if (problem is not null)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, problem));
+        }
+
+        _ = Players.UpdateAsync();
     }
 
     public ObservableCollection<GameViewModel> Games { get; } = [];
@@ -130,7 +139,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         if (_session is null)
         {
-            _session = new GgsSession(settings, AppPaths.DataFolder, AppPaths.ShippedBookFile);
+            _session = new GgsSession(settings, AppPaths.DataFolder, AppPaths.ShippedBookFile, players: _players);
             _sessionKey = key;
             _session.Traffic += t => _dispatcher.BeginInvoke(() => AddLine(t));
             _session.Bot.StateChanged += QueueRefresh;
@@ -272,9 +281,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     partial void OnStatusChanged(GgsStatus value)
     {
         DisconnectCommand.NotifyCanExecuteChanged();
-        if (SelectedTab == PlayersTab && value == GgsStatus.Ready)
+        if (value == GgsStatus.Ready)
         {
-            _session?.Bot.RefreshPlayers();
+            // Every login, whichever tab is open: new opponents are found and their data fetched.
+            _session?.Bot.RefreshPlayers(GgsPlayersRefresh.Start);
         }
     }
 
@@ -282,7 +292,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (value == PlayersTab)
         {
-            _session?.Bot.RefreshPlayers();
+            _session?.Bot.RefreshPlayers(GgsPlayersRefresh.Opened);
         }
     }
 

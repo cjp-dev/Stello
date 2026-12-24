@@ -14,6 +14,9 @@ public static class AppPaths
 
     public static string SettingsFile => Path.Combine(DataFolder, "ggs-settings.json");
 
+    /// <summary>The opponents shown in the Players tab.</summary>
+    public static string PlayersFile => Path.Combine(DataFolder, GgsPlayerStore.FileName);
+
     /// <summary>The book shipped with the program (the desktop app's book).</summary>
     public static string ShippedBookFile => Path.Combine(AppContext.BaseDirectory, "Data", "OPENING");
 }

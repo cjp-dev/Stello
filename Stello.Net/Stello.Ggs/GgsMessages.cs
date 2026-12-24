@@ -139,10 +139,19 @@ public sealed record GgsRating(double Rating, double Deviation)
 
 /// <summary>A line of <c>tell /os who 8 a</c>.</summary>
 /// <param name="State"><c>+</c> takes requests, <c>-</c> does not (closed or busy), <c>x</c> has disconnected.</param>
-public sealed record GgsWhoEntry(string Login, char State, IReadOnlyList<string> Matches);
+public sealed record GgsWhoEntry(string Login, char State, GgsRating Rating, IReadOnlyList<string> Matches);
 
 /// <summary><c>/os: who</c>: everyone in the Othello service, the server's own services (<c>/ams</c>) included.</summary>
 public sealed record GgsWhoMessage(IReadOnlyList<GgsWhoEntry> Players);
+
+/// <summary>A line of <c>tell /os top 8 40</c>.</summary>
+public sealed record GgsTopEntry(string Login, GgsRating Rating);
+
+/// <summary><c>/os: top</c>: the best players by rating, offline ones included (at most 64).</summary>
+public sealed record GgsTopMessage(IReadOnlyList<GgsTopEntry> Players);
+
+/// <summary><c>finger ERR not found: a b</c>, from the Othello service or from GGS itself: these logins don't exist.</summary>
+public sealed record GgsNotFoundMessage(IReadOnlyList<string> Logins, bool FromOthelloService);
 
 /// <summary><c>/os: ERR …</c> or <c>: ERR …</c>.</summary>
 public sealed record GgsErrorMessage(string Text);

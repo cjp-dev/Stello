@@ -1,8 +1,11 @@
 namespace Stello.Ggs;
 
-/// <summary>A player online in the Othello service: the replies to <c>who</c>, <c>/os finger</c> and <c>finger</c> together.</summary>
+/// <summary>A player of the Othello service: the replies to <c>who</c>, <c>/os finger</c> and <c>finger</c> together.</summary>
 public sealed record GgsPlayerInfo(string Login)
 {
+    /// <summary>In the Othello service at the last <c>who</c>; null when not known (not connected, or not asked yet).</summary>
+    public bool? IsOnline { get; init; }
+
     /// <summary>Takes requests now (<c>+</c> in who): online and playing fewer games than its <c>open</c> value.</summary>
     public bool IsOpen { get; init; }
 
@@ -30,6 +33,9 @@ public sealed record GgsPlayerInfo(string Login)
 
     /// <summary>Ratings by type key (<c>8</c>, <c>8r</c>); a type without rated games is missing.</summary>
     public IReadOnlyDictionary<string, GgsRating> Ratings { get; init; } = new Dictionary<string, GgsRating>();
+
+    /// <summary>When the settings and ratings were fetched (UTC), or null if they never were.</summary>
+    public DateTime? Fetched { get; init; }
 
     /// <summary>The name and info text the player gave to GGS; the only hint whether it is a program.</summary>
     public string Name { get; init; } = "";
