@@ -59,6 +59,14 @@ public sealed class GgsBot : IAsyncDisposable
     // The clock settings of the request the current match came from, by player (a join at move 0 shows running clocks).
     private Dictionary<string, GgsClock>? _matchClocks;
     private (string Id, long Ticks)? _pendingAccept;
+
+    // The last request to a named player the server has not answered yet, and the refused one whose opponent's decline
+    // formula was asked for (finger).
+    private GgsAsk? _ask;
+    private GgsAsk? _refusedAsk;
+
+    // GGS said the login is not registered, so every game it asks for is unrated.
+    private bool _unregistered;
     private string? _learningStatus;
     private long _lastProgressTicks;
 
@@ -278,6 +286,7 @@ public sealed class GgsBot : IAsyncDisposable
         {
             if (line.Length > 0 && _connection is not null)
             {
+                TrackAsk(line);
                 Enqueue(line);
             }
         }
@@ -298,6 +307,7 @@ public sealed class GgsBot : IAsyncDisposable
                 return;
             }
 
+            _ask = null;
             Enqueue($"tell /os accept {requestId}");
             _pendingAccept = (requestId, _time.GetTimestamp());
         }
@@ -334,7 +344,9 @@ public sealed class GgsBot : IAsyncDisposable
             }
 
             string target = string.IsNullOrWhiteSpace(opponent) ? "" : " " + opponent.Trim();
-            Enqueue($"tell /os ask {type.Trim()} {clock.Trim()}{target}");
+            string line = $"tell /os ask {type.Trim()} {clock.Trim()}{target}";
+            TrackAsk(line);
+            Enqueue(line);
         }
     }
 
@@ -468,6 +480,8 @@ public sealed class GgsBot : IAsyncDisposable
             _match = null;
             _matchClocks = null;
             _pendingAccept = null;
+            _ask = null;
+            _refusedAsk = null;
             // Reconnect only a session that was logged in (not a wrong host, port or password).
             reconnect = !_userDisconnected && _settings.AutoReconnect && _wasLoggedIn;
             if (reconnect)
@@ -601,7 +615,26 @@ public sealed class GgsBot : IAsyncDisposable
             case GgsGameEndMessage end:
                 return HandleGameEnd(end);
 
-            case GgsErrorMessage:
+            case GgsFingerMessage finger:
+                ExplainRefusal(finger);
+                return false;
+
+            case GgsErrorMessage error:
+                if (error.Text.Contains("you are not registered", StringComparison.Ordinal))
+                {
+                    _unregistered = true;
+                }
+                else if (_ask is { } ask)
+                {
+                    _ask = null;
+                    if (error.Text.Contains("doesn't fit the opponent's formula", StringComparison.Ordinal))
+                    {
+                        _refusedAsk = ask;
+                        Enqueue($"tell /os finger {ask.Opponent}");
+                        return false;
+                    }
+                }
+
                 if (_pendingAccept is not null)
                 {
                     _pendingAccept = null;
@@ -632,11 +665,49 @@ public sealed class GgsBot : IAsyncDisposable
     /// <summary>The Othello service options (Edax: on login and whenever /os comes back).</summary>
     private void SendServiceSetup()
     {
+        _unregistered = false;
         Enqueue("tell /os trust +");
         Enqueue("tell /os client -");
         Enqueue($"tell /os rated {(_settings.AcceptRated ? '+' : '-')}");
         Enqueue($"tell /os request {(_settings.AcceptGlobalRequests ? '+' : '-')}");
         Enqueue($"tell /os open {OpenValue}");
+    }
+
+    /// <summary>Remembers a request to a named player, to explain it if the opponent's formula refuses it.</summary>
+    private void TrackAsk(string line)
+    {
+        if (GgsAsk.TryParse(line, out GgsAsk ask))
+        {
+            _ask = ask;
+        }
+    }
+
+    /// <summary>The opponent's settings arrived after its decline formula refused a request: say which condition did it.</summary>
+    private void ExplainRefusal(GgsFingerMessage finger)
+    {
+        if (_refusedAsk is not { } ask || !finger.Login.Equals(ask.Opponent, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _refusedAsk = null;
+        bool rated = _settings.AcceptRated && !_unregistered;
+        // No stored games at all means none with Stello; otherwise the server would have to tell.
+        var facts = new GgsFormulaFacts(ask, rated, finger.Stored == 0 ? 0 : null);
+        IReadOnlyList<string> reasons = GgsFormula.TryParse(finger.Decline, out GgsFormula formula) ? formula.Reasons(facts) : [];
+        if (reasons.Count == 0)
+        {
+            Note($"{finger.Login} refused the request automatically; Stello can't tell which condition did it. Its decline formula: {finger.Decline}");
+            return;
+        }
+
+        Note($"{finger.Login} refuses this request automatically because {string.Join("; ", reasons)}.");
+        if (!rated && formula.Evaluate(facts with { Rated = true }) == false)
+        {
+            Note("As a rated game the same request would fit. " + (_unregistered
+                ? "Stello's login is not registered, so it can only ask for unrated games (see \"Registering the account\" in the README)."
+                : "Turn on \"Rated games\" in Settings to ask for rated games."));
+        }
     }
 
     private int OpenValue => _match is null && _learningStatus is null ? Math.Max(0, _settings.Open) : 0;
@@ -685,6 +756,7 @@ public sealed class GgsBot : IAsyncDisposable
         {
             _match = match;
             _pendingAccept = null;
+            _ask = null;
             GgsRequestMessage? request = _requests.Values.FirstOrDefault(r =>
                 r.Type == match.Type
                 && r.Opponent is not null
@@ -762,6 +834,11 @@ public sealed class GgsBot : IAsyncDisposable
             return false;
         }
 
+        if (request.Challenger.Name == _settings.Login)
+        {
+            _ask = null;
+        }
+
         _requests[request.Id] = request;
         ConsiderRequest(request);
         return true;
@@ -808,6 +885,7 @@ public sealed class GgsBot : IAsyncDisposable
         if (reason is null)
         {
             Note($"Accepting {request.Id}: {request.Type} {request.OpponentClock} from {request.Challenger.Name}.");
+            _ask = null;
             Enqueue($"tell /os accept {request.Id}");
             _pendingAccept = (request.Id, _time.GetTimestamp());
         }

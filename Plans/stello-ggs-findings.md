@@ -157,6 +157,25 @@ the updated book is in use.
   
   Neither is fixed in the source, since SP05 is being worked on elsewhere.
 
+## Explaining refused requests (2026-12-24)
+
+First test on Windows: `ask 8 05:00//02:00 ant+` gave `ERR your request doesn't fit the opponent's formula`. The client
+was not at fault. `ant+` has the decline formula
+`!saved & (size!=8 | anti | mc!=? | (rand & (discs<14 | discs>20)) | (synchro & !rand) | mt1<60 | mm1!=0 | ml1==F | ot1 > 1800 | stored > 0) | !rated`,
+and the bot login is not registered, so its requests are unrated (`!rated`). The rest of the request fits.
+
+- **The lookup.** After that error the bot sends `tell /os finger <player>`, reads the `decline:` line and notes which
+  condition refused the request, and whether the request would fit as a rated game. It covers Seek and `ask` typed in
+  the console. Any other error, a listed request, a started match or an `accept` ends the wait for an answer.
+- **`GgsFormula`** follows the server's `VC_Formula.C`. `&` and `|` have the **same precedence and group to the right**:
+  `a & b | c` is `a & (b | c)`. `*` takes a whole sum on its right. `discs` is -1 in games that are not random.
+  `md`/`od` are 0 in unrated games, so `md(+1.0) <= 0.0` (piglet) also refuses every unrated game.
+- **Unknown values.** Ratings, `rnd`, `playing` and rating changes of rated games are unknown to the client. If the
+  result depends on them, the note shows the formula instead of a reason. Nesting is limited, since the text comes from
+  another user.
+- **Tests.** `Stello.Ggs.Tests` 128/128 on Linux with the real engine (`FormulaTests` is new); `Stello.Ggs.App` builds
+  with 0 warnings. Not yet tried against the live server.
+
 ## Next
 
 - Run on Windows: `dotnet build Stello.Net/Stello.Ggs.App -c Release`, start `StelloGGS.exe`, log in with the bot

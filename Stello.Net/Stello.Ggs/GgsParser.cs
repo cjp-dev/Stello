@@ -75,6 +75,11 @@ public static partial class GgsParser
                 : null;
         }
 
+        if (body.StartsWith("finger ", StringComparison.Ordinal))
+        {
+            return ParseFinger(message);
+        }
+
         if (body.StartsWith("timeout ", StringComparison.Ordinal) || body.StartsWith("fatal-timeout ", StringComparison.Ordinal))
         {
             string[] words = Words(body);
@@ -95,6 +100,19 @@ public static partial class GgsParser
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     private static string[] Words(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    // |login  : ant+      |stored (-) : 0      |decline: !saved & (size!=8 | anti) | !rated
+    private static GgsFingerMessage? ParseFinger(GgsMessage message)
+    {
+        string? Field(string name) => message.Lines
+            .Where(l => l.StartsWith(name, StringComparison.Ordinal) && l.Contains(':'))
+            .Select(l => l[(l.IndexOf(':') + 1)..].Trim())
+            .FirstOrDefault();
+
+        return Field("login") is { Length: > 0 } login && Field("decline") is { } decline
+            ? new GgsFingerMessage(login, int.TryParse(Field("stored"), NumberStyles.None, CultureInfo.InvariantCulture, out int stored) ? stored : null, decline)
+            : null;
+    }
 
     // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.stored]
     private static GgsMatchMessage? ParseMatch(string body)

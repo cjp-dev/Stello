@@ -118,6 +118,11 @@ public sealed record GgsGameEndMessage(string GameId, string FirstName, string S
 /// <summary><c>/os: timeout .21 stlcap1 (*)</c> or <c>fatal-timeout</c>.</summary>
 public sealed record GgsTimeoutMessage(string GameId, string Login, bool Fatal);
 
+/// <summary><c>/os: finger ant+</c>: the parts of a player's Othello settings Stello uses.</summary>
+/// <param name="Stored">The player's stored games (with anyone), or null when not shown.</param>
+/// <param name="Decline">The decline formula: requests that match it are refused by the server. Empty when not set.</param>
+public sealed record GgsFingerMessage(string Login, int? Stored, string Decline);
+
 /// <summary><c>/os: ERR …</c> or <c>: ERR …</c>.</summary>
 public sealed record GgsErrorMessage(string Text);
 

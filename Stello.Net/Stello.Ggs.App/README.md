@@ -32,6 +32,12 @@ Projects:
      `8`, `s8` (synchro), `8k` (komi) or `s8r20` (synchro, random start with 20 discs). Clock is
      `initial/increment/extension`, e.g. `05:00//02:00`. Seek and **Accept** refuse other board sizes and anti games
      (Stello only plays 8×8 and always tries to win discs) and say so in the console.
+   - **When a request is refused automatically.** Many players, especially programs, have a *decline formula*, and GGS
+     answers `ERR your request doesn't fit the opponent's formula`. Stello then looks up the formula
+     (`tell /os finger <player>`) and says in the console which condition refused the request, e.g. *ant+ refuses this
+     request automatically because the game is unrated*. It also says so if the same request would fit as a rated game.
+     This works for Seek and for `tell /os ask …` typed in the console. If the answer depends on something only the
+     server knows (e.g. ratings), Stello shows the formula instead.
 5. **Move now** makes Stello play the best move found so far.
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
