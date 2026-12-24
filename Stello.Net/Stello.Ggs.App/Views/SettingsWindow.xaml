@@ -1,6 +1,7 @@
 <Window x:Class="Stello.Ggs.App.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels"
         Title="Stello GGS settings" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <Window.Resources>
@@ -90,13 +91,13 @@
                 <StackPanel Grid.Column="3" Grid.RowSpan="5">
                     <CheckBox Content="Accept requests automatically" IsChecked="{Binding AutoAccept}" FontWeight="Bold" />
                     <CheckBox Content="Also global requests (to anyone)" IsChecked="{Binding AcceptGlobalRequests}" />
-                    <CheckBox Content="Rated games" IsChecked="{Binding AcceptRated}" />
-                    <CheckBox Content="Unrated games" IsChecked="{Binding AcceptUnrated}" />
-                    <CheckBox Content="Synchro games (two at once)" IsChecked="{Binding AcceptSynchro}" />
-                    <CheckBox Content="Komi games" IsChecked="{Binding AcceptKomi}" />
-                    <CheckBox Content="Random-start games" IsChecked="{Binding AcceptRandom}" />
-                    <CheckBox Content="Continue stored (adjourned) games" IsChecked="{Binding ResumeStoredGames}" />
-                    <TextBlock Text="8×8 only; anti games are always declined." Foreground="Gray" />
+                    <CheckBox Content="Rated games" IsChecked="{Binding AcceptRated}" ToolTip="{x:Static vm:GameTypeHelp.Rated}" />
+                    <CheckBox Content="Unrated games" IsChecked="{Binding AcceptUnrated}" ToolTip="{x:Static vm:GameTypeHelp.Unrated}" />
+                    <CheckBox Content="Synchro games (two at once)" IsChecked="{Binding AcceptSynchro}" ToolTip="{x:Static vm:GameTypeHelp.Synchro}" />
+                    <CheckBox Content="Komi games" IsChecked="{Binding AcceptKomi}" ToolTip="{x:Static vm:GameTypeHelp.Komi}" />
+                    <CheckBox Content="Random-start games" IsChecked="{Binding AcceptRandom}" ToolTip="{x:Static vm:GameTypeHelp.Random}" />
+                    <CheckBox Content="Continue stored (adjourned) games" IsChecked="{Binding ResumeStoredGames}" ToolTip="{x:Static vm:GameTypeHelp.Stored}" />
+                    <TextBlock Text="8×8 only; anti games are always declined." Foreground="Gray" ToolTip="{x:Static vm:GameTypeHelp.Anti}" />
                 </StackPanel>
             </Grid>
         </GroupBox>

@@ -4,7 +4,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Stello.Ggs.App.ViewModels;
 
 /// <param name="IsAccepted">Some game of this kind gets past the opponent's formula, or may.</param>
-public sealed record KindItem(GgsGameKind Kind, string Text, bool IsAccepted);
+public sealed record KindItem(GgsGameKind Kind, string Text, bool IsAccepted)
+{
+    public string Description => GameTypeHelp.For(Kind);
+}
 
 public sealed record ColorItem(char? Color, string Text);
 

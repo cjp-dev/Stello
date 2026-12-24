@@ -6,5 +6,15 @@
         <SolidColorBrush x:Key="BoardGreen" Color="#2E7D4F" />
         <SolidColorBrush x:Key="BoardLine" Color="#1B4D30" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <!-- Wrap long mouseover texts. -->
+        <Style TargetType="ToolTip">
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="420" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

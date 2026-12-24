@@ -29,7 +29,8 @@ Projects:
      challenger why.
    - With it off, requests are only listed; use **Accept** / **Decline**.
    - **Seek** asks for a game, either with a named player or, if the opponent field is empty, globally. Type is e.g.
-     `8`, `s8` (synchro), `8k` (komi) or `s8r20` (synchro, random start with 20 discs). Clock is
+     `8`, `s8` (synchro), `8k` (komi) or `s8r20` (synchro, random start with 20 discs); see
+     [Game types](#game-types). Clock is
      `initial/increment/extension`, e.g. `05:00//02:00`. Seek and **Accept** refuse other board sizes and anti games
      (Stello only plays 8×8 and always tries to win discs) and say so in the console.
    - **When a request is refused automatically.** Many players, especially programs, have a *decline formula*, and GGS
@@ -44,6 +45,70 @@ Projects:
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
 it plays both games at once, one engine per game, each with half the threads.
+
+## Game types
+
+A game on GGS has a **type**, which says how it is played, and is either **rated** or **unrated**. Point at a game type
+in Settings or in the challenge window for a short version of this section.
+
+| Type | Name | Games | Start position | Who gets which colour |
+|---|---|---|---|---|
+| `8` | Standard | 1 | normal | drawn at random; `8b` or `8w`: the challenger is Black or White |
+| `s8` | Synchro | 2 at once | normal | both, one in each game |
+| `8k` | Komi | 1 | normal | decided by the results the players expect |
+| `s8r20` | Synchro, random start | 2 at once | random, 20 discs | both, one in each game |
+| `8kr20` | Komi, random start | 1 | random, 20 discs | decided by the results the players expect |
+
+### Rated and unrated
+
+- **Rated:** the result changes both players' ratings. Winning by more discs counts for more, but the first few discs
+  matter most. Both players need a registered login. A new player starts at 1720, and the number after `±` (350 at
+  first) shows how uncertain the rating is; it falls as the player plays more.
+- **Unrated:** no rating changes. Everyone can play, also with an unregistered login.
+
+Games from the normal start position (`8`, `s8`, `8k`) share one rating, and random-start games (`s8r…`, `8kr…`) share
+another. These are the columns *Rating 8* and *Rating 8r* in the Players tab.
+
+### Standard (`8`)
+
+One game from the normal start position. The player with most discs wins.
+
+### Synchro (`s8`)
+
+Two games at the same time from the same start position, with the colours swapped. The match result is the average of
+the two results, so neither player gains from having the better colour. Winning one game by 10 discs and losing the
+other by 4 gives +3. Each game has its own clocks. GGS shows the opponent's move only when both players have moved.
+
+### Komi (`8k`)
+
+One game in which the better colour has to win by more. *Komi* is the number of discs it must win by:
+
+1. Both players send their first move and the result they expect, seen from the side to move.
+2. The average of the two is the komi.
+3. The player who expected more for the side to move gets that colour. If both expected the same, the colours are drawn
+   at random.
+4. The game is played, and the komi is subtracted from the result.
+
+Example: Black is to move. Anna expects +4 for Black and Bo expects +2, so the komi is 3 and Anna gets Black. Anna wins
+with a lead of more than 3 discs, exactly 3 is a draw, and with less Bo wins. If Black ends 6 discs ahead, Anna's
+result is +3.
+
+### Random start (`r` and a number)
+
+The game starts from a random position with that many discs, from 4 to 60. Opening books don't help, and more discs make
+a shorter game. A random position can favour one colour, so GGS only allows random starts together with synchro or komi,
+which even that out. There are no games that are both synchro and komi.
+
+### Stored games
+
+A game that was interrupted, for example by a lost connection, is *stored* (adjourned) by GGS. The same two players can
+continue it later.
+
+### What Stello doesn't play
+
+- **Anti games** (`a`, e.g. `8a`): the player with fewest discs wins. Stello always plays for most discs.
+- **Other boards:** `4`, `6`, `10`, `12` and `14` are square boards of that size, and `88` is a 10×10 board without its
+  corners (88 squares).
 
 ## Finding an opponent
 

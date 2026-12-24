@@ -100,6 +100,7 @@ public class ViewModelTests
             Assert.True(c is { CanSend: true, Rated: true, Initial: "05:00", Extension: "02:00" });
             Assert.Equal(GgsGameKind.Standard, c.Kind.Kind);
             Assert.Equal([true, false, true, true, true], c.Kinds.Select(k => k.IsAccepted));
+            Assert.Equal(5, c.Kinds.Select(k => k.Description).Distinct().Count());
 
             c.Initial = "0";
             Assert.False(c.CanSend);

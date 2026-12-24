@@ -27,6 +27,7 @@
     <!-- View models without WPF types: linked, because the app itself only builds for Windows. -->
     <Compile Include="..\Stello.Ggs.App\ViewModels\PlayersViewModel.cs" Link="App\PlayersViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\ChallengeViewModel.cs" Link="App\ChallengeViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\GameTypeHelp.cs" Link="App\GameTypeHelp.cs" />
   </ItemGroup>
 
   <ItemGroup>
