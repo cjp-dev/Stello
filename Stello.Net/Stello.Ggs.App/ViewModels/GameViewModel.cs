@@ -88,7 +88,7 @@ public sealed partial class GameViewModel : ObservableObject
         }
 
         MoveList = string.Join(' ', view.Moves.Select((m, i) => (i % 10 == 0 && i > 0 ? "\n" : "") + (m.Move.Square?.ToString() ?? "pass")));
-        SearchInfo = view.Search is { } s ? DescribeSearch(s) : "";
+        SearchInfo = view.Search is { } s ? SearchText.Describe(s) : "";
         Status = view.IsOver
             ? $"Game over{(view.BlackResult is double r ? $": Black {r.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)}" : "")}"
             : view.OurColor == view.ToMove ? "Stello to move" : "Opponent to move";
@@ -137,27 +137,5 @@ public sealed partial class GameViewModel : ObservableObject
         return left.TotalHours >= 1
             ? $"{sign}{(int)left.TotalHours}:{left.Minutes:00}:{left.Seconds:00}"
             : $"{sign}{left.Minutes:00}:{left.Seconds:00}";
-    }
-
-    private static string DescribeSearch(GgsSearchStatus s)
-    {
-        string move = s.Move?.ToString() ?? "–";
-        if (s.Kind == ScoreKind.Book)
-        {
-            return $"Book: {move} ({s.EvalDiscs.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture)})";
-        }
-
-        string what = s.Kind switch
-        {
-            ScoreKind.Exact => $"exact, {s.Depth} empties",
-            ScoreKind.WinLossDraw => $"win/loss/draw, {s.Depth} empties",
-            ScoreKind.None => "",
-            _ => $"depth {s.Depth}",
-        };
-        double seconds = s.Elapsed.TotalSeconds;
-        string nps = seconds > 0.01 ? $", {s.Nodes / seconds / 1e6:0.0} Mn/s" : "";
-        return $"{(s.Thinking ? "Thinking" : "Played")}: {move} "
-            + $"{s.EvalDiscs.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture)} ({what}{(what.Length > 0 ? ", " : "")}"
-            + $"{s.Nodes:N0} nodes, {seconds:0.0} s{nps})";
     }
 }

@@ -202,6 +202,26 @@ Stello's own decline formula.
   `Stello.Ggs.App` builds with 0 warnings.
 - **Not verified:** the new windows on Windows; the list, a challenge and `dform` sent by the app to the live server.
 
+## Is depth 35 in 8 seconds right? (2026-12-24)
+
+The user saw `f1 +6.37 (depth 35, 3.963.688.138 nodes, 8,3 s, 476,2 Mn/s)` against `ant`, with 43 empty squares, and
+asked whether it could be true. It is: the same position in the sandbox (24-thread i7-12850HX) gave the same.
+
+| Search | Result |
+|---|---|
+| As in the app, 16 threads | f1 +6.37, depth 35, 370 Mn/s |
+| As in the app, 24 threads | f1 +6.43, depth 35, 421 Mn/s |
+| ProbCut t = 2.0, 24 threads | f1 +6.50, depth 35 after 8.8 s |
+| No ProbCut, 24 threads | f1 +3.93, depth 18 after 7.3 s |
+| Egaroucid port, level 21 | f1 +6, depth 21 |
+
+- **The depth is selective** (Multi-ProbCut, t = 1.0).
+- **Depth 35 was done after 0.6–0.9 s.** It is the last midgame depth (`empties - 8`). The other 98 % of the nodes went
+  to a selective search to the end that didn't finish. An idea for using that time better is in the
+  [9.0 plan](making-stello-9-0-plan.md), Phase 3 item 5.
+- **The display now says so**: `depth 35 selective, now searching to the end`. The engine is unchanged: `StelloGgsEngine`
+  uses its existing callback for finished depths to see when the midgame search is over.
+
 ## Next
 
 - On Windows, try the Players tab, a challenge to a player who accepts unrated games (`ant`), and *From my rules*.

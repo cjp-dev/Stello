@@ -77,6 +77,12 @@ FFO `#40–59`, whole suite. **Do not compare the rows directly**: they come fro
 2. **Fit on positions from the search tree**, not from game records, as Kuroobi does: the search meets many positions that no game would reach.
 3. **Reductions, extensions and ordering depth**, with the ordering evaluator (linear or small network) chosen for speed as well as accuracy.
 4. **Selectivity levels** for timed play against the new time-odds curve.
+5. **Repeat the last midgame depth with stricter ProbCut when the endgame search can't finish.** The midgame search stops at `empties - 8`. The rest of the time goes to selective stage 1 of the endgame search, which gives nothing when it doesn't finish.
+   - **Evidence** (one position, `43` empties, from a GGS game on 2026-12-24; i7-12850HX, sandbox): depth `35`, the last one, was finished after `0.6–0.9 s` and about `2 %` of the nodes. Stage 1 did not finish in the remaining `7.6 s` (`24t`) or `11.4 s` (`16t`). With `ProbCutPercent = 200` the same depth took `8.8 s`. The move was `f1` every time (`+6.37`, `+6.43`, `+6.50`), so this position shows unused time, not a better move.
+   - **Measure first:** log timed games at `500 ms`, `2 s` and GGS clocks (`5–15` minutes a game, `1t`, `8t`, `16t`). Record by empties how often the last midgame depth is reached, how often stage 1 finishes, and how much time is lost when it doesn't. Close the item if this is rare.
+   - **Candidate:** when stage 1 is predicted not to finish, search the last depths again with `t = 1.5`, then `2.0`, and keep the last finished one. Otherwise go to stage 1 as today. The table must keep the ProbCut level with each midgame entry, or the repeat only reads back the old cuts.
+   - **Don't confuse it with earlier results.** `t = 1.00` beat `0.85`, `0.90`, `1.10` and `1.3` where a stricter `t` cost depth; here the depth is already used up. The selective stages themselves won `+22` Elo at `2,000 ms` in 5.0, so they stay wherever they finish.
+   - **Decide by** equal-clock matches at the clocks where it happens, not at `500 ms` alone.
 
 ## Phase 4: endgame
 

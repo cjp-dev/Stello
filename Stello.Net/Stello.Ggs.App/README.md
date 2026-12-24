@@ -199,6 +199,27 @@ played as long as it is the first reply in its position. That is why learning se
 The book shipped with the program is never changed. Stello GGS starts from `book.bin` if it exists, and from the
 shipped book otherwise.
 
+## The search line
+
+While Stello thinks, the line under the board looks like this:
+
+`Thinking: f1 +6.37 (depth 35 selective, now searching to the end, 3,963,688,138 nodes, 8.3 s, 476.2 Mn/s)`
+
+- **`f1 +6.37`**: the best move so far, and the expected result in discs from Stello's point of view.
+- **`depth 35 selective`**: Stello looks 35 moves ahead, but not in every line. It drops a line when a search about half
+  as deep says that it is very unlikely to matter (Multi-ProbCut). A search of *every* line gets to about depth 18 in
+  the same time.
+- **`now searching to the end`**: the normal search stops 8 moves before the end of the game. When it has got that far,
+  Stello uses the rest of its time on a search to the end. With many empty squares that search often doesn't finish.
+  Then the move, the value and the depth stay as they are, while the nodes and the time go on.
+- **`selective to the end, 24 empties`**: a search to the end has finished, but it also dropped unlikely lines, so the
+  value is an estimate.
+- **`win/loss/draw`** and **`exact`**: proven. The first says only who wins (shown as +2 or -2), the second is the final
+  result with best play.
+- **`Mn/s`**: million positions per second, for the whole search.
+
+`Played:` shows the same for the move Stello has just played, and `Book:` a move from the opening book.
+
 ## Time management
 
 Stello uses the time left that GGS reports with every move. It keeps a margin, as Edax's GGS client does: 10 s above

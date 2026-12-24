@@ -18,7 +18,7 @@ public interface IGgsEngine : IDisposable
 
     /// <param name="cancellationToken">Abandons the search (throws <see cref="OperationCanceledException"/>).</param>
     /// <param name="moveNowToken">Ends the search with the best move found so far.</param>
-    GgsThinkResult Think(GgsThinkRequest request, IProgress<SearchInfo>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken);
+    GgsThinkResult Think(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken);
 }
 
 /// <summary>
@@ -28,13 +28,16 @@ public interface IGgsEngine : IDisposable
 /// </summary>
 public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEngine
 {
+    /// <summary>The midgame search ends this many plies before the end of the game (C++: ENDGAME_DISTANCE + 1).</summary>
+    private const int LastMidgameDistance = 8;
+
     private readonly SearchEngine _engine = new(hashBits);
     private readonly BookTracker _tracker = new();
     private readonly Random _random = new();
 
     public void NewGame() => _tracker.Reset();
 
-    public GgsThinkResult Think(GgsThinkRequest request, IProgress<SearchInfo>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
+    public GgsThinkResult Think(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
     {
         if (request.UseBook && _tracker.ShouldConsult && request.Board.HasLegalMove(request.ToMove))
         {
@@ -58,7 +61,14 @@ public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEng
             Threads = Math.Clamp(request.Threads, 1, SearchLimits.MaxThreads),
         };
 
-        SearchResult result = _engine.Search(request.Board, request.ToMove, limits, progress, cancellationToken, moveNowToken);
+        int empties = request.Board.EmptyCount;
+        bool toEnd = false;
+        // Both callbacks come from the searching thread, in order.
+        _engine.IterationDone = progress is null ? null : (depth, _) => toEnd = depth >= empties - LastMidgameDistance;
+        SyncProgress<SearchInfo>? engineProgress = progress is null ? null : new(info => progress.Report(new GgsSearchStatus(
+            true, info.BestMove is { } best ? new Move(best) : null, GgsScore.ToDiscs(info.Score, info.Kind), info.Kind,
+            info.Depth, info.Nodes, info.Elapsed, empties, toEnd)));
+        SearchResult result = _engine.Search(request.Board, request.ToMove, limits, engineProgress, cancellationToken, moveNowToken);
         return new GgsThinkResult(result.Move, GgsScore.ToDiscs(result.Score, result.Kind), result.Kind, result.Depth, result.Nodes, result.Elapsed);
     }
 

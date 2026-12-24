@@ -3,7 +3,13 @@ using Stello.Engine;
 namespace Stello.Ggs;
 
 /// <summary>Stello's latest search in a game, for the display.</summary>
-public sealed record GgsSearchStatus(bool Thinking, Move? Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed);
+/// <param name="Empties">The empty squares of the position; a heuristic score with this depth is from a selective search to the end.</param>
+/// <param name="SearchingToEnd">
+/// The deepest midgame search is finished and the endgame search runs. It may not finish; until then the move, the score and
+/// the depth are the midgame's, while the nodes and the time go on.
+/// </param>
+public sealed record GgsSearchStatus(
+    bool Thinking, Move? Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed, int Empties, bool SearchingToEnd = false);
 
 /// <summary>A game Stello plays, as the bot knows it from the last join/update (a snapshot for the display).</summary>
 public sealed record GgsGameView(

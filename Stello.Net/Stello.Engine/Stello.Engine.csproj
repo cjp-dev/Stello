@@ -16,6 +16,7 @@
     <InternalsVisibleTo Include="Stello.Engine.V1" />
     <InternalsVisibleTo Include="Stello.Engine.V2" />
     <InternalsVisibleTo Include="Stello.Trainer" />
+    <InternalsVisibleTo Include="Stello.Ggs" />
   </ItemGroup>
 
   <!--

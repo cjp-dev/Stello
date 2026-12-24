@@ -104,7 +104,7 @@ internal sealed class FakeEngine : IGgsEngine
 
     public void NewGame() => NewGames++;
 
-    public GgsThinkResult Think(GgsThinkRequest request, IProgress<SearchInfo>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
+    public GgsThinkResult Think(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
     {
         Requests.Add(request);
         Move move;

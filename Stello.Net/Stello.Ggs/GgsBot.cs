@@ -1269,8 +1269,8 @@ public sealed class GgsBot : IAsyncDisposable
             _settings.UseBook && game.StartBoard == Board.Initial && game.StartToMove == Player.Black && !game.Type.Anti);
         IGgsEngine engine = Engine(game.Slot);
         long received = game.ReceivedTicks;
-        game.Search = new GgsSearchStatus(true, null, 0, ScoreKind.None, 0, 0, TimeSpan.Zero);
-        var progress = new SyncProgress<SearchInfo>(info => OnProgress(game, cancel, info));
+        game.Search = new GgsSearchStatus(true, null, 0, ScoreKind.None, 0, 0, TimeSpan.Zero, game.Board.EmptyCount);
+        var progress = new SyncProgress<GgsSearchStatus>(status => OnProgress(game, cancel, status));
 
         _ = ThinkRunner(() =>
         {
@@ -1295,7 +1295,7 @@ public sealed class GgsBot : IAsyncDisposable
         });
     }
 
-    private void OnProgress(GgsGame game, CancellationTokenSource cancel, SearchInfo info)
+    private void OnProgress(GgsGame game, CancellationTokenSource cancel, GgsSearchStatus status)
     {
         lock (_lock)
         {
@@ -1304,8 +1304,7 @@ public sealed class GgsBot : IAsyncDisposable
                 return;
             }
 
-            game.Search = new GgsSearchStatus(true, info.BestMove is { } best ? new Move(best) : null,
-                GgsScore.ToDiscs(info.Score, info.Kind), info.Kind, info.Depth, info.Nodes, info.Elapsed);
+            game.Search = status;
         }
 
         long now = _time.GetTimestamp();
@@ -1333,7 +1332,7 @@ public sealed class GgsBot : IAsyncDisposable
                 return;
             }
 
-            game.Search = new GgsSearchStatus(false, result.Move, result.EvalDiscs, result.Kind, result.Depth, result.Nodes, result.Elapsed);
+            game.Search = new GgsSearchStatus(false, result.Move, result.EvalDiscs, result.Kind, result.Depth, result.Nodes, result.Elapsed, game.Board.EmptyCount);
             double seconds = _time.GetElapsedTime(received).TotalSeconds;
             Enqueue($"tell /os play {game.Id} {FormatMove(result, seconds, komiMove)}");
         }
