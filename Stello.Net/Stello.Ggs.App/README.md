@@ -10,7 +10,7 @@ Projects:
 |---|---|
 | `Stello.Ggs` | UI-free library: connection, message parsing, the bot, time management, game archive, book learning |
 | `Stello.Ggs.App` | This WPF app (`StelloGGS.exe`, Windows) |
-| `Stello.Ggs.Tests` | xUnit tests, including replays of sessions captured on skatgame.net (`Data/capture-*.txt`) |
+| `Stello.Ggs.Tests` | xUnit tests, including replays of sessions captured on skatgame.net (`Data/capture-*.txt`; the `capture-local-*` ones are from a GGS server of our own) |
 
 ## The window
 
@@ -18,9 +18,10 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 
 | Page | What it is for |
 |---|---|
-| **Games** | The match Stello is playing, and this session's earlier ones. It opens by itself when a match starts. The number is the running match |
+| **Games** | The match Stello is playing, and this session's earlier ones. It opens by itself when a match starts, except from the *Tournaments* page during a tournament. The number is the running match |
 | **Lobby** | Ask for a game, answer requests, resume adjourned games. The number is how many requests wait for an answer |
 | **Players** | The opponents Stello knows, and challenging them |
+| **Tournaments** | The tournaments on GGS, their tables and games, and joining them. The number is how many take players |
 | **Results** | Earlier matches and the rating graph |
 | **Chat** | Messages. The number is how many you haven't seen |
 | **Console** | The server traffic. A red dot means an error you haven't seen |
@@ -227,6 +228,52 @@ Stello sends the formula at login and when you change it. As long as you have ne
 the server is left alone. If you clear it, Stello sends `dform F`, which refuses nothing. The accept rules in Settings
 always apply as well.
 
+## Tournaments
+
+GGS has a tournament director, the program `/td`. It announces tournaments, starts every match by itself and keeps the
+table. The **Tournaments** page shows the ones it knows: coming and running ones first, then finished ones. Tournaments are
+usually announced a few minutes to half an hour before they start, and there are often none.
+
+- **Round robin** means that everyone meets everyone, once or several times. In a **Swiss** tournament, each round pairs
+  players with about the same number of points.
+- **Before the start** you see who takes part, their ratings for this type of game, and a countdown.
+- **Crosstable:** a win gives 1 point and a draw ½. *Discs* is the average result per round. Each square is what the player
+  in the row scored against the player in the column, green if more than half and red if less. Click a square to see those
+  games, or a name to see all games of that player.
+- **Games** lists every match, or only one round, one player, or two players against each other. Results are in discs from
+  Black's side. A synchro match counts as one game, and its result is the average of the two.
+- **While a round runs**, the page asks for its results every 30 seconds. The table is updated when the round has ended.
+
+### Taking part
+
+**Join** and **Withdraw** are at the top right. If Join is disabled, point at it to see why:
+
+- the login is not [registered](#registering-the-account): all tournament games are rated,
+- the board is not 8×8, or it is an anti tournament,
+- it has started, or the director has closed it. A Swiss tournament can also be joined later.
+
+**From joining until the tournament is over, Stello takes no other games.** *Seek*, *Challenge*, *Accept* and *Resume* are
+off, requests are declined, and book learning waits until the end. *Lobby* and the status bar say so. It ends when the
+tournament is over or cancelled, when you press **Withdraw**, and when you disconnect.
+
+**Stay connected.** The rounds start, and the clocks run, whether Stello is there or not. If the connection is lost, Stello
+connects again and goes on with the match that is running. Disconnecting does not withdraw Stello from the tournament.
+A round robin can't be left after it has started.
+
+**Invitations.** A director can ask a player to join by sending them the command, e.g. `tell /td join 5`. With *Accept
+tournament invitations* in Settings (off by default), Stello joins if
+
+- the message comes from the director of that tournament, which Stello checks with `/td`,
+- the tournament takes players, and
+- its game type and clock fit your rules for match requests, *Rated games* included.
+
+Only the number in the message is used. The console says what Stello decided and why. With the setting off, it only tells you
+about the invitation.
+
+**Creating** a tournament is done in the console. `tell /td help` lists the commands. For example,
+`tell /td new r /os s8r14 3:00//0:20 2 10` announces a round robin (`s` for Swiss) of `s8r14` games with 3 minutes, in which
+everyone meets everyone twice, and which starts in 10 minutes. You take part only if you also join it.
+
 ## Results
 
 The **Results** page lists every match Stello has played with the current login, newest first. The numbers above count the
@@ -376,6 +423,10 @@ These come from the GGS server source and from sessions captured on skatgame.net
 - **Chat.** A message from a player is `ant: text`, and in a channel `.chat ant: text`. It has no other mark than the
   empty line before it. The sender gets no copy. GGS replaces `$name` in a message with a variable's value, so Stello
   sends `'$name`, which arrives as `$name`.
+- **Tournaments.** `/td` answers with `/td: <command>: …` and tells news in the channel `.tourney`, which Stello always
+  listens to; announcements and winners come in `.chat`. A withdrawal is only told to the player who left, so Stello asks
+  for the details again with every list. After a lost connection, GGS sends the board of a running tournament match at login,
+  but not a new `+ match` line.
 - **Results.** A single game ends with `- match … <result>`. Synchro games also get `end .N.k ( p0 vs. p1 ) <result>`
   for each game. Results are from the first player's point of view.
 

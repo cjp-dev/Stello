@@ -1,0 +1,283 @@
+   0.507 << 
+   0.507 << .chat /td: 
+   0.507 << |---------------- /td --------------
+   0.507 << |tournament 1 starting in 1 minutes
+   0.507 << |(8x8 SynchroRand Reversi clock: 1:00//0:20, 1 rounds rrobin)
+   0.507 << |to play: tell /td join 1
+   0.507 << |for tournament messages: chann + .tourney
+   0.507 << |---------------- /td --------------
+   0.507 << READY
+   0.905 >> tell /td t
+   0.906 << READY
+   0.906 << 
+   0.906 << /td: tourneys: 1
+   0.906 << |   id director  game #pl   round start             clock       type
+   0.906 << |    1    alpha   /os   0   0/  1  1:00        1:00//0:20      s8r20
+   0.906 << READY
+   1.308 << 
+   1.308 << .tourney /td: join: alpha joins tournament 1
+   1.308 << READY
+   1.459 << 
+   1.459 << .tourney /td: join: bravo joins tournament 1
+   1.459 << READY
+   1.610 << 
+   1.610 << .tourney /td: join: charlie joins tournament 1
+   1.610 << READY
+   1.959 >> tell /td join 1
+   1.959 >> tell /td withdraw 1
+   1.959 >> tell /td f 1
+   1.959 >> tell /td r 1
+   1.959 << READY
+   2.004 << 
+   2.004 << .tourney /td: join: bravo joins tournament 1
+   2.004 << READY
+   2.004 << 
+   2.004 << .tourney /td: join: stello2 joins tournament 1
+   2.004 << READY
+   2.004 << 
+   2.004 << /td: join: stello2 joins tournament 1
+   2.004 << READY
+   2.004 << 
+   2.004 << /td: withdraw: stello2 withdrawn from tournament 1
+   2.004 << READY
+   2.004 << 
+   2.004 << /td: finger: 1
+   2.004 << |t stello2 finger: 
+   2.004 << |id        : 1
+   2.004 << |joining   : open
+   2.004 << |director  : alpha
+   2.004 << |service   : /os
+   2.004 << |rounds    : 0/1
+   2.004 << |style     : rrobin
+   2.004 << |clock     : 1:00//0:20
+   2.004 << |type      : s8r20
+   2.004 << |breaks    :  0:00
+   2.004 << |players   : 3 alpha bravo charlie 
+   2.004 << |round 1 begins in  0:59
+   2.004 << READY
+   2.004 << 
+   2.004 << /td: ERR 2: rankings: can't issue command before tournament starts
+   2.004 << READY
+   7.513 << 
+   7.513 << .chat /td: 
+   7.513 << |---------------- /td --------------
+   7.513 << |tournament 2 starting in 1 minutes
+   7.513 << |(8x8  Reversi clock: 1:00//0:20, 3 rounds swiss)
+   7.513 << |to play: tell /td join 2
+   7.513 << |for tournament messages: chann + .tourney
+   7.513 << |---------------- /td --------------
+   7.513 << READY
+   8.317 << 
+   8.317 << .tourney /td: join: delta joins tournament 2
+   8.317 << READY
+   8.464 << 
+   8.464 << .tourney /td: join: echo joins tournament 2
+   8.464 << READY
+   8.615 << 
+   8.615 << .tourney /td: join: stello joins tournament 2
+   8.615 << READY
+   8.967 << 
+   8.967 << .chat /td: 
+   8.967 << |---------------- /td --------------
+   8.967 << |tournament 3 starting in 1 minutes
+   8.967 << |(10x10  Reversi clock: 1:00//0:20, 5 rounds rrobin)
+   8.967 << |to play: tell /td join 3
+   8.967 << |for tournament messages: chann + .tourney
+   8.967 << |---------------- /td --------------
+   8.967 << READY
+   8.967 << 
+   8.967 << .tourney /td: join: echo joins tournament 2
+   8.967 << READY
+   9.269 << 
+   9.269 << .tourney /td: join: delta joins tournament 3
+   9.269 << READY
+   9.468 << 
+   9.468 << .tourney /td: tournament 2 is closed (joining the tournament is not possible)
+   9.468 << READY
+   9.870 << 
+   9.870 << .tourney /td: tournament 2 is open (joining the tournament is possible)
+   9.870 << READY
+   9.872 << 
+   9.872 << .tourney /td: tournament 2 stopped (new rounds will not start until the director unstops the tournament)
+   9.872 << READY
+  10.269 << 
+  10.269 << .tourney /td: tournament 2 unstopped
+  10.269 << READY
+  57.321 << 
+  57.321 << .tourney /td: tournament 1 starts in  0:10
+  57.321 << READY
+  57.321 << 
+  57.321 << .tourney /td: tournament 2 starts in  0:10
+  57.321 << READY
+  65.959 >> tell /td t
+  65.959 >> tell /td f 1
+  65.959 >> tell /td r 1
+  65.959 >> tell /td st 1
+  65.960 << READY
+  66.003 << 
+  66.003 << /td: tourneys: 3
+  66.003 << |   id director  game #pl   round start             clock       type
+  66.003 << |    1    alpha   /os   3   0/  1  0:00        1:00//0:20      s8r20
+  66.003 << |    2    delta   /os   3   0/  3  0:02        1:00//0:20          8
+  66.003 << |    3    delta   /os   1   0/  5  0:03        1:00//0:20         10
+  66.003 << READY
+  66.003 << 
+  66.003 << /td: finger: 1
+  66.003 << |t stello2 finger: 
+  66.003 << |id        : 1
+  66.003 << |joining   : open
+  66.003 << |director  : alpha
+  66.003 << |service   : /os
+  66.003 << |rounds    : 0/1
+  66.003 << |style     : rrobin
+  66.003 << |clock     : 1:00//0:20
+  66.003 << |type      : s8r20
+  66.003 << |breaks    :  0:00
+  66.003 << |players   : 3 alpha bravo charlie 
+  66.003 << |round 1 begins in  0:00
+  66.003 << READY
+  66.003 << 
+  66.003 << /td: ERR 2: rankings: can't issue command before tournament starts
+  66.003 << READY
+  66.003 << 
+  66.003 << /td: ERR 2: st: can't issue command before tournament starts
+  66.003 << READY
+  68.008 << 
+  68.008 << .tourney /td: starting round 1 of tournament 1
+  68.008 << READY
+  68.009 << 
+  68.009 << .tourney /td: starting round 1 of tournament 2
+  68.009 << READY
+  68.009 << 
+  68.009 << .tourney /td: tournament 3 starts in  0:10
+  68.009 << READY
+  69.989 << 
+  69.989 << .tourney /td: ending round 1 of tournament 1
+  69.989 << |
+  69.989 << |round   1:
+  69.989 << |  1.1     alpha rests
+  69.989 << |  1.2     bravo  charlie    +4.0
+  69.989 << READY
+  69.989 << 
+  69.989 << .tourney /td: tournament 1 round 2 starts in  0:00
+  69.989 << READY
+  70.740 << 
+  70.740 << .tourney /td: ending round 1 of tournament 2
+  70.740 << |
+  70.740 << |round   1:
+  70.740 << |  1.1      echo    delta   +24.0
+  70.740 << |  1.2    stello rests
+  70.740 << READY
+  70.740 << 
+  70.740 << .tourney /td: tournament 2 round 2 starts in  0:00
+  70.740 << READY
+  77.274 << 
+  77.274 << .tourney /td: starting round 2 of tournament 1
+  77.274 << READY
+  77.275 << 
+  77.275 << .tourney /td: starting round 2 of tournament 2
+  77.275 << READY
+  77.275 << 
+  77.275 << .tourney /td: tournament 3 is cancelled
+  77.275 << READY
+  79.257 << 
+  79.257 << .tourney /td: ending round 2 of tournament 1
+  79.257 << |
+  79.257 << |round   2:
+  79.257 << |  2.1     bravo rests
+  79.257 << |  2.2   charlie    alpha   +10.0
+  79.257 << READY
+  79.257 << 
+  79.257 << .tourney /td: tournament 1 round 3 starts in  0:00
+  79.257 << READY
+  79.961 << 
+  79.961 << .tourney /td: ending round 2 of tournament 2
+  79.961 << |
+  79.961 << |round   2:
+  79.961 << |  2.1    stello     echo   +10.0
+  79.961 << |  2.2     delta rests
+  79.961 << READY
+  79.961 << 
+  79.961 << .tourney /td: tournament 2 round 3 starts in  0:00
+  79.961 << READY
+  88.017 << 
+  88.017 << .tourney /td: starting round 3 of tournament 1
+  88.017 << READY
+  88.018 << 
+  88.018 << .tourney /td: starting round 3 of tournament 2
+  88.018 << READY
+  89.954 << 
+  89.954 << .tourney /td: ending round 3 of tournament 1
+  89.954 << |
+  89.954 << |round   3:
+  89.954 << |  3.1   charlie rests
+  89.954 << |  3.2     alpha    bravo   -17.0
+  89.954 << READY
+  89.954 << 
+  89.954 << .tourney /td: tournament 1 is over. 
+  89.954 << |tell /td r 1 for final rankings, or
+  89.954 << |tell /td st 1 for game-by-game results
+  89.954 << READY
+  89.954 << 
+  89.954 << .chat /td: Congratulations to bravo, winner of tournament 1
+  89.954 << READY
+  90.454 >> tell /td t
+  90.455 >> tell /td f 1
+  90.455 >> tell /td r 1
+  90.455 >> tell /td st 1
+  90.455 << READY
+  90.455 << 
+  90.455 << /td: tourneys: 2
+  90.455 << |   id director  game #pl   round start             clock       type
+  90.455 << |    1    alpha   /os   4   3/  3  done        1:00//0:20      s8r20   Winner: bravo
+  90.455 << |    2    delta   /os   4   2/  3  now         1:00//0:20          8
+  90.455 << READY
+  90.499 << 
+  90.499 << /td: finger: 1
+  90.499 << |t stello2 finger: 
+  90.499 << |id        : 1
+  90.499 << |joining   : open
+  90.499 << |director  : alpha
+  90.499 << |service   : /os
+  90.499 << |rounds    : 3/3
+  90.499 << |style     : rrobin
+  90.499 << |clock     : 1:00//0:20
+  90.499 << |type      : s8r20
+  90.499 << |breaks    :  0:00
+  90.499 << |players   : 4 alpha charlie bravo (bye) 
+  90.499 << |tournament has finished
+  90.499 << READY
+  90.499 << 
+  90.499 << /td: rankings: tournament 1
+  90.499 << | 3.0 ( 3  0  0) {   7.00 }    bravo [0.4160]
+  90.499 << | 2.0 ( 2  0  1) {   2.00 }  charlie [0.5117]
+  90.499 << | 1.0 ( 1  0  2) {  -9.00 }    alpha [0.5723]
+  90.499 << READY
+  90.499 << 
+  90.499 << /td: st: schedule for tournament 1:
+  90.499 << |
+  90.499 << |round   1:
+  90.499 << |  1.1     alpha rests
+  90.499 << |  1.2     bravo  charlie    +4.0
+  90.499 << |round   2:
+  90.499 << |  2.1     bravo rests
+  90.499 << |  2.2   charlie    alpha   +10.0
+  90.499 << |round   3:
+  90.499 << |  3.1   charlie rests
+  90.499 << |  3.2     alpha    bravo   -17.0
+  90.499 << READY
+  90.704 << 
+  90.704 << .tourney /td: ending round 3 of tournament 2
+  90.704 << |
+  90.704 << |round   3:
+  90.704 << |  3.1     delta   stello   -18.0
+  90.704 << |  3.2      echo rests
+  90.704 << READY
+  90.704 << 
+  90.704 << .tourney /td: tournament 2 is over. 
+  90.704 << |tell /td r 2 for final rankings, or
+  90.704 << |tell /td st 2 for game-by-game results
+  90.704 << READY
+  90.704 << 
+  90.704 << .chat /td: Congratulations to stello, winner of tournament 2
+  90.704 << READY

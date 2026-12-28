@@ -386,8 +386,47 @@ Found by the first check on Windows: the rows of verified players were white, wi
 - *Lost* was cut off in the player details; those columns now have a minimum width.
 - Screenshots now include verified, offline, own and selected rows.
 
+## Tournaments (2026-12-28)
+
+A page for the tournaments of GGS's director program `/td`, joining them, and accepting invitations.
+
+- **Sources.** The GGS source (GPL-2, Service/TD; used for the message formats only, no code copied), kuroobi's GGS client
+  (MIT) as the model for the feature, and one read-only session on skatgame.net with a temporary login:
+  `Data/capture-tournaments.txt`, a finished round robin with 14 players and 104 rounds.
+- **A GGS server of our own.** The source builds and runs in the sandbox, `/td` included, so whole tournaments could be
+  played here. Its answers have the same form as the real ones. Three recordings are test data (`capture-local-*.txt`), with
+  made-up players.
+- **What the server does:**
+  - A round robin is announced with how often everyone meets everyone; at the start that becomes the number of rounds.
+  - `rankings` counts a bye as a win, and with an odd number of players it can count one before its round was played.
+  - Withdrawals are told only to the player who left. Stello therefore asks for the details of every coming and running
+    tournament whenever it gets the list.
+  - Tournament matches start even with `open 0`.
+  - A tournament match goes on while a player is away. At login GGS sends the board again, but no `+ match`. The bot played
+    on but showed *No match*; it now restores the match from the board.
+- **No other games during a tournament.** The bot follows `/td`'s own list of players, so joining in the console counts too.
+  The state survives a lost connection. The list is asked for every five minutes, so that a missed message can't
+  keep Stello closed. `PlayingChanged` became `BusyChanged` (match or tournament), which also holds back book learning.
+- **Invitations** are decided on `/td`'s fresh answer, not on the message. `GgsAcceptPolicy` now has one set of rules for
+  requests and tournaments.
+- **Tests.** `Stello.Ggs.Tests` 324/324 (274 before). The crosstable made from the 728 captured games gives the same points,
+  wins, draws and losses as `/td`'s ranking for all 14 players. `Stello.Ggs.App` builds with 0 warnings. Screenshots under
+  Wine of all states and the smallest window.
+- **Played on our own server** with the real engine and session, against programs that play random moves:
+  - two round robins of `8` and a Swiss tournament of `s8r20`, all three rounds long and played to the end. Stello joined
+    each through the director's invitation;
+  - the connection was cut once in each: between two rounds, in the middle of a match, and in the middle of a synchro
+    match. Stello logged in again, played on and won;
+  - no other games until the end; the games of the round robins were learned after the tournament, not between the rounds.
+- **Not tried yet:** taking part on skatgame.net, which needs the registered login.
+- The grey text on the selected line in *Games* and *Tournaments* was hard to read and is now white.
+
 ## Next
 
+- On Windows, open *Tournaments*: look at a finished tournament if there is one, and point at **Join** to see why it is
+  disabled.
+- With a registered login: join a real tournament. Check the countdown, that every round starts by itself, that no other
+  game is accepted, and that Stello takes games again afterwards.
 - On Windows, play `8` and `s8` against `ant`: the best move on the board, the graphs, and the status bar with a sensible
   memory figure. Afterwards, click the finished match in the list.
 - On Windows, go through all pages and open Settings, a challenge and a player's details: everything is dark and readable.

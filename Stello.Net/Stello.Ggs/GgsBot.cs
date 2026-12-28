@@ -60,6 +60,11 @@ public sealed class GgsBot : IAsyncDisposable
     // GGS answers a tell at once; an error that comes later is about something else.
     private static readonly TimeSpan UndeliveredTimeout = TimeSpan.FromSeconds(10);
 
+    // While Stello takes part in a tournament: a missed message must not keep it from taking other games afterwards.
+    private static readonly TimeSpan TournamentCheckInterval = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan InvitationTimeout = TimeSpan.FromSeconds(20);
+
     private const int LoginsPerFinger = 20;
 
     private const int TopPlayers = 40;
@@ -120,6 +125,16 @@ public sealed class GgsBot : IAsyncDisposable
     private readonly GgsChatStore _chat;
     private readonly List<(string Target, long Ticks)> _sentChat = [];
 
+    // The tournaments, the ones the user has opened (their schedule and ranking are kept up to date), and the live one
+    // Stello is in. That one is remembered over a lost connection: its games go on without Stello.
+    private readonly GgsTournamentList _tournaments = new();
+    private readonly HashSet<int> _openedTournaments = [];
+    private int? _tournament;
+    private long _tournamentsAsked;
+    private int _tournamentsVersion;
+    private int _askedTournament;
+    private (int Id, string From, long Ticks)? _invitation;
+
     // GGS said the login is not registered, so every game it asks for is unrated.
     private bool _unregistered;
     private string? _learningStatus;
@@ -161,8 +176,8 @@ public sealed class GgsBot : IAsyncDisposable
     /// <summary>The server's list of a player's latest rated matches arrived (Stello's own after every login).</summary>
     public event Action<GgsHistoryMessage>? HistoryReceived;
 
-    /// <summary>A match with Stello started (true) or ended (false).</summary>
-    public event Action<bool>? PlayingChanged;
+    /// <summary><see cref="IsBusy"/> has changed: a match started or ended, or Stello joined or finished a tournament.</summary>
+    public event Action<bool>? BusyChanged;
 
     public GgsStatus Status { get; private set; }
 
@@ -289,6 +304,53 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
+    /// <summary>The tournaments of GGS's tournament director, the newest first.</summary>
+    public IReadOnlyList<GgsTournament> Tournaments
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _tournaments.Tournaments;
+            }
+        }
+    }
+
+    /// <summary>Changes whenever <see cref="Tournaments"/> may have.</summary>
+    public int TournamentsVersion
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _tournamentsVersion;
+            }
+        }
+    }
+
+    /// <summary>When the list of tournaments last arrived; null before that.</summary>
+    public DateTime? TournamentsUpdated { get; private set; }
+
+    /// <summary>The director program is not on GGS at the moment.</summary>
+    public bool IsDirectorMissing { get; private set; }
+
+    /// <summary>Why the last attempt to join or leave a tournament failed, and which one it was.</summary>
+    public (int Id, string Text)? TournamentProblem { get; private set; }
+
+    /// <summary>
+    /// The tournament Stello takes part in, from joining until it is over. The bot takes no other games in that time.
+    /// </summary>
+    public int? CurrentTournament
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _tournament;
+            }
+        }
+    }
+
     /// <summary>
     /// Finished games that will be learned into the book: from the end of their match the bot takes no new games
     /// (<c>open 0</c>, no auto-accept, no stored games, no Accept or Seek) until <see cref="SetLearningStatus"/>(null).
@@ -319,20 +381,8 @@ public sealed class GgsBot : IAsyncDisposable
             _learningStatus = status;
             if (status is null && wasHolding)
             {
-                Note("The opening book is updated; Stello takes new games again.");
-                if (Status == GgsStatus.Ready)
-                {
-                    Enqueue($"tell /os open {OpenValue}");
-                    if (_match is null)
-                    {
-                        ContinueAdjourned();
-                    }
-
-                    foreach (GgsRequestMessage request in _requests.Values.ToList())
-                    {
-                        ConsiderRequest(request);
-                    }
-                }
+                Note(_tournament is null ? "The opening book is updated; Stello takes new games again." : "The opening book is updated.");
+                TakeGamesAgain();
             }
             else if (status is not null && !wasHolding && Status == GgsStatus.Ready)
             {
@@ -353,6 +403,20 @@ public sealed class GgsBot : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>Stello plays a match or takes part in a tournament, where the next match can start at any time.</summary>
+    public bool IsBusy
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return Busy;
+            }
+        }
+    }
+
+    private bool Busy => _match is not null || _tournament is not null;
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
@@ -385,6 +449,12 @@ public sealed class GgsBot : IAsyncDisposable
             {
                 Enqueue("quit");
             }
+        }
+
+        // While waiting to reconnect there is no connection that could tell that it is closed.
+        if (connection is null)
+        {
+            LeaveTournament();
         }
 
         if (connection is not null)
@@ -484,7 +554,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         lock (_lock)
         {
-            if (RefuseWhileLearning())
+            if (RefuseNewGame())
             {
                 return;
             }
@@ -514,7 +584,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         lock (_lock)
         {
-            if (RefuseWhileLearning())
+            if (RefuseNewGame())
             {
                 return;
             }
@@ -546,7 +616,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         lock (_lock)
         {
-            if (Status != GgsStatus.Ready || RefuseWhileLearning())
+            if (Status != GgsStatus.Ready || RefuseNewGame())
             {
                 return;
             }
@@ -690,7 +760,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         lock (_lock)
         {
-            if (Status != GgsStatus.Ready || RefuseWhileLearning())
+            if (Status != GgsStatus.Ready || RefuseNewGame())
             {
                 return;
             }
@@ -715,6 +785,107 @@ public sealed class GgsBot : IAsyncDisposable
                 Enqueue("tell /os stored");
             }
         }
+    }
+
+    /// <summary>Asks the tournament director for its list and for the details of those that are announced or running.</summary>
+    public void RefreshTournaments()
+    {
+        lock (_lock)
+        {
+            if (Status == GgsStatus.Ready)
+            {
+                AskForTournaments();
+            }
+        }
+    }
+
+    /// <summary>Asks for all about a tournament, and from now on keeps its schedule and ranking up to date.</summary>
+    public void OpenTournament(int id)
+    {
+        lock (_lock)
+        {
+            _openedTournaments.Add(id);
+            if (Status != GgsStatus.Ready || _tournaments.Find(id) is not { } tournament)
+            {
+                return;
+            }
+
+            Enqueue($"tell /td finger {id}");
+            // Before the start the director answers these with an error.
+            if (tournament.HasStarted)
+            {
+                Enqueue($"tell /td rankings {id}");
+                Enqueue($"tell /td st {id}");
+            }
+        }
+    }
+
+    /// <summary>Asks how far the matches of the round being played are.</summary>
+    public void RefreshRound(int id)
+    {
+        lock (_lock)
+        {
+            if (Status == GgsStatus.Ready && _tournaments.Find(id) is { State: GgsTournamentState.Running } tournament)
+            {
+                Enqueue($"tell /td sr {id} {tournament.CurrentRound}");
+            }
+        }
+    }
+
+    /// <summary>Why Stello can't join a tournament now, as a sentence, or null.</summary>
+    public string? CheckJoin(GgsTournament tournament)
+    {
+        lock (_lock)
+        {
+            return Status != GgsStatus.Ready
+                ? "Stello is not logged in."
+                : _tournament is { } other && other != tournament.Id
+                    ? $"Stello already takes part in tournament {other}."
+                    : GgsTournamentList.CheckJoin(tournament, !_unregistered);
+        }
+    }
+
+    /// <summary>Joins a tournament. The director's answer changes <see cref="Tournaments"/> or <see cref="TournamentProblem"/>.</summary>
+    public void JoinTournament(int id)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready || _tournaments.Find(id) is not { } tournament)
+            {
+                return;
+            }
+
+            if (CheckJoin(tournament) is { } reason)
+            {
+                TournamentFailed(id, $"Not joining tournament {id}: {reason}");
+            }
+            else
+            {
+                _askedTournament = id;
+                TournamentProblem = null;
+                Enqueue($"tell /td join {id}");
+            }
+        }
+
+        RaiseStateChanged();
+    }
+
+    /// <summary>Leaves a tournament: possible before it starts, and in a Swiss tournament also later.</summary>
+    public void WithdrawTournament(int id)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready)
+            {
+                return;
+            }
+
+            _askedTournament = id;
+            TournamentProblem = null;
+            Enqueue($"tell /td withdraw {id}");
+        }
+
+        RaiseStateChanged();
     }
 
     /// <summary>Ends the running searches now; Stello plays the best moves found so far.</summary>
@@ -830,7 +1001,7 @@ public sealed class GgsBot : IAsyncDisposable
 
     private void OnClosed(IGgsConnection connection, Exception? failure)
     {
-        bool reconnect, wasPlaying;
+        bool reconnect, wasBusy, busy;
         Action[] afterLock;
         lock (_lock)
         {
@@ -839,7 +1010,7 @@ public sealed class GgsBot : IAsyncDisposable
                 return;
             }
 
-            wasPlaying = _match is not null;
+            wasBusy = Busy;
             if (_match is { Rated: false } lost)
             {
                 // GGS ends an unrated match when a player leaves; Stello no longer hears about it.
@@ -870,6 +1041,8 @@ public sealed class GgsBot : IAsyncDisposable
             _adjourned = [];
             PlayersUpdated = null;
             _playersVersion++;
+            _invitation = null;
+            _tournamentsVersion++;
             // Reconnect only a session that was logged in (not a wrong host, port or password).
             reconnect = !_userDisconnected && _settings.AutoReconnect && _wasLoggedIn;
             if (reconnect)
@@ -884,8 +1057,11 @@ public sealed class GgsBot : IAsyncDisposable
             else
             {
                 Status = GgsStatus.Disconnected;
+                _tournament = null;
                 Note(failure is null ? "Disconnected." : $"Disconnected: {failure.Message}", failure is null ? GgsTrafficKind.Note : GgsTrafficKind.Error);
             }
+
+            busy = Busy;
         }
 
         _ = CloseConnectionAsync(connection);
@@ -894,9 +1070,9 @@ public sealed class GgsBot : IAsyncDisposable
             raise();
         }
 
-        if (wasPlaying)
+        if (busy != wasBusy)
         {
-            PlayingChanged?.Invoke(false);
+            BusyChanged?.Invoke(busy);
         }
 
         RaiseStateChanged();
@@ -939,7 +1115,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         RaiseTraffic(GgsTrafficKind.Received, message.ToString());
         var finished = new List<GgsGameRecord>();
-        bool changed, wasPlaying, playing;
+        bool changed, wasBusy, busy;
         Action[] afterLock;
         lock (_lock)
         {
@@ -948,14 +1124,14 @@ public sealed class GgsBot : IAsyncDisposable
                 return;
             }
 
-            wasPlaying = _match is not null;
+            wasBusy = Busy;
             changed = Handle(message, finished);
             if (_refresh is null)
             {
                 _players.Save();
             }
 
-            playing = _match is not null;
+            busy = Busy;
             afterLock = TakeAfterLock();
         }
 
@@ -969,9 +1145,9 @@ public sealed class GgsBot : IAsyncDisposable
             raise();
         }
 
-        if (playing != wasPlaying)
+        if (busy != wasBusy)
         {
-            PlayingChanged?.Invoke(playing);
+            BusyChanged?.Invoke(busy);
         }
 
         if (changed || finished.Count > 0)
@@ -1037,8 +1213,23 @@ public sealed class GgsBot : IAsyncDisposable
             case GgsGameEndMessage end:
                 return HandleGameEnd(end);
 
+            case GgsDirectorMessage director when Status == GgsStatus.Ready:
+                HandleDirector(director);
+                return true;
+
+            case GgsUndeliveredMessage { Target: GgsTournamentList.Director } when Status == GgsStatus.Ready:
+                IsDirectorMissing = true;
+                _tournaments.Interrupt();
+                UpdateTournament();
+                return true;
+
             case GgsChatMessage chat when Status == GgsStatus.Ready:
                 _chat.Add(new GgsChatLine(_time.GetUtcNow().UtcDateTime, chat.Channel ?? chat.From, chat.From, chat.Text));
+                if (chat.Channel is null)
+                {
+                    HandleInvitation(chat);
+                }
+
                 return true;
 
             case GgsUndeliveredMessage undelivered:
@@ -1120,10 +1311,12 @@ public sealed class GgsBot : IAsyncDisposable
         Enqueue("bell -t -tc -tg -n -nc -ng -ni -nn");
         Enqueue("verbose -news -faq -help -ack");
         SendChannelSetup();
+        Enqueue($"chann + {GgsTournamentList.Channel}");
         SendServiceSetup();
         _adjournedByHand = false;
         Enqueue("tell /os stored");
         Enqueue("tell /os history");
+        AskForTournaments();
         _keepAlive?.Dispose();
         _keepAlive = _time.CreateTimer(_ => KeepAlive(), null, _settings.KeepAliveInterval, _settings.KeepAliveInterval);
     }
@@ -1489,10 +1682,258 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
-    private int OpenValue => _match is null && _learningStatus is null ? Math.Max(0, _settings.Open) : 0;
+    // ---- tournaments ------------------------------------------------------------------------------------------
 
-    private bool RefuseWhileLearning()
+    private void AskForTournaments()
     {
+        _tournamentsAsked = _time.GetTimestamp();
+        Enqueue("tell /td tourneys");
+    }
+
+    private void HandleDirector(GgsDirectorMessage message)
+    {
+        DateTime now = _time.GetUtcNow().UtcDateTime;
+        if (_tournaments.Apply(message, now) is not { } news)
+        {
+            return;
+        }
+
+        IsDirectorMissing = false;
+        _tournamentsVersion++;
+        if (news.Error is not null)
+        {
+            HandleDirectorError(news.Command!, news.Error, now);
+        }
+        else if (news.Command == "tourneys")
+        {
+            TournamentsUpdated = now;
+            // The list doesn't tell who takes part, and the director doesn't announce who left.
+            foreach (GgsTournament tournament in _tournaments.Tournaments)
+            {
+                if (tournament.IsLive)
+                {
+                    Enqueue($"tell /td finger {tournament.Id}");
+                }
+
+                if (_openedTournaments.Contains(tournament.Id) && tournament.HasStarted && tournament.MissesResults)
+                {
+                    Enqueue($"tell /td rankings {tournament.Id}");
+                    Enqueue($"tell /td st {tournament.Id}");
+                }
+            }
+        }
+        else if (news.Id is { } id && _tournaments.Find(id) is { } changed)
+        {
+            bool opened = _openedTournaments.Contains(id);
+            if (changed.Type.Length == 0 || news.IsOver)
+            {
+                // Announcements and news don't give the type; the list also tells the winner.
+                AskForTournaments();
+            }
+
+            if (news.Started is { } round && opened && !changed.Pairings.Any(p => p.Round == round))
+            {
+                // The schedule of a round robin is made when it starts, that of a Swiss tournament round by round.
+                Enqueue($"tell /td finger {id}");
+                Enqueue(round == 1 && changed.IsSwiss == false ? $"tell /td st {id}" : $"tell /td sr {id} {round}");
+            }
+
+            if (news.Ended is not null && opened)
+            {
+                Enqueue($"tell /td rankings {id}");
+            }
+        }
+
+        UpdateTournament();
+        ConsiderInvitation(news);
+    }
+
+    private void HandleDirectorError(string command, string error, DateTime now)
+    {
+        if (command == "tourneys")
+        {
+            // "no tournaments have been scheduled"
+            _tournaments.Clear();
+            TournamentsUpdated = now;
+        }
+        else if (command is "join" or "withdraw" && _askedTournament > 0)
+        {
+            TournamentFailed(_askedTournament, GgsTournamentList.Explain(error));
+            _askedTournament = 0;
+            AskForTournaments();
+        }
+    }
+
+    private void TournamentFailed(int id, string text)
+    {
+        TournamentProblem = (id, text);
+        Note(text, GgsTrafficKind.Error);
+    }
+
+    /// <summary>Starts or ends the time in which Stello takes no other games.</summary>
+    private void UpdateTournament()
+    {
+        // The tournament Stello is already in comes first, should it be in two.
+        GgsTournament? current = _tournaments.Tournaments.Where(t => t.IsLive && t.Includes(_settings.Login)).OrderBy(t => t.Id == _tournament ? 0 : 1).ThenBy(t => t.Id).FirstOrDefault();
+        if (current?.Id == _tournament)
+        {
+            return;
+        }
+
+        int? before = _tournament;
+        _tournament = current?.Id;
+        if (current is not null)
+        {
+            _openedTournaments.Add(current.Id);
+            RestoreMatch();
+            Note($"Stello takes part in tournament {current.Id}; it takes no other games until the tournament is over.");
+            if (_match is { IsTournament: false })
+            {
+                Note($"The match that is running may still go on when the first round of tournament {current.Id} starts.", GgsTrafficKind.Error);
+            }
+
+            Enqueue($"tell /os open {OpenValue}");
+            return;
+        }
+
+        string end = _tournaments.Find(before!.Value)?.State switch
+        {
+            GgsTournamentState.Over => "is over",
+            GgsTournamentState.Announced or GgsTournamentState.Running or GgsTournamentState.Break => "goes on without Stello",
+            GgsTournamentState.Interrupted => "is interrupted",
+            _ => "is cancelled",
+        };
+        Note($"Tournament {before} {end}; Stello takes other games again{(_learningStatus is null ? "" : " when the opening book is updated")}.");
+        TakeGamesAgain();
+    }
+
+    /// <summary>
+    /// A tournament match goes on while Stello is away. At the next login GGS sends its board again, but not that the match
+    /// has started.
+    /// </summary>
+    private void RestoreMatch()
+    {
+        if (_match is null && _tournament is not null && _games.Values.FirstOrDefault(g => !g.IsOver) is { Sides: [var first, var second], Type: { } type } game)
+        {
+            _match = new GgsMatchMessage(true, GgsParser.MatchIdOf(game.Id), first.Player, second.Player, type, Rated: true, null) { IsTournament = true };
+            Note($"Stello is back in match {_match.Id}: {first.Player.Name} vs {second.Player.Name}.");
+        }
+    }
+
+    private void LeaveTournament()
+    {
+        lock (_lock)
+        {
+            if (_tournament is null)
+            {
+                return;
+            }
+
+            _tournament = null;
+        }
+
+        BusyChanged?.Invoke(false);
+    }
+
+    /// <summary>A tournament's director asks Stello to join, by sending it the command. Only the number in it is used.</summary>
+    private void HandleInvitation(GgsChatMessage chat)
+    {
+        if (GgsTournamentList.ParseInvitation(chat.Text) is not { } id)
+        {
+            return;
+        }
+
+        if (!_settings.AcceptInvitations)
+        {
+            Note($"{chat.From} invites Stello to tournament {id}. You can join it under Tournaments.");
+            return;
+        }
+
+        if (_invitation is { } pending && _time.GetElapsedTime(pending.Ticks) < InvitationTimeout)
+        {
+            return;
+        }
+
+        // Decided when the director program has told about the tournament.
+        _invitation = (id, chat.From, _time.GetTimestamp());
+        AskForTournaments();
+    }
+
+    private void ConsiderInvitation(GgsDirectorNews news)
+    {
+        if (_invitation is not { } invitation)
+        {
+            return;
+        }
+
+        GgsTournament? tournament = _tournaments.Find(invitation.Id);
+        bool listed = news.Command == "tourneys" && tournament is not { IsLive: true };
+        if (_time.GetElapsedTime(invitation.Ticks) > InvitationTimeout)
+        {
+            _invitation = null;
+            return;
+        }
+
+        if (!listed && (news.Command != "finger" || news.Id != invitation.Id))
+        {
+            return;
+        }
+
+        _invitation = null;
+        string? reason = tournament is null
+            ? "there is no such tournament"
+            : tournament.Director != invitation.From
+                ? $"{invitation.From} is not its director"
+                : tournament.Id == _tournament
+                    ? "Stello already takes part"
+                    : CheckJoin(tournament) ?? GgsAcceptPolicy.CheckTournament(tournament, _settings);
+        if (reason is not null)
+        {
+            Note($"Not joining tournament {invitation.Id}, to which {invitation.From} invites Stello: {reason.TrimEnd('.')}.");
+            return;
+        }
+
+        Note($"Joining tournament {invitation.Id}, to which its director {invitation.From} invites Stello.");
+        _askedTournament = invitation.Id;
+        TournamentProblem = null;
+        Enqueue($"tell /td join {invitation.Id}");
+    }
+
+    // ---- requests and matches ---------------------------------------------------------------------------------
+
+    private int OpenValue => _match is null && _learningStatus is null && _tournament is null ? Math.Max(0, _settings.Open) : 0;
+
+    /// <summary>What kept Stello from taking games is over: tells GGS, and considers the requests that are still open.</summary>
+    private void TakeGamesAgain()
+    {
+        if (Status != GgsStatus.Ready)
+        {
+            return;
+        }
+
+        Enqueue($"tell /os open {OpenValue}");
+        if (_match is null)
+        {
+            ContinueAdjourned();
+        }
+
+        if (_tournament is null && _learningStatus is null)
+        {
+            foreach (GgsRequestMessage request in _requests.Values.ToList())
+            {
+                ConsiderRequest(request);
+            }
+        }
+    }
+
+    private bool RefuseNewGame()
+    {
+        if (_tournament is { } tournament)
+        {
+            Note($"Stello takes part in tournament {tournament}; other games wait until it is over.", GgsTrafficKind.Error);
+            return true;
+        }
+
         if (_learningStatus is null)
         {
             return false;
@@ -1504,7 +1945,7 @@ public sealed class GgsBot : IAsyncDisposable
 
     private void ContinueAdjourned()
     {
-        if (_settings.ResumeAutomatically && !_adjournedByHand && _settings.Open > 0)
+        if (_settings.ResumeAutomatically && !_adjournedByHand && _settings.Open > 0 && _tournament is null)
         {
             Enqueue("tell /os continue");
         }
@@ -1529,6 +1970,11 @@ public sealed class GgsBot : IAsyncDisposable
             {
                 ContinueAdjourned();
             }
+
+            if (_tournament is not null && _time.GetElapsedTime(_tournamentsAsked) >= TournamentCheckInterval)
+            {
+                AskForTournaments();
+            }
         }
     }
 
@@ -1552,7 +1998,7 @@ public sealed class GgsBot : IAsyncDisposable
             _matchClocks = request is null || request.Challenger.Name == request.Opponent!.Name
                 ? null
                 : new() { [request.Challenger.Name] = request.ChallengerClock, [request.Opponent.Name] = request.OpponentClock };
-            Note($"Match {match.Id} started: {match.First.Name} vs {match.Second.Name}, {match.Type}{(match.Rated ? ", rated" : "")}.");
+            Note($"Match {match.Id} started: {match.First.Name} vs {match.Second.Name}, {match.Type}{(match.IsTournament ? ", tournament" : "")}{(match.Rated ? ", rated" : "")}.");
             Enqueue("tell /os open 0");
             return true;
         }
@@ -1581,7 +2027,10 @@ public sealed class GgsBot : IAsyncDisposable
         if (_learningStatus is null && _settings.LearnFromGames && HoldsForLearning is { } holds && finished.Exists(holds))
         {
             _learningStatus = "Learning the finished games";
-            Note("Stello takes no new games until the finished games are learned into its opening book.");
+            if (_tournament is null)
+            {
+                Note("Stello takes no new games until the finished games are learned into its opening book.");
+            }
         }
 
         Note(match.Result is double r
@@ -1738,16 +2187,19 @@ public sealed class GgsBot : IAsyncDisposable
             return;
         }
 
-        if (_learningStatus is not null)
+        if (_learningStatus is not null || _tournament is not null)
         {
             // GGS refuses requests to Stello while it is closed (open 0); one that came in anyway is declined.
             if (direct)
             {
-                Note($"Declining {request.Id} from {request.Challenger.Name}: Stello is updating its opening book.");
+                Note($"Declining {request.Id} from {request.Challenger.Name}: Stello {(_tournament is null ? "is updating its opening book" : "takes part in a tournament")}.");
                 Enqueue($"tell /os decline {request.Id}");
                 if (_settings.ExplainDeclines)
                 {
-                    Tell(request.Challenger.Name, "I'm updating my opening book; please ask again in a few minutes", automatic: true);
+                    Tell(
+                        request.Challenger.Name,
+                        _tournament is null ? "I'm updating my opening book; please ask again in a few minutes" : "I'm playing in a tournament; please ask again when it is over",
+                        automatic: true);
                 }
             }
 
@@ -1843,6 +2295,7 @@ public sealed class GgsBot : IAsyncDisposable
             game.IsOver = true;
         }
 
+        RestoreMatch();
         Act(game);
         return true;
     }

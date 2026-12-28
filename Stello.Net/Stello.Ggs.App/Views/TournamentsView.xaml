@@ -1,0 +1,324 @@
+<UserControl x:Class="Stello.Ggs.App.Views.TournamentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels">
+    <UserControl.Resources>
+        <CollectionViewSource x:Key="GroupedItems" Source="{Binding Items}" IsLiveGroupingRequested="True">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Group" />
+            </CollectionViewSource.GroupDescriptions>
+            <CollectionViewSource.LiveGroupingProperties>
+                <s:String xmlns:s="clr-namespace:System;assembly=System.Runtime">Group</s:String>
+            </CollectionViewSource.LiveGroupingProperties>
+        </CollectionViewSource>
+
+        <!-- Text that can be clicked. -->
+        <Style x:Key="PlainButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Back" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- What a player scored against one other: used by the columns that the code adds for the players. -->
+        <DataTemplate x:Key="CrossCell" DataType="vm:CrossCell">
+            <Border x:Name="Back" Background="Transparent" Margin="1" CornerRadius="3" MinHeight="26" ToolTip="{Binding Hint}">
+                <Button x:Name="Value" Style="{StaticResource PlainButton}" Content="{Binding Text}"
+                        Command="{Binding DataContext.ShowCellCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsGood}" Value="True">
+                    <Setter TargetName="Back" Property="Background" Value="{StaticResource WonBackground}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsBad}" Value="True">
+                    <Setter TargetName="Back" Property="Background" Value="{StaticResource LostBackground}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Games}" Value="0">
+                    <Setter TargetName="Value" Property="Visibility" Value="Hidden" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelf}" Value="True">
+                    <Setter TargetName="Back" Property="Background" Value="{StaticResource PanelBorder}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <Style x:Key="CrossCellStyle" TargetType="DataGridCell">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CrossHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <!-- The theme's own header keeps room for a sort arrow, which cuts the names off. -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridColumnHeader">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StelloRow" TargetType="DataGridRow" BasedOn="{StaticResource TableRow}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsStello}" Value="True">
+                    <Setter Property="FontWeight" Value="Bold" />
+                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                </DataTrigger>
+                <!-- The accent colour is hard to read on a selected row. -->
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="Numbers" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Refresh" VerticalAlignment="Center" Command="{Binding RefreshCommand}" ToolTip="Ask GGS for the tournaments, tables and results again" />
+                <TextBlock Text="Tournaments" Style="{StaticResource PageTitle}" />
+            </DockPanel>
+        </Border>
+
+        <!-- The tournaments. -->
+        <Border DockPanel.Dock="Left" Width="230" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
+            <ListBox ItemsSource="{Binding Source={StaticResource GroupedItems}}" SelectedItem="{Binding Selected}" IsSynchronizedWithCurrentItem="False"
+                     BorderThickness="0" Background="Transparent" Padding="4" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="10,10,0,4" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListBox.GroupStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="vm:TournamentItem">
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition />
+                                <RowDefinition />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" />
+                            <Border Grid.Column="1" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="4" Padding="5,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="Type" Text="{Binding Type}" FontSize="11" Foreground="{StaticResource Muted}" />
+                            </Border>
+                            <TextBlock x:Name="Text" Grid.Row="1" Text="{Binding Text}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="joined" Foreground="{StaticResource Good}" FontSize="11" FontWeight="SemiBold" Margin="6,4,0,0" HorizontalAlignment="Right"
+                                       Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}" />
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <!-- Grey is hard to read on the colour of the selected line. -->
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                <Setter TargetName="Type" Property="Foreground" Value="{StaticResource Ink}" />
+                                <Setter TargetName="Text" Property="Foreground" Value="{StaticResource Ink}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <Grid>
+            <TextBlock Text="{Binding EmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="380" Foreground="{StaticResource Muted}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasTournament}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <DockPanel Visibility="{Binding HasTournament, Converter={StaticResource BoolToVisibility}}">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="16,12,16,0">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0">
+                            <Button Content="Join" MinWidth="86" Command="{Binding JoinCommand}" ToolTip="{Binding JoinHint}" ToolTipService.ShowOnDisabled="True"
+                                    Visibility="{Binding OffersJoin, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Content="Withdraw" MinWidth="86" Command="{Binding WithdrawCommand}" ToolTip="{Binding JoinHint}" ToolTipService.ShowOnDisabled="True">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Selected.IsJoined}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </Grid>
+                        <StackPanel>
+                            <TextBlock TextWrapping="Wrap"><Run Text="{Binding Selected.Title, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{Binding StateText, Mode=OneWay}" Foreground="{StaticResource Accent}" /></TextBlock>
+                            <TextBlock Text="{Binding RulesText}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0" />
+                            <DockPanel Margin="0,8,0,0">
+                                <ProgressBar DockPanel.Dock="Left" Value="{Binding Progress, Mode=OneWay}" Maximum="100" Style="{StaticResource FigureBar}" Width="140" Margin="0,0,10,0"
+                                             Visibility="{Binding HasStarted, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock Text="{Binding RoundText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding HoldText}" TextWrapping="Wrap" Foreground="{StaticResource Warning}" Margin="0,6,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HoldText}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" Foreground="{StaticResource Error}" Margin="0,6,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Problem}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Before the start: who takes part. -->
+                <DockPanel Margin="16,12,16,0">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasStarted}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
+                    <TextBlock DockPanel.Dock="Bottom" Text="Double-click a player for details. The rating is the one for this type of game." Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,10" />
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Entrants}" RowStyle="{StaticResource StelloRow}" MouseDoubleClick="OnDoubleClick" MaxWidth="520" HorizontalAlignment="Left">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Player" MinWidth="200" Binding="{Binding Login, Mode=OneWay}" />
+                                <DataGridTextColumn Header="Rating" MinWidth="120" Binding="{Binding RatingText, Mode=OneWay}" SortMemberPath="Rating" />
+                                <DataGridTextColumn Header="" MinWidth="120" Binding="{Binding OnlineText, Mode=OneWay}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Nobody has joined yet." Foreground="{StaticResource Muted}" Margin="9,40,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Entrants.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </DockPanel>
+
+                <!-- From the start on: the crosstable, or the games. -->
+                <DockPanel Margin="16,10,16,0" Visibility="{Binding HasStarted, Converter={StaticResource BoolToVisibility}}">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Height="34">
+                        <RadioButton GroupName="TournamentPart" Content="Crosstable" Style="{StaticResource Choice}" IsChecked="{Binding ShowsGames, Converter={StaticResource Not}}" VerticalAlignment="Center" />
+                        <RadioButton GroupName="TournamentPart" Content="Games" Style="{StaticResource Choice}" IsChecked="{Binding ShowsGames}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="12,0,0,0" Visibility="{Binding ShowsGames, Converter={StaticResource BoolToVisibility}}">
+                            <ComboBox ItemsSource="{Binding Rounds}" SelectedItem="{Binding Round}" Width="108" ToolTip="Show only this round" />
+                            <ComboBox ItemsSource="{Binding Players}" SelectedItem="{Binding Player}" Width="112" Margin="6,0,0,0" ToolTip="Show only this player's games" />
+                            <TextBlock Text="against" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="6,0" />
+                            <ComboBox ItemsSource="{Binding Players}" SelectedItem="{Binding Opponent}" Width="112" ToolTip="Show only the games against this player" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <DockPanel Visibility="{Binding ShowsGames, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding GamesSummary}" FontWeight="SemiBold" Margin="9,0,0,8">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding GamesSummary}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock DockPanel.Dock="Bottom" Text="Results in discs from Black's side. A synchro match counts as one game: both games are played at once, and the result is their average." TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,10" />
+                        <DataGrid ItemsSource="{Binding Games}" RowStyle="{StaticResource StelloRow}" MaxWidth="640" HorizontalAlignment="Left">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Round" MinWidth="80" Binding="{Binding Round, Mode=OneWay}" />
+                                <DataGridTextColumn Header="Black" MinWidth="130" Binding="{Binding Black, Mode=OneWay}" />
+                                <DataGridTextColumn Header="White" MinWidth="130" Binding="{Binding White, Mode=OneWay}" />
+                                <DataGridTextColumn Header="Result" MinWidth="110" Binding="{Binding ResultText, Mode=OneWay}" SortMemberPath="Result" />
+                                <DataGridTextColumn Header="Winner" MinWidth="130" Binding="{Binding Winner, Mode=OneWay}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowsGames}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <TextBlock DockPanel.Dock="Bottom" Text="Each square is what the player in the row scored against the player in the column. Click it for the games, or a name for all games of a player."
+                                   TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,10" />
+                        <DataGrid x:Name="CrossTable" ItemsSource="{Binding Table}" RowStyle="{StaticResource StelloRow}" FrozenColumnCount="5" CanUserSortColumns="False" CanUserReorderColumns="False"
+                                  MouseDoubleClick="OnDoubleClick" HorizontalAlignment="Left">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" MinWidth="34" Binding="{Binding Rank, Mode=OneWay}" ElementStyle="{StaticResource Numbers}" />
+                                <DataGridTemplateColumn Header="Player" MinWidth="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource PlainButton}" HorizontalContentAlignment="Left" HorizontalAlignment="Left" CommandParameter="{Binding}" ToolTip="Show this player's games"
+                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridRow}}"
+                                                    Command="{Binding DataContext.ShowPlayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Content="{Binding Login}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Points" MinWidth="62" Binding="{Binding PointsText, Mode=OneWay}" ElementStyle="{StaticResource Numbers}" />
+                                <DataGridTextColumn Header="W–D–L" MinWidth="84" Binding="{Binding WonText, Mode=OneWay}" ElementStyle="{StaticResource Numbers}" />
+                                <DataGridTextColumn Header="Discs" MinWidth="62" Binding="{Binding DiscsText, Mode=OneWay}" ElementStyle="{StaticResource Numbers}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </DockPanel>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

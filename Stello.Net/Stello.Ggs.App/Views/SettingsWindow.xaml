@@ -112,6 +112,8 @@
                     <CheckBox Content="Komi games" IsChecked="{Binding AcceptKomi}" ToolTip="{x:Static vm:GameTypeHelp.Komi}" />
                     <CheckBox Content="Random-start games" IsChecked="{Binding AcceptRandom}" ToolTip="{x:Static vm:GameTypeHelp.Random}" />
                     <CheckBox Content="Continue adjourned games automatically" IsChecked="{Binding ResumeAutomatically}" ToolTip="{x:Static vm:GameTypeHelp.Stored}" />
+                    <CheckBox Content="Accept tournament invitations" IsChecked="{Binding AcceptInvitations}"
+                              ToolTip="Join a tournament when its director sends Stello the command to join, and its games fit the rules here. Stello takes no other games until the tournament is over. Tournament games are rated, so the login must be registered." />
                     <TextBlock Text="8×8 only; anti games are always declined." Foreground="{StaticResource Muted}" ToolTip="{x:Static vm:GameTypeHelp.Anti}" />
                 </StackPanel>
             </Grid>

@@ -9,7 +9,7 @@ public class NavigationTests
     {
         var settings = new GgsSettings();
         ChatViewModel opened = chat = new ChatViewModel(() => h.Bot, () => h.Chat, () => settings);
-        var navigation = new NavigationViewModel(() => h.Bot, chat);
+        var navigation = new NavigationViewModel(() => h.Bot, chat, new TournamentsViewModel(() => h.Bot));
         h.Bot.StateChanged += () =>
         {
             opened.Update();
@@ -25,7 +25,7 @@ public class NavigationTests
     {
         await using var h = new BotHarness();
         NavigationViewModel navigation = Open(h, out _);
-        Assert.Equal(["GGS: Games Lobby Players Results Chat Console", "FlipSight: My bots"],
+        Assert.Equal(["GGS: Games Lobby Players Tournaments Results Chat Console", "FlipSight: My bots"],
             navigation.Sections.Select(s => $"{s.Title}: {string.Join(' ', s.Items.Select(i => i.Title))}"));
         NavigationSection ggs = navigation.Sections[0];
         Assert.Equal(SectionState.Off, ggs.State);

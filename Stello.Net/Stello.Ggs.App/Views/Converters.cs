@@ -31,6 +31,14 @@ public sealed class WindowHeight : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>True for false: for the other one of two radio buttons.</summary>
+public sealed class Not : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is false;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is false;
+}
+
 /// <summary>Ties a radio button to one value of an enum.</summary>
 public sealed class EnumMatch : IValueConverter
 {

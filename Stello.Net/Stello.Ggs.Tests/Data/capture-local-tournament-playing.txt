@@ -1,0 +1,172 @@
+   0.509 << 
+   0.509 << .chat /td: 
+   0.509 << |---------------- /td --------------
+   0.509 << |tournament 2 starting in 1 minutes
+   0.509 << |(8x8  Reversi clock: 1:00//0:20, 3 rounds swiss)
+   0.509 << |to play: tell /td join 2
+   0.509 << |for tournament messages: chann + .tourney
+   0.509 << |---------------- /td --------------
+   0.509 << READY
+   1.314 << 
+   1.314 << .tourney /td: join: delta joins tournament 2
+   1.314 << READY
+   1.461 << 
+   1.461 << .tourney /td: join: echo joins tournament 2
+   1.461 << READY
+   1.610 >> tell /td join 2
+   1.610 << READY
+   1.612 << 
+   1.612 << .tourney /td: join: stello joins tournament 2
+   1.612 << READY
+   1.612 << 
+   1.612 << /td: join: stello joins tournament 2
+   1.612 << READY
+   1.963 << 
+   1.963 << .chat /td: 
+   1.963 << |---------------- /td --------------
+   1.963 << |tournament 3 starting in 1 minutes
+   1.963 << |(10x10  Reversi clock: 1:00//0:20, 5 rounds rrobin)
+   1.963 << |to play: tell /td join 3
+   1.963 << |for tournament messages: chann + .tourney
+   1.963 << |---------------- /td --------------
+   1.963 << READY
+   1.964 << 
+   1.964 << .tourney /td: join: echo joins tournament 2
+   1.964 << READY
+   2.265 << 
+   2.265 << .tourney /td: join: delta joins tournament 3
+   2.265 << READY
+   2.465 << 
+   2.465 << .tourney /td: tournament 2 is closed (joining the tournament is not possible)
+   2.465 << READY
+   2.866 << 
+   2.866 << .tourney /td: tournament 2 is open (joining the tournament is possible)
+   2.866 << READY
+   2.869 << 
+   2.869 << .tourney /td: tournament 2 stopped (new rounds will not start until the director unstops the tournament)
+   2.869 << READY
+   3.266 << 
+   3.266 << .tourney /td: tournament 2 unstopped
+   3.266 << READY
+  50.316 << 
+  50.316 << .tourney /td: tournament 1 starts in  0:10
+  50.317 << READY
+  50.317 << 
+  50.317 << .tourney /td: tournament 2 starts in  0:10
+  50.317 << READY
+  61.004 << 
+  61.004 << .tourney /td: starting round 1 of tournament 1
+  61.004 << READY
+  61.006 << 
+  61.006 << .tourney /td: starting round 1 of tournament 2
+  61.006 << READY
+  61.006 << 
+  61.006 << .tourney /td: tournament 3 starts in  0:10
+  61.006 << READY
+  62.986 << 
+  62.986 << .tourney /td: ending round 1 of tournament 1
+  62.986 << |
+  62.986 << |round   1:
+  62.986 << |  1.1     alpha rests
+  62.986 << |  1.2     bravo  charlie    +4.0
+  62.986 << READY
+  62.986 << 
+  62.986 << .tourney /td: tournament 1 round 2 starts in  0:00
+  62.986 << READY
+  63.736 << 
+  63.736 << .tourney /td: ending round 1 of tournament 2
+  63.736 << |
+  63.736 << |round   1:
+  63.736 << |  1.1      echo    delta   +24.0
+  63.736 << |  1.2    stello rests
+  63.736 << READY
+  63.736 << 
+  63.736 << .tourney /td: tournament 2 round 2 starts in  0:00
+  63.736 << READY
+  70.270 << 
+  70.270 << .tourney /td: starting round 2 of tournament 1
+  70.270 << READY
+  70.272 << 
+  70.272 << .tourney /td: starting round 2 of tournament 2
+  70.272 << READY
+  70.272 << 
+  70.272 << .tourney /td: tournament 3 is cancelled
+  70.272 << READY
+  70.311 << 
+  70.311 << /os: + match .3 1720 stello 2027 echo 8b T
+  70.312 << READY
+  72.295 << 
+  72.295 << .tourney /td: ending round 2 of tournament 1
+  72.295 << |
+  72.295 << |round   2:
+  72.295 << |  2.1     bravo rests
+  72.295 << |  2.2   charlie    alpha   +10.0
+  72.295 << READY
+  72.295 << 
+  72.295 << .tourney /td: tournament 1 round 3 starts in  0:00
+  72.295 << READY
+  72.956 << 
+  72.956 << /os: rating_update .3
+  72.956 << |stello   1720.00 @ 350.00  +550.92 -> 2270.92 @ 299.10
+  72.956 << |echo     2027.35 @ 290.23  -374.61 -> 1652.74 @ 262.31
+  72.956 << READY
+  72.956 << 
+  72.956 << /os: - match .3 2271 stello 1653 echo 8b T +10.00  .3
+  72.956 << READY
+  72.999 << 
+  72.999 << .tourney /td: ending round 2 of tournament 2
+  72.999 << |
+  72.999 << |round   2:
+  72.999 << |  2.1    stello     echo   +10.0
+  72.999 << |  2.2     delta rests
+  72.999 << READY
+  72.999 << 
+  72.999 << .tourney /td: tournament 2 round 3 starts in  0:00
+  72.999 << READY
+  81.013 << 
+  81.013 << .tourney /td: starting round 3 of tournament 1
+  81.013 << READY
+  81.015 << 
+  81.015 << .tourney /td: starting round 3 of tournament 2
+  81.015 << READY
+  81.056 << 
+  81.056 << /os: + match .5 1413 delta 2271 stello 8b T
+  81.056 << READY
+  82.991 << 
+  82.991 << .tourney /td: ending round 3 of tournament 1
+  82.991 << |
+  82.991 << |round   3:
+  82.991 << |  3.1   charlie rests
+  82.991 << |  3.2     alpha    bravo   -17.0
+  82.991 << READY
+  82.991 << 
+  82.991 << .tourney /td: tournament 1 is over. 
+  82.991 << |tell /td r 1 for final rankings, or
+  82.991 << |tell /td st 1 for game-by-game results
+  82.991 << READY
+  82.991 << 
+  82.991 << .chat /td: Congratulations to bravo, winner of tournament 1
+  82.991 << READY
+  83.696 << 
+  83.696 << /os: rating_update .5
+  83.696 << |delta    1412.65 @ 290.23    +5.04 -> 1417.70 @ 284.78
+  83.696 << |stello   2270.92 @ 299.10    -6.37 -> 2264.55 @ 293.26
+  83.696 << READY
+  83.696 << 
+  83.696 << /os: - match .5 1418 delta 2265 stello 8b T -18.00  .5
+  83.696 << READY
+  83.700 << 
+  83.700 << .tourney /td: ending round 3 of tournament 2
+  83.700 << |
+  83.700 << |round   3:
+  83.700 << |  3.1     delta   stello   -18.0
+  83.700 << |  3.2      echo rests
+  83.700 << READY
+  83.700 << 
+  83.700 << .tourney /td: tournament 2 is over. 
+  83.700 << |tell /td r 2 for final rankings, or
+  83.700 << |tell /td st 2 for game-by-game results
+  83.700 << READY
+  83.700 << 
+  83.700 << .chat /td: Congratulations to stello, winner of tournament 2
+  83.700 << READY

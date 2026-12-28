@@ -97,13 +97,18 @@
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="{Binding Opponent}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
                                 <Border Grid.Column="1" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="4" Padding="5,0" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                    <TextBlock Text="{Binding Type}" FontSize="11" Foreground="{StaticResource Muted}" />
+                                    <TextBlock x:Name="Type" Text="{Binding Type}" FontSize="11" Foreground="{StaticResource Muted}" />
                                 </Border>
-                                <TextBlock Grid.Row="1" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,4,0,0"><Run Text="{Binding TimeText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding StateText, Mode=OneWay}" /></TextBlock>
+                                <TextBlock x:Name="State" Grid.Row="1" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,4,0,0"><Run Text="{Binding TimeText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding StateText, Mode=OneWay}" /></TextBlock>
                                 <TextBlock x:Name="Value" Grid.Row="1" Grid.Column="1" Text="{Binding ValueText}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="6,3,0,0"
                                            ToolTip="In discs from Stello's side: the result, or the latest evaluation while the match runs. For a synchro match, the average of its two games." />
                             </Grid>
                             <DataTemplate.Triggers>
+                                <!-- Grey is hard to read on the colour of the selected line. -->
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="Type" Property="Foreground" Value="{StaticResource Ink}" />
+                                    <Setter TargetName="State" Property="Foreground" Value="{StaticResource Ink}" />
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding IsGood}" Value="True">
                                     <Setter TargetName="Value" Property="Foreground" Value="{StaticResource Good}" />
                                 </DataTrigger>

@@ -9,6 +9,7 @@ public enum AppPage
     Games,
     Lobby,
     Players,
+    Tournaments,
     Results,
     Chat,
     Console,
@@ -61,17 +62,20 @@ public sealed partial class NavigationViewModel : ObservableObject
 {
     private readonly Func<GgsBot?> _bot;
     private readonly ChatViewModel _chat;
+    private readonly TournamentsViewModel _tournaments;
     private readonly NavigationSection _ggs;
     private string? _shownMatch;
 
-    public NavigationViewModel(Func<GgsBot?> bot, ChatViewModel chat)
+    public NavigationViewModel(Func<GgsBot?> bot, ChatViewModel chat, TournamentsViewModel tournaments)
     {
         _bot = bot;
         _chat = chat;
+        _tournaments = tournaments;
         _ggs = new NavigationSection("GGS",
             new NavigationItem(AppPage.Games, "Games") { IsSelected = true },
             new NavigationItem(AppPage.Lobby, "Lobby"),
             new NavigationItem(AppPage.Players, "Players"),
+            new NavigationItem(AppPage.Tournaments, "Tournaments"),
             new NavigationItem(AppPage.Results, "Results"),
             new NavigationItem(AppPage.Chat, "Chat"),
             new NavigationItem(AppPage.Console, "Console"));
@@ -117,7 +121,8 @@ public sealed partial class NavigationViewModel : ObservableObject
         };
 
         string? match = bot?.CurrentMatch?.Id;
-        if (match is not null && match != _shownMatch)
+        // Not from the page of the tournament the match belongs to: there would be a jump in every round.
+        if (match is not null && match != _shownMatch && !(bot!.CurrentMatch is { IsTournament: true } && Current == AppPage.Tournaments))
         {
             Current = AppPage.Games;
         }
@@ -125,6 +130,7 @@ public sealed partial class NavigationViewModel : ObservableObject
         _shownMatch = match;
         this[AppPage.Games].Count = match is null ? 0 : 1;
         this[AppPage.Lobby].Count = bot?.Requests.Count(r => r.Challenger.Name != bot.Login) ?? 0;
+        this[AppPage.Tournaments].Count = _tournaments.OpenCount;
         this[AppPage.Chat].Count = _chat.Unread;
     }
 
@@ -146,5 +152,6 @@ public sealed partial class NavigationViewModel : ObservableObject
         }
 
         _chat.IsShown = value == AppPage.Chat;
+        _tournaments.IsShown = value == AppPage.Tournaments;
     }
 }

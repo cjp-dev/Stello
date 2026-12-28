@@ -141,7 +141,7 @@ public sealed partial class PlayersViewModel(Func<GgsBot?> bot, GgsPlayerStore s
 
     // The server refuses requests to players who are closed or busy, and Stello plays one match at a time.
     private bool CanChallenge(PlayerRow? row) =>
-        row is { IsOther: true, Player.IsOpen: true } && bot() is { Status: GgsStatus.Ready, IsPlaying: false, LearningStatus: null };
+        row is { IsOther: true, Player.IsOpen: true } && bot() is { Status: GgsStatus.Ready, IsPlaying: false, LearningStatus: null, CurrentTournament: null };
 
     /// <summary>The bot's state changed.</summary>
     public async Task UpdateAsync()

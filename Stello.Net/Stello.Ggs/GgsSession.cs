@@ -96,9 +96,9 @@ public sealed class GgsSession : IAsyncDisposable
                 }
             };
             Bot.HoldsForLearning = GgsLearning.CanLearn;
-            Bot.PlayingChanged += playing =>
+            Bot.BusyChanged += busy =>
             {
-                if (playing)
+                if (busy)
                 {
                     learning.Pause();
                 }

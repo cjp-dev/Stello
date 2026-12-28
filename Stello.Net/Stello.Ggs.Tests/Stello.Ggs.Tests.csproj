@@ -30,6 +30,7 @@
     <Compile Include="..\Stello.Ggs.App\ViewModels\MatchViewModel.cs" Link="App\MatchViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\ChatViewModel.cs" Link="App\ChatViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\ResultsViewModel.cs" Link="App\ResultsViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\TournamentsViewModel.cs" Link="App\TournamentsViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\RatingPlot.cs" Link="App\RatingPlot.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\PlayerDetailsViewModel.cs" Link="App\PlayerDetailsViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\EvalPlot.cs" Link="App\EvalPlot.cs" />
@@ -43,7 +44,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Sessions captured on skatgame.net with temporary unregistered logins (passwords redacted). -->
+    <!-- Sessions captured on skatgame.net with temporary unregistered logins (passwords redacted). Those named
+         "local" come from a GGS server of our own, built from the public source, with made-up players. -->
     <None Update="Data\capture-*.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shipped opening book, for the learning tests. -->
     <None Include="..\Book\opening-book.bin" Link="Data\opening-book.bin" CopyToOutputDirectory="PreserveNewest" />

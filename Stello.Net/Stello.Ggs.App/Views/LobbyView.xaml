@@ -10,6 +10,18 @@
             </DockPanel>
         </Border>
 
+        <TextBlock DockPanel.Dock="Top" Text="{Binding HoldText}" TextWrapping="Wrap" Foreground="{StaticResource Warning}" Margin="16,14,16,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HoldText}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
         <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="16,16,16,0">
             <StackPanel>
                 <TextBlock Text="Ask for a game" Style="{StaticResource PanelTitle}" />

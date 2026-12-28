@@ -51,7 +51,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _dispatcher = dispatcher;
         _saved = SettingsStore.Load();
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
-        Navigation = new NavigationViewModel(() => _session?.Bot, Chat);
+        Tournaments = new TournamentsViewModel(() => _session?.Bot);
+        Navigation = new NavigationViewModel(() => _session?.Bot, Chat, Tournaments);
         Games = new GamesViewModel(() => _session?.Bot);
         Figures = new StatusViewModel(() => _session?.Bot);
         SeekType = _saved.Ggs.SeekType;
@@ -66,6 +67,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Results = new ResultsViewModel(() => _results, () => _session?.Bot.Login ?? _saved.Ggs.Login, () => _session?.Bot.OwnRatings);
         Players.ShowDetails = OpenDetails;
         Results.ShowDetails = OpenDetails;
+        Tournaments.ShowDetails = OpenDetails;
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
@@ -90,6 +92,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public StatusViewModel Figures { get; }
 
     public PlayersViewModel Players { get; }
+
+    public TournamentsViewModel Tournaments { get; }
 
     public MatchViewModel Match { get; }
 
@@ -139,6 +143,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     public partial string MatchText { get; set; } = "No match";
+
+    /// <summary>Why Stello takes no new games at the moment, or null.</summary>
+    [ObservableProperty]
+    public partial string? HoldText { get; private set; }
 
     /// <summary>Raised after a console line was added (the view scrolls to it).</summary>
     public event Action? ConsoleLineAdded;
@@ -225,8 +233,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SaveSettings();
     }
 
-    // No new games while the book learns the last ones.
-    private bool CanSeek() => Status == GgsStatus.Ready && _session?.Bot.LearningStatus is null;
+    // No new games while the book learns the last ones or a tournament goes on.
+    private bool CanSeek() => Status == GgsStatus.Ready && _session?.Bot is { LearningStatus: null, CurrentTournament: null };
 
     [RelayCommand]
     private void MoveNow() => _session?.Bot.MoveNow();
@@ -483,13 +491,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Match.Update();
         Chat.Update();
         Results.Update();
+        Tournaments.Update();
         _details.ForEach(d => d.Update());
         Games.Update();
         Navigation.Update();
 
         GgsMatchMessage? match = bot?.CurrentMatch;
+        HoldText = bot?.CurrentTournament is { } tournament ? $"Stello takes part in tournament {tournament} and takes no other games until it is over." : bot?.LearningStatus;
         MatchText = match is null
-            ? (bot?.LearningStatus is { } learning ? $"No match — {learning}" : "No match")
+            ? (HoldText is null ? "No match" : $"No match — {HoldText}")
             : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "
               + $"{match.Type}{(match.Rated ? ", rated" : ", unrated")}";
 
@@ -509,6 +519,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         DateTime now = DateTime.UtcNow;
         Games.Tick(now);
+        Tournaments.Tick();
         Notice.Tick(now);
         Figures.Tick(now);
     }

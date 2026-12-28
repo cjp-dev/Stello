@@ -70,7 +70,7 @@ public sealed partial class MatchViewModel(Func<GgsBot?> bot) : ObservableObject
         }
     }
 
-    private bool CanResume(AdjournedItem? item) => bot() is { Status: GgsStatus.Ready, IsPlaying: false, LearningStatus: null };
+    private bool CanResume(AdjournedItem? item) => bot() is { Status: GgsStatus.Ready, IsPlaying: false, LearningStatus: null, CurrentTournament: null };
 
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private void RefreshAdjourned() => bot()?.RefreshAdjourned();

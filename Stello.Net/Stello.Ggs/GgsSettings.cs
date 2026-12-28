@@ -53,6 +53,12 @@ public sealed class GgsSettings
     /// </summary>
     public bool ResumeAutomatically { get; set; }
 
+    /// <summary>
+    /// Join a tournament when its director sends Stello the command to join (<c>tell /td join 5</c>), if its type and
+    /// clock fit the rules for games.
+    /// </summary>
+    public bool AcceptInvitations { get; set; }
+
     /// <summary>Stello's initial time must be at least this…</summary>
     public TimeSpan MinTime { get; set; } = TimeSpan.FromMinutes(1);
 
@@ -184,12 +190,32 @@ public static class GgsAcceptPolicy
     /// <summary>Null if the request is acceptable, otherwise the reason (as told to the challenger).</summary>
     public static string? Check(GgsRequestMessage request, GgsSettings settings)
     {
-        GgsMatchType type = request.Type;
         if (request.IsStored)
         {
             return null;
         }
 
+        // The challenged player's clock is the second one.
+        TimeSpan mine = request.OpponentClock.Main;
+        return CheckRules(request.Type, request.Rated, mine, settings)
+            ?? (settings.RequireEqualClocks && request.ChallengerClock.Main > mine ? "I only play games with equal clocks" : null);
+    }
+
+    /// <summary>Null if a tournament's games fit the rules for games, otherwise the reason.</summary>
+    public static string? CheckTournament(GgsTournament tournament, GgsSettings settings)
+    {
+        if (!GgsMatchType.TryParse(tournament.Type, out GgsMatchType type))
+        {
+            return $"I don't know the game type {tournament.Type}";
+        }
+
+        return GgsClock.TryParse(tournament.Clock, out GgsClock clock)
+            ? CheckRules(type, rated: true, clock.Main, settings)
+            : $"I can't read the clock {tournament.Clock}";
+    }
+
+    private static string? CheckRules(GgsMatchType type, bool rated, TimeSpan mine, GgsSettings settings)
+    {
         if (CheckType(type) is { } unplayable)
         {
             return unplayable;
@@ -210,28 +236,16 @@ public static class GgsAcceptPolicy
             return "I don't play rand games";
         }
 
-        if (request.Rated ? !settings.AcceptRated : !settings.AcceptUnrated)
+        if (rated ? !settings.AcceptRated : !settings.AcceptUnrated)
         {
-            return request.Rated ? "I only play unrated games" : "I only play rated games";
+            return rated ? "I only play unrated games" : "I only play rated games";
         }
 
-        // The challenged player's clock is the second one.
-        TimeSpan mine = request.OpponentClock.Main;
         if (mine < settings.MinTime)
         {
             return $"My clock must be at least {GgsTime.Format(settings.MinTime)}";
         }
 
-        if (mine > settings.MaxTime)
-        {
-            return $"My clock can be at most {GgsTime.Format(settings.MaxTime)}";
-        }
-
-        if (settings.RequireEqualClocks && request.ChallengerClock.Main > mine)
-        {
-            return "I only play games with equal clocks";
-        }
-
-        return null;
+        return mine > settings.MaxTime ? $"My clock can be at most {GgsTime.Format(settings.MaxTime)}" : null;
     }
 }

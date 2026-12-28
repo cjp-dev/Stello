@@ -1,0 +1,912 @@
+   9.802 >> tell /td tourneys
+   9.962 << READY
+  10.170 << 
+  10.170 << /td: tourneys: 1
+  10.170 << |   id director  game #pl   round start             clock       type
+  10.170 << |    1  HCyrano   /os  14 104/104  done        3:00//0:20      s8r14   Winner: virtuost
+  10.170 << READY
+  11.673 >> tell /td finger 1
+  11.833 << READY
+  12.033 << 
+  12.034 << /td: finger: 1
+  12.034 << |t stlcap1 finger:
+  12.034 << |id        : 1
+  12.034 << |joining   : closed
+  12.034 << |director  : HCyrano
+  12.034 << |service   : /os
+  12.034 << |rounds    : 104/104
+  12.034 << |style     : rrobin
+  12.034 << |clock     : 3:00//0:20
+  12.034 << |type      : s8r14
+  12.034 << |breaks    :  1:00
+  12.034 << |players   : 14 ymatioun egrcd Melody Rainia Forest Nikque Kalmia virtuost natsu morgoth donnager kuroobi rho (ant)
+  12.034 << |tournament has finished
+  12.034 << READY
+  13.536 >> tell /td rankings 1
+  13.696 << READY
+  13.899 << 
+  13.899 << /td: rankings: tournament 1
+  13.899 << |69.0 (35 68  1) {   4.11 } virtuost [0.5098]
+  13.899 << |67.5 (36 63  5) {   4.13 } ymatioun [0.5104]
+  13.899 << |66.0 (31 70  3) {   3.80 }    egrcd [0.5097]
+  13.899 << |65.5 (34 63  7) {   4.31 }    natsu [0.5118]
+  13.899 << |61.5 (30 63 11) {   3.75 }  kuroobi [0.5111]
+  13.899 << |60.0 (27 66 11) {   3.69 }  morgoth [0.5115]
+  13.899 << |58.0 (25 66 13) {   3.93 }   Nikque [0.5131]
+  13.899 << |58.0 (26 64 14) {   3.83 }      rho [0.5127]
+  13.899 << |54.0 (25 58 21) {   3.84 }   Kalmia [0.5142]
+  13.899 << |52.0 (20 64 20) {   3.32 }   Melody [0.5130]
+  13.899 << |52.0 (24 56 24) {   2.94 } donnager [0.5115]
+  13.899 << |41.0 (15 52 37) {   3.26 }   Rainia [0.5168]
+  13.899 << |23.5 (13 21 70) {   2.06 }   Forest [0.5186]
+  13.899 << | 0.0 ( 0  0 104) { -46.96 }      ant [0.3358]
+  13.899 << READY
+  15.401 >> tell /td st 1
+  15.562 << READY
+  15.768 << 
+  15.768 << /td: st: schedule for tournament 1:
+  15.768 << |
+  15.768 << |round   1:
+  15.768 << |  1.1       ant ymatioun   -51.0
+  15.768 << |  1.2       rho    egrcd    +0.0
+  15.768 << |  1.3   kuroobi   Melody    +0.0
+  15.768 << |  1.4  donnager   Rainia    +0.0
+  15.768 << |  1.5   morgoth   Forest    +1.0
+  15.768 << |  1.6     natsu   Nikque    +0.0
+  15.768 << |  1.7  virtuost   Kalmia    +0.0
+  15.768 << |round   2:
+  15.768 << |  2.1  virtuost      ant   +37.0
+  15.768 << |  2.2    Kalmia    natsu    +0.0
+  15.768 << |  2.3    Nikque  morgoth    +0.0
+  15.768 << |  2.4    Forest donnager    +0.0
+  15.768 << |  2.5    Rainia  kuroobi    +0.0
+  15.768 << |  2.6    Melody      rho    -1.0
+  15.768 << |  2.7     egrcd ymatioun    +0.0
+  15.768 << |round   3:
+  15.768 << |  3.1     egrcd      ant   +50.0
+  15.768 << |  3.2  ymatioun   Melody    +0.0
+  15.768 << |  3.3       rho   Rainia    +1.0
+  15.768 << |  3.4   kuroobi   Forest    +0.0
+  15.768 << |  3.5  donnager   Nikque    +0.0
+  15.768 << |  3.6   morgoth   Kalmia    +0.0
+  15.768 << |  3.7     natsu virtuost    +0.0
+  15.768 << |round   4:
+  15.768 << |  4.1       ant    natsu   -51.0
+  15.768 << |  4.2  virtuost  morgoth    +0.0
+  15.768 << |  4.3    Kalmia donnager    -1.0
+  15.768 << |  4.4    Nikque  kuroobi    +0.0
+  15.768 << |  4.5    Forest      rho    -1.0
+  15.768 << |  4.6    Rainia ymatioun    +0.0
+  15.768 << |  4.7    Melody    egrcd    +0.0
+  15.768 << |round   5:
+  15.768 << |  5.1       ant   Melody   -47.0
+  15.768 << |  5.2     egrcd   Rainia    +0.0
+  15.768 << |  5.3  ymatioun   Forest    -1.0
+  15.768 << |  5.4       rho   Nikque    +0.0
+  15.768 << |  5.5   kuroobi   Kalmia    +0.0
+  15.768 << |  5.6  donnager virtuost    -2.0
+  15.768 << |  5.7   morgoth    natsu    +0.0
+  15.768 << |round   6:
+  15.768 << |  6.1   morgoth      ant   +43.0
+  15.768 << |  6.2     natsu donnager    +0.0
+  15.768 << |  6.3  virtuost  kuroobi    +0.0
+  15.768 << |  6.4    Kalmia      rho    +0.0
+  15.768 << |  6.5    Nikque ymatioun    -1.0
+  15.768 << |  6.6    Forest    egrcd    +0.0
+  15.768 << |  6.7    Rainia   Melody    +0.0
+  15.768 << |round   7:
+  15.768 << |  7.1    Rainia      ant   +50.0
+  15.768 << |  7.2    Melody   Forest    +1.0
+  15.768 << |  7.3     egrcd   Nikque    +0.0
+  15.768 << |  7.4  ymatioun   Kalmia    +1.0
+  15.768 << |  7.5       rho virtuost    +0.0
+  15.768 << |  7.6   kuroobi    natsu    +0.0
+  15.768 << |  7.7  donnager  morgoth    +0.0
+  15.768 << |round   8:
+  15.768 << |  8.1       ant donnager   -58.0
+  15.768 << |  8.2   morgoth  kuroobi    +0.0
+  15.768 << |  8.3     natsu      rho    +0.0
+  15.768 << |  8.4  virtuost ymatioun    +1.0
+  15.768 << |  8.5    Kalmia    egrcd    +0.0
+  15.768 << |  8.6    Nikque   Melody    +0.0
+  15.768 << |  8.7    Forest   Rainia    -2.0
+  15.768 << |round   9:
+  15.768 << |  9.1       ant   Forest   -44.0
+  15.768 << |  9.2    Rainia   Nikque    +0.0
+  15.768 << |  9.3    Melody   Kalmia    +0.0
+  15.768 << |  9.4     egrcd virtuost    +1.0
+  15.768 << |  9.5  ymatioun    natsu    +1.0
+  15.768 << |  9.6       rho  morgoth    +0.0
+  15.768 << |  9.7   kuroobi donnager    +0.0
+  15.768 << |round  10:
+  15.768 << | 10.1   kuroobi      ant   +47.0
+  15.768 << | 10.2  donnager      rho    +1.0
+  15.768 << | 10.3   morgoth ymatioun    +0.0
+  15.768 << | 10.4     natsu    egrcd    +0.0
+  15.768 << | 10.5  virtuost   Melody    +0.0
+  15.768 << | 10.6    Kalmia   Rainia    +1.0
+  15.768 << | 10.7    Nikque   Forest    +2.0
+  15.768 << |round  11:
+  15.768 << | 11.1    Nikque      ant   +51.0
+  15.768 << | 11.2    Forest   Kalmia    -1.0
+  15.768 << | 11.3    Rainia virtuost    -2.0
+  15.768 << | 11.4    Melody    natsu    -1.0
+  15.768 << | 11.5     egrcd  morgoth    +0.0
+  15.768 << | 11.6  ymatioun donnager    +0.0
+  15.768 << | 11.7       rho  kuroobi    +0.0
+  15.768 << |round  12:
+  15.768 << | 12.1       ant      rho   -60.0
+  15.768 << | 12.2   kuroobi ymatioun    +0.0
+  15.768 << | 12.3  donnager    egrcd    -1.0
+  15.768 << | 12.4   morgoth   Melody    +0.0
+  15.768 << | 12.5     natsu   Rainia    +0.0
+  15.768 << | 12.6  virtuost   Forest    +2.0
+  15.768 << | 12.7    Kalmia   Nikque    +1.0
+  15.768 << |round  13:
+  15.768 << | 13.1       ant   Kalmia   -38.0
+  15.768 << | 13.2    Nikque virtuost    +0.0
+  15.768 << | 13.3    Forest    natsu    -1.0
+  15.768 << | 13.4    Rainia  morgoth    +0.0
+  15.768 << | 13.5    Melody donnager    +0.0
+  15.768 << | 13.6     egrcd  kuroobi    +0.0
+  15.768 << | 13.7  ymatioun      rho    +0.0
+  15.768 << |round  14:
+  15.768 << | 14.1  ymatioun      ant   +46.0
+  15.768 << | 14.2     egrcd      rho    +0.0
+  15.768 << | 14.3    Melody  kuroobi    +0.0
+  15.768 << | 14.4    Rainia donnager    -1.0
+  15.768 << | 14.5    Forest  morgoth    -1.0
+  15.768 << | 14.6    Nikque    natsu    +0.0
+  15.768 << | 14.7    Kalmia virtuost    +0.0
+  15.768 << |round  15:
+  15.768 << | 15.1       ant virtuost   -53.0
+  15.768 << | 15.2     natsu   Kalmia    +0.0
+  15.768 << | 15.3   morgoth   Nikque    -1.0
+  15.768 << | 15.4  donnager   Forest    +2.0
+  15.768 << | 15.5   kuroobi   Rainia    +1.0
+  15.768 << | 15.6       rho   Melody    +1.0
+  15.768 << | 15.7  ymatioun    egrcd    +0.0
+  15.768 << |round  16:
+  15.768 << | 16.1       ant    egrcd   -48.0
+  15.768 << | 16.2    Melody ymatioun    +0.0
+  15.768 << | 16.3    Rainia      rho    +0.0
+  15.768 << | 16.4    Forest  kuroobi    -1.0
+  15.768 << | 16.5    Nikque donnager    +1.0
+  15.768 << | 16.6    Kalmia  morgoth    +0.0
+  15.768 << | 16.7  virtuost    natsu    +0.0
+  15.768 << |round  17:
+  15.768 << | 17.1     natsu      ant   +49.0
+  15.768 << | 17.2   morgoth virtuost    -1.0
+  15.768 << | 17.3  donnager   Kalmia    +2.0
+  15.768 << | 17.4   kuroobi   Nikque    +1.0
+  15.768 << | 17.5       rho   Forest    +1.0
+  15.768 << | 17.6  ymatioun   Rainia    +0.0
+  15.768 << | 17.7     egrcd   Melody    +0.0
+  15.768 << |round  18:
+  15.768 << | 18.1    Melody      ant   +42.0
+  15.768 << | 18.2    Rainia    egrcd    +0.0
+  15.768 << | 18.3    Forest ymatioun    +0.0
+  15.768 << | 18.4    Nikque      rho    +0.0
+  15.768 << | 18.5    Kalmia  kuroobi    +0.0
+  15.768 << | 18.6  virtuost donnager    +0.0
+  15.768 << | 18.7     natsu  morgoth    +0.0
+  15.768 << |round  19:
+  15.768 << | 19.1       ant  morgoth   -56.0
+  15.768 << | 19.2  donnager    natsu    -1.0
+  15.768 << | 19.3   kuroobi virtuost    +0.0
+  15.768 << | 19.4       rho   Kalmia    +0.0
+  15.768 << | 19.5  ymatioun   Nikque    +0.0
+  15.768 << | 19.6     egrcd   Forest    +3.0
+  15.768 << | 19.7    Melody   Rainia    +0.0
+  15.768 << |round  20:
+  15.768 << | 20.1       ant   Rainia   -48.0
+  15.768 << | 20.2    Forest   Melody    -1.0
+  15.768 << | 20.3    Nikque    egrcd    -1.0
+  15.768 << | 20.4    Kalmia ymatioun    +0.0
+  15.768 << | 20.5  virtuost      rho    +1.0
+  15.768 << | 20.6     natsu  kuroobi    +0.0
+  15.768 << | 20.7   morgoth donnager    +0.0
+  15.768 << |round  21:
+  15.768 << | 21.1  donnager      ant   +45.0
+  15.768 << | 21.2   kuroobi  morgoth    +0.0
+  15.768 << | 21.3       rho    natsu    -1.0
+  15.768 << | 21.4  ymatioun virtuost    -1.0
+  15.768 << | 21.5     egrcd   Kalmia    +0.0
+  15.768 << | 21.6    Melody   Nikque    +0.0
+  15.768 << | 21.7    Rainia   Forest    +0.0
+  15.768 << |round  22:
+  15.768 << | 22.1    Forest      ant   +23.0
+  15.768 << | 22.2    Nikque   Rainia    +0.0
+  15.768 << | 22.3    Kalmia   Melody    -1.0
+  15.768 << | 22.4  virtuost    egrcd    +0.0
+  15.768 << | 22.5     natsu ymatioun    +0.0
+  15.768 << | 22.6   morgoth      rho    +0.0
+  15.768 << | 22.7  donnager  kuroobi    -2.0
+  15.768 << |round  23:
+  15.768 << | 23.1       ant  kuroobi   -48.0
+  15.768 << | 23.2       rho donnager    +0.0
+  15.768 << | 23.3  ymatioun  morgoth    +0.0
+  15.768 << | 23.4     egrcd    natsu    +0.0
+  15.768 << | 23.5    Melody virtuost    +0.0
+  15.768 << | 23.6    Rainia   Kalmia    -2.0
+  15.768 << | 23.7    Forest   Nikque    -2.0
+  15.768 << |round  24:
+  15.768 << | 24.1       ant   Nikque   -59.0
+  15.768 << | 24.2    Kalmia   Forest    +0.0
+  15.768 << | 24.3  virtuost   Rainia    +0.0
+  15.768 << | 24.4     natsu   Melody    +0.0
+  15.768 << | 24.5   morgoth    egrcd    +0.0
+  15.768 << | 24.6  donnager ymatioun    -1.0
+  15.768 << | 24.7   kuroobi      rho    -2.0
+  15.768 << |round  25:
+  15.768 << | 25.1       rho      ant   +49.0
+  15.768 << | 25.2  ymatioun  kuroobi    +0.0
+  15.768 << | 25.3     egrcd donnager    +1.0
+  15.768 << | 25.4    Melody  morgoth    -1.0
+  15.768 << | 25.5    Rainia    natsu    -1.0
+  15.768 << | 25.6    Forest virtuost    -1.0
+  15.768 << | 25.7    Nikque   Kalmia    -1.0
+  15.768 << |round  26:
+  15.768 << | 26.1    Kalmia      ant   +49.0
+  15.768 << | 26.2  virtuost   Nikque    +0.0
+  15.768 << | 26.3     natsu   Forest    +1.0
+  15.768 << | 26.4   morgoth   Rainia    +0.0
+  15.768 << | 26.5  donnager   Melody    -1.0
+  15.768 << | 26.6   kuroobi    egrcd    -1.0
+  15.768 << | 26.7       rho ymatioun    +0.0
+  15.768 << |round  27:
+  15.768 << | 27.1       ant ymatioun   -33.0
+  15.768 << | 27.2       rho    egrcd    +0.0
+  15.768 << | 27.3   kuroobi   Melody    -1.0
+  15.768 << | 27.4  donnager   Rainia    +0.0
+  15.768 << | 27.5   morgoth   Forest    -1.0
+  15.768 << | 27.6     natsu   Nikque    +1.0
+  15.768 << | 27.7  virtuost   Kalmia    +0.0
+  15.768 << |round  28:
+  15.768 << | 28.1  virtuost      ant   +60.0
+  15.768 << | 28.2    Kalmia    natsu    +1.0
+  15.768 << | 28.3    Nikque  morgoth    +0.0
+  15.768 << | 28.4    Forest donnager    +0.0
+  15.768 << | 28.5    Rainia  kuroobi    +0.0
+  15.768 << | 28.6    Melody      rho    +0.0
+  15.768 << | 28.7     egrcd ymatioun    +0.0
+  15.768 << |round  29:
+  15.768 << | 29.1     egrcd      ant   +40.0
+  15.768 << | 29.2  ymatioun   Melody    +1.0
+  15.768 << | 29.3       rho   Rainia    +1.0
+  15.768 << | 29.4   kuroobi   Forest    +3.0
+  15.768 << | 29.5  donnager   Nikque    +0.0
+  15.768 << | 29.6   morgoth   Kalmia    +0.0
+  15.768 << | 29.7     natsu virtuost    +0.0
+  15.768 << |round  30:
+  15.768 << | 30.1       ant    natsu   -59.0
+  15.768 << | 30.2  virtuost  morgoth    +0.0
+  15.768 << | 30.3    Kalmia donnager   +64.0
+  15.768 << | 30.4    Nikque  kuroobi    +0.0
+  15.768 << | 30.5    Forest      rho    +1.0
+  15.768 << | 30.6    Rainia ymatioun    +0.0
+  15.768 << | 30.7    Melody    egrcd    +0.0
+  15.768 << |round  31:
+  15.768 << | 31.1       ant   Melody   -40.0
+  15.768 << | 31.2     egrcd   Rainia    -1.0
+  15.768 << | 31.3  ymatioun   Forest    +1.0
+  15.768 << | 31.4       rho   Nikque    +0.0
+  15.768 << | 31.5   kuroobi   Kalmia    -1.0
+  15.768 << | 31.6  donnager virtuost    +0.0
+  15.768 << | 31.7   morgoth    natsu    -1.0
+  15.768 << |round  32:
+  15.768 << | 32.1   morgoth      ant   +54.0
+  15.768 << | 32.2     natsu donnager    +1.0
+  15.768 << | 32.3  virtuost  kuroobi    +1.0
+  15.768 << | 32.4    Kalmia      rho    +0.0
+  15.768 << | 32.5    Nikque ymatioun    -1.0
+  15.768 << | 32.6    Forest    egrcd    -2.0
+  15.768 << | 32.7    Rainia   Melody    -1.0
+  15.768 << |round  33:
+  15.768 << | 33.1    Rainia      ant   +45.0
+  15.768 << | 33.2    Melody   Forest    -1.0
+  15.768 << | 33.3     egrcd   Nikque    +0.0
+  15.768 << | 33.4  ymatioun   Kalmia    +1.0
+  15.768 << | 33.5       rho virtuost    +0.0
+  15.768 << | 33.6   kuroobi    natsu    +0.0
+  15.768 << | 33.7  donnager  morgoth    +0.0
+  15.768 << |round  34:
+  15.768 << | 34.1       ant donnager   -41.0
+  15.768 << | 34.2   morgoth  kuroobi    +0.0
+  15.768 << | 34.3     natsu      rho    +0.0
+  15.768 << | 34.4  virtuost ymatioun    +0.0
+  15.768 << | 34.5    Kalmia    egrcd    +0.0
+  15.768 << | 34.6    Nikque   Melody    +0.0
+  15.768 << | 34.7    Forest   Rainia    -1.0
+  15.768 << |round  35:
+  15.768 << | 35.1       ant   Forest   -51.0
+  15.768 << | 35.2    Rainia   Nikque    +0.0
+  15.768 << | 35.3    Melody   Kalmia    +0.0
+  15.768 << | 35.4     egrcd virtuost    +0.0
+  15.768 << | 35.5  ymatioun    natsu    +0.0
+  15.768 << | 35.6       rho  morgoth    +0.0
+  15.768 << | 35.7   kuroobi donnager    +1.0
+  15.768 << |round  36:
+  15.768 << | 36.1   kuroobi      ant   +50.0
+  15.768 << | 36.2  donnager      rho    -1.0
+  15.768 << | 36.3   morgoth ymatioun    -1.0
+  15.768 << | 36.4     natsu    egrcd    +0.0
+  15.768 << | 36.5  virtuost   Melody    +0.0
+  15.768 << | 36.6    Kalmia   Rainia    +2.0
+  15.768 << | 36.7    Nikque   Forest    +0.0
+  15.768 << |round  37:
+  15.768 << | 37.1    Nikque      ant   +43.0
+  15.768 << | 37.2    Forest   Kalmia    +0.0
+  15.768 << | 37.3    Rainia virtuost    +0.0
+  15.768 << | 37.4    Melody    natsu    -1.0
+  15.768 << | 37.5     egrcd  morgoth    +0.0
+  15.768 << | 37.6  ymatioun donnager    +0.0
+  15.768 << | 37.7       rho  kuroobi    +0.0
+  15.768 << |round  38:
+  15.768 << | 38.1       ant      rho   -53.0
+  15.768 << | 38.2   kuroobi ymatioun    +0.0
+  15.768 << | 38.3  donnager    egrcd    +0.0
+  15.768 << | 38.4   morgoth   Melody    +0.0
+  15.768 << | 38.5     natsu   Rainia    +1.0
+  15.768 << | 38.6  virtuost   Forest    +1.0
+  15.768 << | 38.7    Kalmia   Nikque    +1.0
+  15.768 << |round  39:
+  15.768 << | 39.1       ant   Kalmia   -59.0
+  15.768 << | 39.2    Nikque virtuost    -1.0
+  15.768 << | 39.3    Forest    natsu    -1.0
+  15.768 << | 39.4    Rainia  morgoth    -1.0
+  15.768 << | 39.5    Melody donnager    +0.0
+  15.768 << | 39.6     egrcd  kuroobi    +0.0
+  15.768 << | 39.7  ymatioun      rho    +0.0
+  15.768 << |round  40:
+  15.768 << | 40.1  ymatioun      ant   +55.0
+  15.768 << | 40.2     egrcd      rho    +0.0
+  15.768 << | 40.3    Melody  kuroobi    +0.0
+  15.768 << | 40.4    Rainia donnager    +0.0
+  15.768 << | 40.5    Forest  morgoth    -2.0
+  15.768 << | 40.6    Nikque    natsu    +0.0
+  15.768 << | 40.7    Kalmia virtuost    -1.0
+  15.768 << |round  41:
+  15.768 << | 41.1       ant virtuost   -60.0
+  15.768 << | 41.2     natsu   Kalmia    +0.0
+  15.768 << | 41.3   morgoth   Nikque    +0.0
+  15.768 << | 41.4  donnager   Forest    +1.0
+  15.768 << | 41.5   kuroobi   Rainia    +0.0
+  15.768 << | 41.6       rho   Melody    +1.0
+  15.768 << | 41.7  ymatioun    egrcd    +0.0
+  15.768 << |round  42:
+  15.768 << | 42.1       ant    egrcd   -45.0
+  15.768 << | 42.2    Melody ymatioun    +0.0
+  15.768 << | 42.3    Rainia      rho    +0.0
+  15.768 << | 42.4    Forest  kuroobi    -2.0
+  15.768 << | 42.5    Nikque donnager    +0.0
+  15.768 << | 42.6    Kalmia  morgoth    +0.0
+  15.768 << | 42.7  virtuost    natsu    +0.0
+  15.768 << |round  43:
+  15.768 << | 43.1     natsu      ant   +59.0
+  15.768 << | 43.2   morgoth virtuost    -1.0
+  15.768 << | 43.3  donnager   Kalmia    +0.0
+  15.768 << | 43.4   kuroobi   Nikque    +0.0
+  15.768 << | 43.5       rho   Forest    +2.0
+  15.768 << | 43.6  ymatioun   Rainia    +0.0
+  15.768 << | 43.7     egrcd   Melody    +0.0
+  15.768 << |round  44:
+  15.768 << | 44.1    Melody      ant   +48.0
+  15.768 << | 44.2    Rainia    egrcd    +0.0
+  15.768 << | 44.3    Forest ymatioun    -3.0
+  15.768 << | 44.4    Nikque      rho    +0.0
+  15.768 << | 44.5    Kalmia  kuroobi    -1.0
+  15.768 << | 44.6  virtuost donnager    +1.0
+  15.768 << | 44.7     natsu  morgoth    +0.0
+  15.768 << |round  45:
+  15.768 << | 45.1       ant  morgoth   -44.0
+  15.768 << | 45.2  donnager    natsu    -1.0
+  15.768 << | 45.3   kuroobi virtuost    +0.0
+  15.768 << | 45.4       rho   Kalmia    +1.0
+  15.768 << | 45.5  ymatioun   Nikque    +0.0
+  15.768 << | 45.6     egrcd   Forest    +3.0
+  15.768 << | 45.7    Melody   Rainia    +0.0
+  15.768 << |round  46:
+  15.768 << | 46.1       ant   Rainia   -49.0
+  15.768 << | 46.2    Forest   Melody    -3.0
+  15.768 << | 46.3    Nikque    egrcd    +0.0
+  15.768 << | 46.4    Kalmia ymatioun    -1.0
+  15.768 << | 46.5  virtuost      rho    +0.0
+  15.768 << | 46.6     natsu  kuroobi    +0.0
+  15.768 << | 46.7   morgoth donnager    +0.0
+  15.768 << |round  47:
+  15.768 << | 47.1  donnager      ant   +44.0
+  15.768 << | 47.2   kuroobi  morgoth    +0.0
+  15.768 << | 47.3       rho    natsu    +0.0
+  15.768 << | 47.4  ymatioun virtuost    -1.0
+  15.768 << | 47.5     egrcd   Kalmia    +0.0
+  15.768 << | 47.6    Melody   Nikque    +0.0
+  15.768 << | 47.7    Rainia   Forest    +0.0
+  15.768 << |round  48:
+  15.768 << | 48.1    Forest      ant   +31.0
+  15.768 << | 48.2    Nikque   Rainia    +0.0
+  15.768 << | 48.3    Kalmia   Melody    +1.0
+  15.768 << | 48.4  virtuost    egrcd    +0.0
+  15.768 << | 48.5     natsu ymatioun    +0.0
+  15.768 << | 48.6   morgoth      rho    +1.0
+  15.768 << | 48.7  donnager  kuroobi    +0.0
+  15.768 << |round  49:
+  15.768 << | 49.1       ant  kuroobi   -31.0
+  15.768 << | 49.2       rho donnager    +0.0
+  15.768 << | 49.3  ymatioun  morgoth    +0.0
+  15.768 << | 49.4     egrcd    natsu    +0.0
+  15.768 << | 49.5    Melody virtuost    +0.0
+  15.768 << | 49.6    Rainia   Kalmia    -1.0
+  15.768 << | 49.7    Forest   Nikque    -4.0
+  15.768 << |round  50:
+  15.768 << | 50.1       ant   Nikque   -44.0
+  15.768 << | 50.2    Kalmia   Forest    +0.0
+  15.768 << | 50.3  virtuost   Rainia    +0.0
+  15.768 << | 50.4     natsu   Melody    +1.0
+  15.768 << | 50.5   morgoth    egrcd    +0.0
+  15.768 << | 50.6  donnager ymatioun    +0.0
+  15.768 << | 50.7   kuroobi      rho    +1.0
+  15.768 << |round  51:
+  15.768 << | 51.1       rho      ant   +56.0
+  15.768 << | 51.2  ymatioun  kuroobi    +1.0
+  15.768 << | 51.3     egrcd donnager    +0.0
+  15.768 << | 51.4    Melody  morgoth    +0.0
+  15.768 << | 51.5    Rainia    natsu    -1.0
+  15.768 << | 51.6    Forest virtuost    -3.0
+  15.768 << | 51.7    Nikque   Kalmia    +0.0
+  15.768 << |round  52:
+  15.768 << | 52.1    Kalmia      ant   +19.0
+  15.768 << | 52.2  virtuost   Nikque    +0.0
+  15.768 << | 52.3     natsu   Forest    +1.0
+  15.769 << | 52.4   morgoth   Rainia    +0.0
+  15.769 << | 52.5  donnager   Melody    +1.0
+  15.769 << | 52.6   kuroobi    egrcd    -2.0
+  15.769 << | 52.7       rho ymatioun    +1.0
+  15.769 << |round  53:
+  15.769 << | 53.1       ant ymatioun   -57.0
+  15.769 << | 53.2       rho    egrcd    +0.0
+  15.769 << | 53.3   kuroobi   Melody    +0.0
+  15.769 << | 53.4  donnager   Rainia    +0.0
+  15.769 << | 53.5   morgoth   Forest    +0.0
+  15.769 << | 53.6     natsu   Nikque    +0.0
+  15.769 << | 53.7  virtuost   Kalmia    +0.0
+  15.769 << |round  54:
+  15.769 << | 54.1  virtuost      ant   +48.0
+  15.769 << | 54.2    Kalmia    natsu    +0.0
+  15.769 << | 54.3    Nikque  morgoth    +0.0
+  15.769 << | 54.4    Forest donnager    -1.0
+  15.769 << | 54.5    Rainia  kuroobi    +0.0
+  15.769 << | 54.6    Melody      rho    +0.0
+  15.769 << | 54.7     egrcd ymatioun    +0.0
+  15.769 << |round  55:
+  15.769 << | 55.1     egrcd      ant   +58.0
+  15.769 << | 55.2  ymatioun   Melody    +0.0
+  15.769 << | 55.3       rho   Rainia    +0.0
+  15.769 << | 55.4   kuroobi   Forest    +0.0
+  15.769 << | 55.5  donnager   Nikque    +1.0
+  15.769 << | 55.6   morgoth   Kalmia    +1.0
+  15.769 << | 55.7     natsu virtuost    +0.0
+  15.769 << |round  56:
+  15.769 << | 56.1       ant    natsu   -62.0
+  15.769 << | 56.2  virtuost  morgoth    +0.0
+  15.769 << | 56.3    Kalmia donnager    +0.0
+  15.769 << | 56.4    Nikque  kuroobi    -1.0
+  15.769 << | 56.5    Forest      rho    -3.0
+  15.769 << | 56.6    Rainia ymatioun    +0.0
+  15.769 << | 56.7    Melody    egrcd    +0.0
+  15.769 << |round  57:
+  15.769 << | 57.1       ant   Melody   -45.0
+  15.769 << | 57.2     egrcd   Rainia    +0.0
+  15.769 << | 57.3  ymatioun   Forest    +1.0
+  15.769 << | 57.4       rho   Nikque    +0.0
+  15.769 << | 57.5   kuroobi   Kalmia    +1.0
+  15.769 << | 57.6  donnager virtuost    +0.0
+  15.769 << | 57.7   morgoth    natsu    +0.0
+  15.769 << |round  58:
+  15.769 << | 58.1   morgoth      ant   +40.0
+  15.769 << | 58.2     natsu donnager    +0.0
+  15.769 << | 58.3  virtuost  kuroobi    +0.0
+  15.769 << | 58.4    Kalmia      rho    +0.0
+  15.769 << | 58.5    Nikque ymatioun    +0.0
+  15.769 << | 58.6    Forest    egrcd    -2.0
+  15.769 << | 58.7    Rainia   Melody    +0.0
+  15.769 << |round  59:
+  15.769 << | 59.1    Rainia      ant   +48.0
+  15.769 << | 59.2    Melody   Forest    +1.0
+  15.769 << | 59.3     egrcd   Nikque    +0.0
+  15.769 << | 59.4  ymatioun   Kalmia    +0.0
+  15.769 << | 59.5       rho virtuost    +0.0
+  15.769 << | 59.6   kuroobi    natsu    +1.0
+  15.769 << | 59.7  donnager  morgoth    +0.0
+  15.769 << |round  60:
+  15.769 << | 60.1       ant donnager   -37.0
+  15.769 << | 60.2   morgoth  kuroobi    +0.0
+  15.769 << | 60.3     natsu      rho    +0.0
+  15.769 << | 60.4  virtuost ymatioun    +0.0
+  15.769 << | 60.5    Kalmia    egrcd    +0.0
+  15.769 << | 60.6    Nikque   Melody    +0.0
+  15.769 << | 60.7    Forest   Rainia    +1.0
+  15.769 << |round  61:
+  15.769 << | 61.1       ant   Forest   -27.0
+  15.769 << | 61.2    Rainia   Nikque    -3.0
+  15.769 << | 61.3    Melody   Kalmia    +0.0
+  15.769 << | 61.4     egrcd virtuost    +0.0
+  15.769 << | 61.5  ymatioun    natsu    +0.0
+  15.769 << | 61.6       rho  morgoth    -1.0
+  15.769 << | 61.7   kuroobi donnager    +0.0
+  15.769 << |round  62:
+  15.769 << | 62.1   kuroobi      ant   +42.0
+  15.769 << | 62.2  donnager      rho    +0.0
+  15.769 << | 62.3   morgoth ymatioun    -1.0
+  15.769 << | 62.4     natsu    egrcd    -1.0
+  15.769 << | 62.5  virtuost   Melody    +0.0
+  15.769 << | 62.6    Kalmia   Rainia    +0.0
+  15.769 << | 62.7    Nikque   Forest    +2.0
+  15.769 << |round  63:
+  15.769 << | 63.1    Nikque      ant   +46.0
+  15.769 << | 63.2    Forest   Kalmia    -1.0
+  15.769 << | 63.3    Rainia virtuost    -1.0
+  15.769 << | 63.4    Melody    natsu    +0.0
+  15.769 << | 63.5     egrcd  morgoth    +0.0
+  15.769 << | 63.6  ymatioun donnager    +0.0
+  15.769 << | 63.7       rho  kuroobi    +0.0
+  15.769 << |round  64:
+  15.769 << | 64.1       ant      rho   -54.0
+  15.769 << | 64.2   kuroobi ymatioun    +0.0
+  15.769 << | 64.3  donnager    egrcd    -1.0
+  15.769 << | 64.4   morgoth   Melody    +0.0
+  15.769 << | 64.5     natsu   Rainia    +1.0
+  15.769 << | 64.6  virtuost   Forest    +1.0
+  15.769 << | 64.7    Kalmia   Nikque    +0.0
+  15.769 << |round  65:
+  15.769 << | 65.1       ant   Kalmia   -45.0
+  15.769 << | 65.2    Nikque virtuost    +0.0
+  15.769 << | 65.3    Forest    natsu    -2.0
+  15.769 << | 65.4    Rainia  morgoth    -1.0
+  15.769 << | 65.5    Melody donnager    +0.0
+  15.769 << | 65.6     egrcd  kuroobi    +2.0
+  15.769 << | 65.7  ymatioun      rho    +0.0
+  15.769 << |round  66:
+  15.769 << | 66.1  ymatioun      ant   +51.0
+  15.769 << | 66.2     egrcd      rho    +0.0
+  15.769 << | 66.3    Melody  kuroobi    +0.0
+  15.769 << | 66.4    Rainia donnager    -1.0
+  15.769 << | 66.5    Forest  morgoth    -2.0
+  15.769 << | 66.6    Nikque    natsu    +0.0
+  15.769 << | 66.7    Kalmia virtuost    +0.0
+  15.769 << |round  67:
+  15.769 << | 67.1       ant virtuost   -41.0
+  15.769 << | 67.2     natsu   Kalmia    +0.0
+  15.769 << | 67.3   morgoth   Nikque    +0.0
+  15.769 << | 67.4  donnager   Forest    +3.0
+  15.769 << | 67.5   kuroobi   Rainia    +0.0
+  15.769 << | 67.6       rho   Melody    +0.0
+  15.769 << | 67.7  ymatioun    egrcd    +0.0
+  15.769 << |round  68:
+  15.769 << | 68.1       ant    egrcd   -49.0
+  15.769 << | 68.2    Melody ymatioun    +0.0
+  15.769 << | 68.3    Rainia      rho    -1.0
+  15.769 << | 68.4    Forest  kuroobi    +0.0
+  15.769 << | 68.5    Nikque donnager    +0.0
+  15.769 << | 68.6    Kalmia  morgoth    +0.0
+  15.769 << | 68.7  virtuost    natsu    +0.0
+  15.769 << |round  69:
+  15.769 << | 69.1     natsu      ant   +55.0
+  15.769 << | 69.2   morgoth virtuost    +0.0
+  15.769 << | 69.3  donnager   Kalmia    +0.0
+  15.769 << | 69.4   kuroobi   Nikque    +1.0
+  15.769 << | 69.5       rho   Forest    +1.0
+  15.769 << | 69.6  ymatioun   Rainia    +0.0
+  15.769 << | 69.7     egrcd   Melody    +0.0
+  15.769 << |round  70:
+  15.769 << | 70.1    Melody      ant   +40.0
+  15.769 << | 70.2    Rainia    egrcd    -1.0
+  15.769 << | 70.3    Forest ymatioun    -2.0
+  15.769 << | 70.4    Nikque      rho    +0.0
+  15.769 << | 70.5    Kalmia  kuroobi    -1.0
+  15.769 << | 70.6  virtuost donnager    +1.0
+  15.769 << | 70.7     natsu  morgoth    -1.0
+  15.769 << |round  71:
+  15.769 << | 71.1       ant  morgoth   -37.0
+  15.769 << | 71.2  donnager    natsu    -1.0
+  15.769 << | 71.3   kuroobi virtuost    +0.0
+  15.769 << | 71.4       rho   Kalmia    +0.0
+  15.769 << | 71.5  ymatioun   Nikque    +0.0
+  15.769 << | 71.6     egrcd   Forest    +2.0
+  15.769 << | 71.7    Melody   Rainia    +0.0
+  15.769 << |round  72:
+  15.769 << | 72.1       ant   Rainia   -45.0
+  15.769 << | 72.2    Forest   Melody    -1.0
+  15.769 << | 72.3    Nikque    egrcd    +0.0
+  15.769 << | 72.4    Kalmia ymatioun    -2.0
+  15.769 << | 72.5  virtuost      rho    +0.0
+  15.769 << | 72.6     natsu  kuroobi    +0.0
+  15.769 << | 72.7   morgoth donnager    +0.0
+  15.769 << |round  73:
+  15.769 << | 73.1  donnager      ant   +43.0
+  15.769 << | 73.2   kuroobi  morgoth    +0.0
+  15.769 << | 73.3       rho    natsu    +0.0
+  15.769 << | 73.4  ymatioun virtuost    +0.0
+  15.769 << | 73.5     egrcd   Kalmia    +1.0
+  15.769 << | 73.6    Melody   Nikque    -2.0
+  15.769 << | 73.7    Rainia   Forest    +1.0
+  15.769 << |round  74:
+  15.769 << | 74.1    Forest      ant   +48.0
+  15.769 << | 74.2    Nikque   Rainia    +2.0
+  15.769 << | 74.3    Kalmia   Melody    +0.0
+  15.769 << | 74.4  virtuost    egrcd    +0.0
+  15.769 << | 74.5     natsu ymatioun    +0.0
+  15.769 << | 74.6   morgoth      rho    +0.0
+  15.769 << | 74.7  donnager  kuroobi    +0.0
+  15.769 << |round  75:
+  15.769 << | 75.1       ant  kuroobi   -59.0
+  15.769 << | 75.2       rho donnager    +0.0
+  15.769 << | 75.3  ymatioun  morgoth    +0.0
+  15.769 << | 75.4     egrcd    natsu    +0.0
+  15.769 << | 75.5    Melody virtuost    -1.0
+  15.769 << | 75.6    Rainia   Kalmia    +2.0
+  15.769 << | 75.7    Forest   Nikque    -1.0
+  15.769 << |round  76:
+  15.769 << | 76.1       ant   Nikque   -48.0
+  15.769 << | 76.2    Kalmia   Forest    +0.0
+  15.769 << | 76.3  virtuost   Rainia    +1.0
+  15.769 << | 76.4     natsu   Melody    +0.0
+  15.769 << | 76.5   morgoth    egrcd    -1.0
+  15.769 << | 76.6  donnager ymatioun    -1.0
+  15.769 << | 76.7   kuroobi      rho    +1.0
+  15.769 << |round  77:
+  15.769 << | 77.1       rho      ant   +34.0
+  15.769 << | 77.2  ymatioun  kuroobi    +0.0
+  15.769 << | 77.3     egrcd donnager    +0.0
+  15.769 << | 77.4    Melody  morgoth    -1.0
+  15.769 << | 77.5    Rainia    natsu    -2.0
+  15.769 << | 77.6    Forest virtuost    -2.0
+  15.769 << | 77.7    Nikque   Kalmia    +0.0
+  15.769 << |round  78:
+  15.769 << | 78.1    Kalmia      ant   +49.0
+  15.769 << | 78.2  virtuost   Nikque    +0.0
+  15.769 << | 78.3     natsu   Forest    +1.0
+  15.769 << | 78.4   morgoth   Rainia    +3.0
+  15.769 << | 78.5  donnager   Melody    +0.0
+  15.769 << | 78.6   kuroobi    egrcd    +1.0
+  15.769 << | 78.7       rho ymatioun    -2.0
+  15.769 << |round  79:
+  15.769 << | 79.1       ant ymatioun   -59.0
+  15.769 << | 79.2       rho    egrcd    -1.0
+  15.769 << | 79.3   kuroobi   Melody    +1.0
+  15.769 << | 79.4  donnager   Rainia    +3.0
+  15.769 << | 79.5   morgoth   Forest    +1.0
+  15.769 << | 79.6     natsu   Nikque    +0.0
+  15.769 << | 79.7  virtuost   Kalmia    +0.0
+  15.769 << |round  80:
+  15.769 << | 80.1  virtuost      ant   +45.0
+  15.769 << | 80.2    Kalmia    natsu    +0.0
+  15.769 << | 80.3    Nikque  morgoth    +0.0
+  15.769 << | 80.4    Forest donnager    +0.0
+  15.769 << | 80.5    Rainia  kuroobi    -1.0
+  15.769 << | 80.6    Melody      rho    +0.0
+  15.769 << | 80.7     egrcd ymatioun    +0.0
+  15.769 << |round  81:
+  15.769 << | 81.1     egrcd      ant   +34.0
+  15.769 << | 81.2  ymatioun   Melody    +1.0
+  15.769 << | 81.3       rho   Rainia    +0.0
+  15.769 << | 81.4   kuroobi   Forest    +1.0
+  15.769 << | 81.5  donnager   Nikque    +0.0
+  15.769 << | 81.6   morgoth   Kalmia    +0.0
+  15.769 << | 81.7     natsu virtuost    +0.0
+  15.769 << |round  82:
+  15.769 << | 82.1       ant    natsu   -44.0
+  15.769 << | 82.2  virtuost  morgoth    +0.0
+  15.769 << | 82.3    Kalmia donnager    +0.0
+  15.769 << | 82.4    Nikque  kuroobi    +0.0
+  15.769 << | 82.5    Forest      rho    -1.0
+  15.769 << | 82.6    Rainia ymatioun    -2.0
+  15.769 << | 82.7    Melody    egrcd    +0.0
+  15.769 << |round  83:
+  15.769 << | 83.1       ant   Melody   -43.0
+  15.769 << | 83.2     egrcd   Rainia    +0.0
+  15.769 << | 83.3  ymatioun   Forest    +1.0
+  15.769 << | 83.4       rho   Nikque    +0.0
+  15.769 << | 83.5   kuroobi   Kalmia    +0.0
+  15.769 << | 83.6  donnager virtuost    +0.0
+  15.769 << | 83.7   morgoth    natsu    +0.0
+  15.769 << |round  84:
+  15.769 << | 84.1   morgoth      ant   +47.0
+  15.769 << | 84.2     natsu donnager    -1.0
+  15.769 << | 84.3  virtuost  kuroobi    +0.0
+  15.769 << | 84.4    Kalmia      rho    +0.0
+  15.769 << | 84.5    Nikque ymatioun    +0.0
+  15.769 << | 84.6    Forest    egrcd    -1.0
+  15.769 << | 84.7    Rainia   Melody    +0.0
+  15.769 << |round  85:
+  15.769 << | 85.1    Rainia      ant   +44.0
+  15.769 << | 85.2    Melody   Forest    +0.0
+  15.769 << | 85.3     egrcd   Nikque    +0.0
+  15.769 << | 85.4  ymatioun   Kalmia    +1.0
+  15.769 << | 85.5       rho virtuost    +0.0
+  15.769 << | 85.6   kuroobi    natsu    -1.0
+  15.769 << | 85.7  donnager  morgoth    +0.0
+  15.769 << |round  86:
+  15.769 << | 86.1       ant donnager   -60.0
+  15.769 << | 86.2   morgoth  kuroobi    +0.0
+  15.769 << | 86.3     natsu      rho    +0.0
+  15.769 << | 86.4  virtuost ymatioun    +0.0
+  15.769 << | 86.5    Kalmia    egrcd    -3.0
+  15.769 << | 86.6    Nikque   Melody    +0.0
+  15.769 << | 86.7    Forest   Rainia    -1.0
+  15.769 << |round  87:
+  15.769 << | 87.1       ant   Forest   -47.0
+  15.769 << | 87.2    Rainia   Nikque    +1.0
+  15.769 << | 87.3    Melody   Kalmia    +1.0
+  15.769 << | 87.4     egrcd virtuost    +0.0
+  15.769 << | 87.5  ymatioun    natsu    +0.0
+  15.769 << | 87.6       rho  morgoth    -1.0
+  15.769 << | 87.7   kuroobi donnager    +0.0
+  15.769 << |round  88:
+  15.769 << | 88.1   kuroobi      ant   +60.0
+  15.769 << | 88.2  donnager      rho    +1.0
+  15.769 << | 88.3   morgoth ymatioun    -1.0
+  15.769 << | 88.4     natsu    egrcd    +0.0
+  15.769 << | 88.5  virtuost   Melody    +0.0
+  15.769 << | 88.6    Kalmia   Rainia    +0.0
+  15.769 << | 88.7    Nikque   Forest    +1.0
+  15.769 << |round  89:
+  15.769 << | 89.1    Nikque      ant   +58.0
+  15.769 << | 89.2    Forest   Kalmia    -1.0
+  15.769 << | 89.3    Rainia virtuost    -1.0
+  15.769 << | 89.4    Melody    natsu    -1.0
+  15.769 << | 89.5     egrcd  morgoth    +0.0
+  15.769 << | 89.6  ymatioun donnager    +1.0
+  15.769 << | 89.7       rho  kuroobi    +0.0
+  15.769 << |round  90:
+  15.769 << | 90.1       ant      rho   -36.0
+  15.769 << | 90.2   kuroobi ymatioun    -2.0
+  15.769 << | 90.3  donnager    egrcd    +0.0
+  15.769 << | 90.4   morgoth   Melody    +0.0
+  15.769 << | 90.5     natsu   Rainia    +0.0
+  15.769 << | 90.6  virtuost   Forest    +2.0
+  15.769 << | 90.7    Kalmia   Nikque    -1.0
+  15.769 << |round  91:
+  15.769 << | 91.1       ant   Kalmia   -47.0
+  15.769 << | 91.2    Nikque virtuost    +0.0
+  15.769 << | 91.3    Forest    natsu    -2.0
+  15.769 << | 91.4    Rainia  morgoth    +0.0
+  15.769 << | 91.5    Melody donnager    +0.0
+  15.769 << | 91.6     egrcd  kuroobi    +0.0
+  15.769 << | 91.7  ymatioun      rho    +0.0
+  15.769 << |round  92:
+  15.769 << | 92.1  ymatioun      ant   +46.0
+  15.769 << | 92.2     egrcd      rho    +0.0
+  15.769 << | 92.3    Melody  kuroobi    +0.0
+  15.769 << | 92.4    Rainia donnager    -2.0
+  15.769 << | 92.5    Forest  morgoth    -1.0
+  15.769 << | 92.6    Nikque    natsu    +0.0
+  15.769 << | 92.7    Kalmia virtuost    +0.0
+  15.769 << |round  93:
+  15.769 << | 93.1       ant virtuost   -49.0
+  15.769 << | 93.2     natsu   Kalmia    +1.0
+  15.769 << | 93.3   morgoth   Nikque    -1.0
+  15.769 << | 93.4  donnager   Forest    +0.0
+  15.769 << | 93.5   kuroobi   Rainia    +3.0
+  15.769 << | 93.6       rho   Melody    +1.0
+  15.769 << | 93.7  ymatioun    egrcd    +0.0
+  15.769 << |round  94:
+  15.769 << | 94.1       ant    egrcd   -40.0
+  15.769 << | 94.2    Melody ymatioun    -1.0
+  15.769 << | 94.3    Rainia      rho    +0.0
+  15.769 << | 94.4    Forest  kuroobi    -2.0
+  15.769 << | 94.5    Nikque donnager    +1.0
+  15.769 << | 94.6    Kalmia  morgoth    +0.0
+  15.769 << | 94.7  virtuost    natsu    +0.0
+  15.769 << |round  95:
+  15.769 << | 95.1     natsu      ant   +47.0
+  15.769 << | 95.2   morgoth virtuost    -1.0
+  15.769 << | 95.3  donnager   Kalmia    +1.0
+  15.769 << | 95.4   kuroobi   Nikque    +0.0
+  15.769 << | 95.5       rho   Forest    +0.0
+  15.769 << | 95.6  ymatioun   Rainia    +2.0
+  15.769 << | 95.7     egrcd   Melody    +0.0
+  15.769 << |round  96:
+  15.769 << | 96.1    Melody      ant   +47.0
+  15.769 << | 96.2    Rainia    egrcd    -1.0
+  15.769 << | 96.3    Forest ymatioun    -2.0
+  15.769 << | 96.4    Nikque      rho    +1.0
+  15.769 << | 96.5    Kalmia  kuroobi    +0.0
+  15.769 << | 96.6  virtuost donnager    +1.0
+  15.769 << | 96.7     natsu  morgoth    +0.0
+  15.769 << |round  97:
+  15.769 << | 97.1       ant  morgoth   -51.0
+  15.769 << | 97.2  donnager    natsu    +0.0
+  15.769 << | 97.3   kuroobi virtuost    +0.0
+  15.769 << | 97.4       rho   Kalmia    +0.0
+  15.769 << | 97.5  ymatioun   Nikque    +0.0
+  15.769 << | 97.6     egrcd   Forest    +1.0
+  15.769 << | 97.7    Melody   Rainia    +0.0
+  15.769 << |round  98:
+  15.769 << | 98.1       ant   Rainia   -54.0
+  15.769 << | 98.2    Forest   Melody    -1.0
+  15.769 << | 98.3    Nikque    egrcd    +0.0
+  15.769 << | 98.4    Kalmia ymatioun    +0.0
+  15.769 << | 98.5  virtuost      rho    +0.0
+  15.769 << | 98.6     natsu  kuroobi    +0.0
+  15.769 << | 98.7   morgoth donnager    +1.0
+  15.769 << |round  99:
+  15.769 << | 99.1  donnager      ant   +44.0
+  15.769 << | 99.2   kuroobi  morgoth    +0.0
+  15.769 << | 99.3       rho    natsu    +0.0
+  15.769 << | 99.4  ymatioun virtuost    +0.0
+  15.769 << | 99.5     egrcd   Kalmia    +0.0
+  15.769 << | 99.6    Melody   Nikque    +0.0
+  15.769 << | 99.7    Rainia   Forest    +0.0
+  15.769 << |round 100:
+  15.769 << |100.1    Forest      ant   +48.0
+  15.769 << |100.2    Nikque   Rainia    +1.0
+  15.769 << |100.3    Kalmia   Melody    +1.0
+  15.769 << |100.4  virtuost    egrcd    +0.0
+  15.769 << |100.5     natsu ymatioun    +0.0
+  15.769 << |100.6   morgoth      rho    +1.0
+  15.769 << |100.7  donnager  kuroobi    -1.0
+  15.769 << |round 101:
+  15.769 << |101.1       ant  kuroobi   -39.0
+  15.769 << |101.2       rho donnager    +0.0
+  15.769 << |101.3  ymatioun  morgoth    +0.0
+  15.769 << |101.4     egrcd    natsu    -1.0
+  15.769 << |101.5    Melody virtuost    +0.0
+  15.769 << |101.6    Rainia   Kalmia    -1.0
+  15.769 << |101.7    Forest   Nikque    -1.0
+  15.769 << |round 102:
+  15.769 << |102.1       ant   Nikque   -46.0
+  15.769 << |102.2    Kalmia   Forest    +1.0
+  15.769 << |102.3  virtuost   Rainia    +0.0
+  15.769 << |102.4     natsu   Melody    -1.0
+  15.769 << |102.5   morgoth    egrcd    +0.0
+  15.769 << |102.6  donnager ymatioun    +0.0
+  15.769 << |102.7   kuroobi      rho    -1.0
+  15.769 << |round 103:
+  15.769 << |103.1       rho      ant   +49.0
+  15.769 << |103.2  ymatioun  kuroobi    +0.0
+  15.769 << |103.3     egrcd donnager    +1.0
+  15.769 << |103.4    Melody  morgoth    +0.0
+  15.769 << |103.5    Rainia    natsu    +0.0
+  15.769 << |103.6    Forest virtuost    -2.0
+  15.769 << |103.7    Nikque   Kalmia    +0.0
+  15.769 << |round 104:
+  15.769 << |104.1    Kalmia      ant   +37.0
+  15.769 << |104.2  virtuost   Nikque    +0.0
+  15.769 << |104.3     natsu   Forest    +0.0
+  15.769 << |104.4   morgoth   Rainia    +1.0
+  15.769 << |104.5  donnager   Melody    +0.0
+  15.769 << |104.6   kuroobi    egrcd    +0.0
+  15.769 << |104.7       rho ymatioun    +0.0
+  15.769 << READY
+  17.271 >> tell /td sr 1 1
+  17.434 << READY
+  17.638 << 
+  17.638 << /td: sr: schedule for round 1 in tournament 1:
+  17.638 << |
+  17.638 << |round   1:
+  17.638 << |  1.1       ant ymatioun   -51.0
+  17.638 << |  1.2       rho    egrcd    +0.0
+  17.638 << |  1.3   kuroobi   Melody    +0.0
+  17.639 << |  1.4  donnager   Rainia    +0.0
+  17.639 << |  1.5   morgoth   Forest    +1.0
+  17.639 << |  1.6     natsu   Nikque    +0.0
+  17.639 << |  1.7  virtuost   Kalmia    +0.0
+  17.639 << READY
+  19.140 >> tell /td sr 1 999
+  19.300 << READY
+  19.502 << 
+  19.502 << /td: ERR 18: sr: round does not exist
+  19.502 << READY
+  21.003 >> tell /td finger 99999
+  21.163 << READY
+  21.364 << 
+  21.364 << /td: ERR 16: finger: tournament id does not exist
+  21.364 << READY
+  22.866 >> tell /td tourneys
+  23.027 << READY
+  23.229 << 
+  23.229 << /td: tourneys: 1
+  23.229 << |   id director  game #pl   round start             clock       type
+  23.229 << |    1  HCyrano   /os  14 104/104  done        3:00//0:20      s8r14   Winner: virtuost
+  23.229 << READY

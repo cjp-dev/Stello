@@ -38,11 +38,10 @@ public sealed class ChatTests : IDisposable
         Assert.Equal(new GgsChatMessage(null, "ant", "one\ntwo"), Parse("ant: one\n|two"));
         Assert.Equal(new GgsChatMessage(null, "ant", ""), Parse("ant:"));
         Assert.Equal(new GgsChatMessage(".chat", "ant", "hello"), Parse(".chat ant: hello"));
-        Assert.Equal(new GgsChatMessage(".chat", "/td", "a tournament"), Parse(".chat /td: a tournament"));
 
         Assert.Null(Parse("ant: hello", afterEmptyLine: false));
         Assert.Null(Parse("name   : ant"));
-        Assert.Null(Parse("/td: hello"));
+        Assert.Null(Parse("/ams: hello"));
         Assert.Null(Parse(": + ant: x"));
         Assert.Null(Parse("no colon"));
     }

@@ -96,6 +96,8 @@ public sealed class SettingsForm(SavedSettings current)
 
     public bool AcceptRandom { get => _ggs.AcceptRandom; set => _ggs.AcceptRandom = value; }
 
+    public bool AcceptInvitations { get => _ggs.AcceptInvitations; set => _ggs.AcceptInvitations = value; }
+
     public bool ResumeAutomatically { get => _ggs.ResumeAutomatically; set => _ggs.ResumeAutomatically = value; }
 
     /// <summary>The formula as typed.</summary>

@@ -196,6 +196,9 @@
             <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.Players}}">
                 <views:PlayersView DataContext="{Binding Players}" />
             </Grid>
+            <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.Tournaments}}">
+                <views:TournamentsView DataContext="{Binding Tournaments}" />
+            </Grid>
             <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.Results}}">
                 <views:ResultsView DataContext="{Binding Results}" />
             </Grid>

@@ -204,12 +204,28 @@ internal sealed class ManualTime : TimeProvider
 {
     private readonly List<ManualTimer> _timers = [];
 
+    private TimeSpan _skipped;
+
+    /// <summary>Lets time pass without firing timers.</summary>
+    public void Skip(TimeSpan time) => _skipped += time;
+
+    public override long GetTimestamp() => base.GetTimestamp() + (long)(_skipped.TotalSeconds * TimestampFrequency);
+
+    /// <summary>Fires the timers that repeat.</summary>
+    public void FireAgain()
+    {
+        foreach (ManualTimer timer in _timers.Where(t => t.Repeats).ToList())
+        {
+            timer.Run();
+        }
+    }
+
     /// <summary>How often a timer was started again before it fired.</summary>
     public int Restarts { get; private set; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
-        var timer = new ManualTimer(this, () => callback(state)) { Due = dueTime };
+        var timer = new ManualTimer(this, () => callback(state)) { Due = dueTime, Repeats = period > TimeSpan.Zero };
         _timers.Add(timer);
         return timer;
     }
@@ -228,6 +244,8 @@ internal sealed class ManualTime : TimeProvider
         /// <summary>Null when fired or disposed.</summary>
         public TimeSpan? Due { get; set; }
 
+        public bool Repeats { get; set; }
+
         public Action Run { get; } = run;
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
@@ -237,7 +255,11 @@ internal sealed class ManualTime : TimeProvider
             return true;
         }
 
-        public void Dispose() => Due = null;
+        public void Dispose()
+        {
+            Due = null;
+            Repeats = false;
+        }
 
         public ValueTask DisposeAsync()
         {

@@ -12,6 +12,7 @@
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <views:EnumMatch x:Key="EnumMatch" />
+            <views:Not x:Key="Not" />
             <views:PageIcon x:Key="PageIcon" />
             <views:WindowHeight x:Key="WindowHeight" />
             <views:PageVisibility x:Key="PageVisibility" />

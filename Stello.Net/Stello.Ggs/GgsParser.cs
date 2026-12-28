@@ -56,6 +56,13 @@ public static partial class GgsParser
 
         if (!message.IsFromOthelloService)
         {
+            if (message.AfterEmptyLine && DirectorRegex().Match(header) is { Success: true } director)
+            {
+                // An announcement has an empty first line, and dashes around it.
+                string[] lines = [.. message.Lines.Prepend(director.Groups[2].Value).SkipWhile(l => l.Trim(' ', '-').Length == 0 || l.StartsWith("---", StringComparison.Ordinal))];
+                return new GgsDirectorMessage(director.Groups[1].Success ? director.Groups[1].Value : null, lines.FirstOrDefault("").Trim(), [.. lines.Skip(1)]);
+            }
+
             return message.AfterEmptyLine && ChatRegex().Match(header) is { Success: true } chat
                 ? new GgsChatMessage(
                     chat.Groups[1].Success ? chat.Groups[1].Value : null,
@@ -427,6 +434,10 @@ public static partial class GgsParser
     // Services (/td, /ams) and GGS itself (": …") don't chat, except in a channel.
     [GeneratedRegex(@"^(?:(\.\S+) ([^\s:]+)|([^\s:/.][^\s:]*)): ?(.*)$")]
     private static partial Regex ChatRegex();
+
+    // /td: tourneys: 1       .tourney /td: starting round 1 of tournament 2
+    [GeneratedRegex(@"^(?:(\.\S+) )?/td: ?(.*)$")]
+    private static partial Regex DirectorRegex();
 
     // .123456   24 Dec 2026 14:03:10 ant      stello   s8:l
     [GeneratedRegex(@"^(\.\S+)\s+(\d+ \w{3} \d{4} \d\d:\d\d:\d\d)\s+(\S+)\s+(\S+)\s+([^\s:]+)")]
