@@ -146,11 +146,14 @@
                             <ContentPresenter Content="{Binding Opponent}" ContentTemplate="{StaticResource PlayerRow}" />
                             <views:BoardView />
                             <ContentPresenter Content="{Binding Stello}" ContentTemplate="{StaticResource PlayerRow}" />
-                            <StackPanel Margin="0,8,0,0">
-                                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding SearchInfo}" TextWrapping="Wrap" Foreground="{StaticResource Accent}" MinHeight="32" Margin="0,2" />
-                                <TextBlock Text="{Binding MoveList}" FontFamily="Consolas" TextWrapping="Wrap" Foreground="{StaticResource Muted}" />
-                            </StackPanel>
+                            <DockPanel Margin="0,8,0,0">
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding SearchInfo}" TextWrapping="Wrap" Foreground="{StaticResource Accent}" MinHeight="32" Margin="0,2" />
+                                    <TextBlock Text="{Binding MoveList}" FontFamily="Consolas" TextWrapping="Wrap" Foreground="{StaticResource Muted}" />
+                                </StackPanel>
+                                <views:EvalChart History="{Binding Evals}" MinHeight="140" MaxHeight="320" VerticalAlignment="Stretch" Margin="0,8,0,0" />
+                            </DockPanel>
                         </views:GamePanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

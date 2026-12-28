@@ -53,6 +53,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
         Navigation = new NavigationViewModel(() => _session?.Bot, Chat);
         Games = new GamesViewModel(() => _session?.Bot);
+        Figures = new StatusViewModel(() => _session?.Bot);
         SeekType = _saved.Ggs.SeekType;
         SeekClock = _saved.Ggs.SeekClock;
         AutoAccept = _saved.Ggs.AutoAccept;
@@ -84,6 +85,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     public GamesViewModel Games { get; }
+
+    /// <summary>The figures in the status bar.</summary>
+    public StatusViewModel Figures { get; }
 
     public PlayersViewModel Players { get; }
 
@@ -506,6 +510,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         DateTime now = DateTime.UtcNow;
         Games.Tick(now);
         Notice.Tick(now);
+        Figures.Tick(now);
     }
 
     private void AddLine(GgsTraffic traffic)

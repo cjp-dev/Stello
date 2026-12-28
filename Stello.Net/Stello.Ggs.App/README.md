@@ -29,7 +29,9 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 - **The dot at *GGS*** is green when Stello is logged in, yellow while it connects, and grey otherwise.
 - **Connect**, which becomes **Disconnect**, and **Settings** are at the bottom of the menu.
 - **The status bar** shows the latest error or note from the console for 10 seconds; click it to open the console.
-  Otherwise it shows the match, or how far book learning has come.
+  Otherwise it shows Stello's search while a match runs: the time, the positions searched and the speed, for both games
+  of a synchro match together. Between matches it shows how far book learning has come. At the right are the share of the
+  whole computer's processor time that Stello GGS uses, its memory with the hash tables, and the connection.
 
 ## Getting started
 
@@ -82,6 +84,10 @@ At the board:
 - **A yellow circle** shows Stello's best move so far while it thinks, with its value and the search depth. *Solved* means
   that the value is the final result with best play.
 - **The line under the board** is explained in [The search line](#the-search-line).
+- **The graph** shows both players' evaluations by move, always from Stello's side: above 0 is good for Stello. The strip
+  below it shows how long each move took. Point at a move for its exact values. A move without a point came without an
+  evaluation: many players send none, and GGS leaves out an evaluation of exactly 0. A synchro match has a graph under
+  each board.
 
 ## Game types
 

@@ -6,11 +6,20 @@
         Title="Stello GGS" Width="1280" Height="900" MinWidth="1040" MinHeight="640"
         Background="{StaticResource WindowBackground}" Foreground="{StaticResource Ink}">
     <DockPanel>
-        <!-- The latest error or note, otherwise what Stello is doing; the connection at the right. -->
+        <!-- The latest error or note, otherwise the search or the match; the computer and the connection at the right. -->
         <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0" Padding="16,0" Height="32">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
-                    <TextBlock Text="GGS" Foreground="{StaticResource Muted}" Margin="0,0,6,0" />
+                    <StackPanel Orientation="Horizontal" ToolTip="How much of the whole computer's processor time Stello GGS uses" Background="Transparent" Margin="0,0,20,0">
+                        <TextBlock Text="CPU" Style="{StaticResource FigureName}" />
+                        <ProgressBar Value="{Binding Figures.Cpu, Mode=OneWay}" Maximum="100" Style="{StaticResource FigureBar}" />
+                        <TextBlock Text="{Binding Figures.CpuText, Mode=OneWay}" FontWeight="SemiBold" MinWidth="32" TextAlignment="Right" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" ToolTip="The memory Stello GGS uses, the hash tables included" Background="Transparent" Margin="0,0,20,0">
+                        <TextBlock Text="Memory" Style="{StaticResource FigureName}" />
+                        <TextBlock Text="{Binding Figures.Memory, Mode=OneWay}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <TextBlock Text="GGS" Style="{StaticResource FigureName}" />
                     <TextBlock Text="{Binding StatusText}" ToolTip="{Binding ServerText}" />
                 </StackPanel>
                 <Grid VerticalAlignment="Center">
@@ -21,10 +30,58 @@
                                     <DataTrigger Binding="{Binding Notice.IsShown}" Value="True">
                                         <Setter Property="Visibility" Value="Hidden" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding Figures.HasSearch}" Value="True">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <StackPanel Orientation="Horizontal">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Hidden" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Figures.HasSearch}" Value="True" />
+                                            <Condition Binding="{Binding Notice.IsShown}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{StaticResource Muted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Figures.IsThinking}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource Accent}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock MinWidth="64">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource FigureName}">
+                                    <Setter Property="Text" Value="Last search" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Figures.IsThinking}" Value="True">
+                                            <Setter Property="Text" Value="Thinking" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding Figures.Time, Mode=OneWay}" FontWeight="SemiBold" MinWidth="42" Margin="0,0,16,0" />
+                        <TextBlock Text="Nodes" Style="{StaticResource FigureName}" />
+                        <TextBlock Text="{Binding Figures.Nodes, Mode=OneWay}" FontWeight="SemiBold" MinWidth="50" Margin="0,0,16,0" />
+                        <TextBlock Text="Speed" Style="{StaticResource FigureName}" />
+                        <TextBlock Text="{Binding Figures.Speed, Mode=OneWay}" FontWeight="SemiBold" ToolTip="Million positions per second, for both games of a synchro match together" />
+                    </StackPanel>
                     <TextBlock Text="{Binding Notice.Text, Mode=OneWay}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" Cursor="Hand"
                                ToolTip="Click to open the console" MouseLeftButtonUp="OnNoticeClick"
                                Visibility="{Binding Notice.IsShown, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">

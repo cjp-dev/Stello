@@ -359,7 +359,23 @@ and the console at the bottom became seven pages. What Stello sends to GGS is un
 - **Tests.** `Stello.Ggs.Tests` 263/263 on Linux with the real engine (253 before). `Stello.Ggs.App` builds with 0
   warnings.
 
+## Evaluation graph and status bar (2026-12-28)
+
+- **The graph** (`EvalPlot`, `EvalChart`) uses the evaluation and time that players send with their moves. A player's
+  evaluation is from their own side, so the opponent's is turned round.
+- **Thinking times have a strip of their own.** Kuroobi draws them in the same graph with a second scale, which is easy
+  to misread. The two colours were checked for colour blindness and contrast on the dark background.
+- **Memory is the private memory** of the process, because the hash table's large pages don't count in the working set.
+  Wine reports 0 for it, so this figure still has to be checked on Windows.
+- **The captured games have no evaluations** in their updates, because the capture client sent none. The pictures used made-up
+  ones, so the graph has not yet been seen with a real opponent's values.
+- **Tests.** `Stello.Ggs.Tests` 274/274 on Linux with the real engine (263 before). `Stello.Ggs.App` builds with 0
+  warnings.
+
 ## Next
+
+- On Windows, play `8` and `s8` against `ant`: the best move on the board, the graphs, and the status bar with a sensible
+  memory figure. Afterwards, click the finished match in the list.
 
 - On Windows, go through all pages and open Settings, a challenge and a player's details: everything is dark and readable.
   *Connect* turns the dot at GGS green. With automatic acceptance off, a request shows a number at *Lobby*.

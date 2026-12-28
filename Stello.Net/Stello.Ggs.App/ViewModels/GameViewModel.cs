@@ -93,6 +93,10 @@ public sealed partial class GameViewModel : ObservableObject
     [ObservableProperty]
     public partial double? Value { get; private set; }
 
+    /// <summary>The graph's data; a new object only when a move was made, not for every step of the search.</summary>
+    [ObservableProperty]
+    public partial EvalHistory? Evals { get; private set; }
+
     public void Update(GgsGameView view)
     {
         _view = view;
@@ -122,6 +126,7 @@ public sealed partial class GameViewModel : ObservableObject
                 : mine == view.ToMove ? "Stello to move" : "opponent to move")
             + (view.Komi is double k ? $" · komi {k.ToString("0.##", CultureInfo.CurrentCulture)}" : "");
         Value = view.IsOver && Result(view) is double result ? result : StelloEval(view) ?? -LastEval(view, mine?.Opponent());
+        Evals = EvalHistory.From(view, Stello.Name, Opponent.Name);
         Tick(DateTime.UtcNow);
     }
 

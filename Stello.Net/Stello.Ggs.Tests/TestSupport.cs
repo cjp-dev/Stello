@@ -102,11 +102,22 @@ internal sealed class FakeEngine : IGgsEngine
 
     public double Eval { get; set; } = 1.5;
 
+    /// <summary>What a search reports before it ends, and what it then waits for.</summary>
+    public GgsSearchStatus? Status { get; set; }
+
+    public ManualResetEventSlim? Hold { get; set; }
+
     public void NewGame() => NewGames++;
 
     public GgsThinkResult Think(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
     {
         Requests.Add(request);
+        if (Status is { } status)
+        {
+            progress?.Report(status);
+        }
+
+        Hold?.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
         Move move;
         if (Script.TryDequeue(out string? next))
         {

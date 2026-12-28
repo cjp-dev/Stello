@@ -155,7 +155,7 @@ public class GamesTests
         Assert.Equal("cat", games.Selected!.Opponent);
     }
 
-    private static GgsGameView View(Player mine, Player start, string moves, GgsSearchStatus? search = null, Player toMove = Player.Black) => new(
+    internal static GgsGameView View(Player mine, Player start, string moves, GgsSearchStatus? search = null, Player toMove = Player.Black) => new(
         ".5", Type("8"), null,
         [new GgsSide(new GgsPlayer("ant", 1500), mine.Opponent(), Clock), new GgsSide(new GgsPlayer("stello", 1720.4), mine, Clock)],
         Board.Initial, toMove, mine,

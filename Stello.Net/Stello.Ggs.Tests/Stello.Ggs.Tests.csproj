@@ -32,6 +32,8 @@
     <Compile Include="..\Stello.Ggs.App\ViewModels\ResultsViewModel.cs" Link="App\ResultsViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\RatingPlot.cs" Link="App\RatingPlot.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\PlayerDetailsViewModel.cs" Link="App\PlayerDetailsViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\EvalPlot.cs" Link="App\EvalPlot.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\StatusViewModel.cs" Link="App\StatusViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GameViewModel.cs" Link="App\GameViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GamesViewModel.cs" Link="App\GamesViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\NavigationViewModel.cs" Link="App\NavigationViewModel.cs" />
