@@ -52,6 +52,8 @@ public sealed class SettingsForm(SavedSettings current)
 
     public bool RememberPassword { get; set; } = current.RememberPassword;
 
+    public bool PublicChat { get => _ggs.PublicChat; set => _ggs.PublicChat = value; }
+
     public bool AutoReconnect { get => _ggs.AutoReconnect; set => _ggs.AutoReconnect = value; }
 
     public int Threads { get => _ggs.Threads; set => _ggs.Threads = value; }

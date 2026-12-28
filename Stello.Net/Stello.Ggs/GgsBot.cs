@@ -55,6 +55,9 @@ public sealed class GgsBot : IAsyncDisposable
 
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(3);
 
+    // GGS answers a tell at once; an error that comes later is about something else.
+    private static readonly TimeSpan UndeliveredTimeout = TimeSpan.FromSeconds(10);
+
     private const int LoginsPerFinger = 20;
 
     private const int TopPlayers = 40;
@@ -106,20 +109,27 @@ public sealed class GgsBot : IAsyncDisposable
     private ITimer? _playersTimeout;
     private int _playersVersion;
 
+    // The conversations, and the messages sent a moment ago, which GGS may still refuse.
+    private readonly GgsChatStore _chat;
+    private readonly List<(string Target, long Ticks)> _sentChat = [];
+
     // GGS said the login is not registered, so every game it asks for is unrated.
     private bool _unregistered;
     private string? _learningStatus;
     private long _lastProgressTicks;
 
     /// <param name="players">The known opponents; null starts with none and keeps them in memory only.</param>
+    /// <param name="chat">The conversations of the login; null starts with none and keeps them in memory only.</param>
     public GgsBot(
         GgsSettings settings,
         Func<IGgsConnection> connectionFactory,
         Func<int, IGgsEngine> engineFactory,
         TimeProvider? time = null,
-        GgsPlayerStore? players = null)
+        GgsPlayerStore? players = null,
+        GgsChatStore? chat = null)
     {
         _players = players ?? new GgsPlayerStore();
+        _chat = chat ?? new GgsChatStore();
         _settings = settings.Clone();
         _connectionFactory = connectionFactory;
         _engineFactory = engineFactory;
@@ -386,21 +396,62 @@ public sealed class GgsBot : IAsyncDisposable
             {
                 SendServiceSetup();
             }
+
+            if (Status == GgsStatus.Ready && old.PublicChat != settings.PublicChat)
+            {
+                SendChannelSetup();
+            }
         }
 
         RaiseStateChanged();
     }
 
+    /// <summary>
+    /// Sends a message to a player or a channel; it is added to the conversation. False when it wasn't sent: Stello is not
+    /// logged in, or GGS can't carry the text (<see cref="GgsChat.Check"/>).
+    /// </summary>
+    public bool SendChat(string target, string text)
+    {
+        lock (_lock)
+        {
+            text = text.Trim();
+            if (Status != GgsStatus.Ready || text.Length == 0 || !GgsChat.IsTarget(target) || GgsChat.Check(text) is not null)
+            {
+                return false;
+            }
+
+            Tell(target, text);
+        }
+
+        RaiseStateChanged();
+        return true;
+    }
+
     /// <summary>Sends a line typed in the console as it is.</summary>
     public void SendCommand(string line)
     {
+        bool typed = false;
         lock (_lock)
         {
             if (line.Length > 0 && _connection is not null)
             {
                 TrackAsk(line);
                 Enqueue(line);
+                if (Status == GgsStatus.Ready && GgsChat.ParseTell(line) is { } tell)
+                {
+                    foreach (string target in tell.Targets)
+                    {
+                        AddSentChat(target, tell.Text, automatic: false);
+                    }
+
+                    typed = true;
+                }
             }
+        }
+
+        if (typed)
+        {
+            RaiseStateChanged();
         }
     }
 
@@ -753,6 +804,7 @@ public sealed class GgsBot : IAsyncDisposable
             _pendingAccept = null;
             _ask = null;
             _refusedAsk = null;
+            _sentChat.Clear();
             _playersTimeout?.Dispose();
             _playersTimeout = null;
             ClearRefresh();
@@ -909,6 +961,13 @@ public sealed class GgsBot : IAsyncDisposable
             case GgsGameEndMessage end:
                 return HandleGameEnd(end);
 
+            case GgsChatMessage chat when Status == GgsStatus.Ready:
+                _chat.Add(new GgsChatLine(_time.GetUtcNow().UtcDateTime, chat.Channel ?? chat.From, chat.From, chat.Text));
+                return true;
+
+            case GgsUndeliveredMessage undelivered:
+                return HandleUndelivered(undelivered);
+
             case GgsStoredMessage stored when stored.Login == _settings.Login:
                 HandleStored(stored);
                 return true;
@@ -972,6 +1031,7 @@ public sealed class GgsBot : IAsyncDisposable
         Enqueue("vt100 -");
         Enqueue("bell -t -tc -tg -n -nc -ng -ni -nn");
         Enqueue("verbose -news -faq -help -ack");
+        SendChannelSetup();
         SendServiceSetup();
         _adjournedByHand = false;
         Enqueue("tell /os stored");
@@ -994,6 +1054,37 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         Enqueue($"tell /os open {OpenValue}");
+    }
+
+    // ---- chat -------------------------------------------------------------------------------------------------
+
+    // Said either way: a new login already listens to .chat, and GGS remembers what it was last told.
+    private void SendChannelSetup() => Enqueue($"chann {(_settings.PublicChat ? '+' : '-')} {GgsChat.PublicChannel}");
+
+    private void Tell(string target, string text, bool automatic = false)
+    {
+        Enqueue($"tell {target} {GgsChat.Quote(text)}");
+        AddSentChat(target, text, automatic);
+    }
+
+    private void AddSentChat(string target, string text, bool automatic)
+    {
+        _chat.Add(new GgsChatLine(_time.GetUtcNow().UtcDateTime, target, _settings.Login, text) { Sent = true, Automatic = automatic });
+        _sentChat.RemoveAll(s => _time.GetElapsedTime(s.Ticks) > UndeliveredTimeout);
+        _sentChat.Add((target, _time.GetTimestamp()));
+    }
+
+    private bool HandleUndelivered(GgsUndeliveredMessage message)
+    {
+        int index = _sentChat.FindLastIndex(s => s.Target == message.Target && _time.GetElapsedTime(s.Ticks) <= UndeliveredTimeout);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _sentChat.RemoveAt(index);
+        _chat.MarkUndelivered(message.Target, _time.GetUtcNow().UtcDateTime);
+        return true;
     }
 
     // ---- players ----------------------------------------------------------------------------------------------
@@ -1455,7 +1546,7 @@ public sealed class GgsBot : IAsyncDisposable
                 Enqueue($"tell /os decline {request.Id}");
                 if (_settings.ExplainDeclines)
                 {
-                    Enqueue($"tell {request.Challenger.Name} I'm updating my opening book; please ask again in a few minutes");
+                    Tell(request.Challenger.Name, "I'm updating my opening book; please ask again in a few minutes", automatic: true);
                 }
             }
 
@@ -1476,7 +1567,7 @@ public sealed class GgsBot : IAsyncDisposable
             Enqueue($"tell /os decline {request.Id}");
             if (_settings.ExplainDeclines)
             {
-                Enqueue($"tell {request.Challenger.Name} {reason}");
+                Tell(request.Challenger.Name, reason, automatic: true);
             }
         }
     }

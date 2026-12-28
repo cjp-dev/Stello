@@ -268,6 +268,27 @@ two short unrated games against each other, one ended with `break` and one with 
 Not tried on the server: adjourning and resuming a rated match, which needs two registered logins. Those tests use the
 formats in the server's source.
 
+## Chat (2026-12-28)
+
+A Chat tab with the public channel and private conversations, saved per login. Checked on skatgame.net with private
+messages between two unregistered logins (`Data/capture-chat.txt`); nothing was written in `.chat`.
+
+- **Telling chat from other text.** `ant: hello` looks like a line of a `finger` or `help` reply. Only the empty line
+  before it differs. `GgsFramer` now marks messages after an empty line. A test replays every capture and finds no
+  chat in them except the messages between the two logins.
+- **Dollar signs.** `it costs $5 and $x: a|b\c` arrived as `it costs $5 and  a|b`, then `c` on a new line. The server's
+  source shows why: `$name` (1–8 characters up to the next space, not a number) is a variable, and `\` is a new line. A
+  `'` before the `$` quotes it, so Stello adds one. There is no way to quote `\`, so it is refused. The quoting follows
+  the source and has not been tried on the server.
+- **Characters.** `æøå` arrive unchanged. Characters outside Latin-1 would become `?`, so they are refused.
+- **`.chat` is on for a new login** before it asks. Turning the setting off therefore has to send `chann - .chat`.
+- **Undelivered.** `: ERR user 'stlcap2' not found.` doesn't say which message it is about. The latest message to that
+  player in the last 10 seconds is marked.
+- **The file** `chat-<login>.jsonl` gets a line for each message and each time a conversation is read, so nothing is
+  written again when a message arrives. When more than half of it is out of date, it is tidied at the next start.
+- **Tests.** `Stello.Ggs.Tests` 229/229 on Linux with the real engine (211 before). `Stello.Ggs.App` builds with 0
+  warnings. The tab has not been seen on Windows.
+
 ## Next
 
 - On Windows, connect and check that the list fills in yellow; press **Mark all as verified** and restart: the list is

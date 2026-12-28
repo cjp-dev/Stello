@@ -131,12 +131,12 @@ internal sealed class FakeEngine : IGgsEngine
 /// <summary>A bot logged in as <paramref name="login"/> over a fake connection, with searches run inline.</summary>
 internal sealed class BotHarness : IAsyncDisposable
 {
-    public BotHarness(string login = "stello", GgsSettings? settings = null, TimeProvider? time = null, GgsPlayerStore? players = null)
+    public BotHarness(string login = "stello", GgsSettings? settings = null, TimeProvider? time = null, GgsPlayerStore? players = null, GgsChatStore? chat = null)
     {
         settings ??= new GgsSettings();
         settings.Login = login;
         settings.Password = "secret";
-        Bot = new GgsBot(settings, () => Connection, slot => Engines[slot], time, Players = players ?? new GgsPlayerStore()) { ThinkRunner = action => { action(); return Task.CompletedTask; } };
+        Bot = new GgsBot(settings, () => Connection, slot => Engines[slot], time, Players = players ?? new GgsPlayerStore(), Chat = chat ?? new GgsChatStore()) { ThinkRunner = action => { action(); return Task.CompletedTask; } };
         Bot.Traffic += t =>
         {
             if (t.Kind == GgsTrafficKind.Sent)
@@ -158,6 +158,9 @@ internal sealed class BotHarness : IAsyncDisposable
 
     /// <summary>The known opponents; share it with another harness to test a second session.</summary>
     public GgsPlayerStore Players { get; }
+
+    /// <summary>The conversations.</summary>
+    public GgsChatStore Chat { get; }
 
     public List<string> Sent { get; } = [];
 

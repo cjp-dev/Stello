@@ -27,6 +27,7 @@ public sealed class GgsSession : IAsyncDisposable
     /// are learned only if this is given.
     /// </param>
     /// <param name="players">The known opponents; null keeps them in memory only.</param>
+    /// <param name="chat">The conversations of the login in <paramref name="settings"/>; null keeps them in memory only.</param>
     public GgsSession(
         GgsSettings settings,
         string dataFolder,
@@ -34,7 +35,8 @@ public sealed class GgsSession : IAsyncDisposable
         Func<IGgsConnection>? connectionFactory = null,
         Func<int, IGgsEngine>? engineFactory = null,
         Func<SearchLimits>? learningLimits = null,
-        GgsPlayerStore? players = null)
+        GgsPlayerStore? players = null,
+        GgsChatStore? chat = null)
     {
         DataFolder = dataFolder;
         Directory.CreateDirectory(dataFolder);
@@ -58,7 +60,8 @@ public sealed class GgsSession : IAsyncDisposable
             settings,
             connectionFactory ?? (() => new GgsConnection()),
             engineFactory ?? (_ => new StelloGgsEngine(hashBits, Books)),
-            players: players);
+            players: players,
+            chat: chat);
         Bot.Traffic += OnTraffic;
         Bot.GameFinished += OnGameFinished;
 

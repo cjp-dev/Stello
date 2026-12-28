@@ -13,6 +13,8 @@ public sealed class GgsFramer
     private readonly StringBuilder _partial = new();
     private string? _header;
     private readonly List<string> _lines = [];
+    private bool _afterEmptyLine;
+    private bool _headerAfterEmptyLine;
 
     /// <summary>True when a message or part of a line is waiting for <see cref="Flush"/>.</summary>
     public bool HasPending => _header is not null || _partial.Length > 0;
@@ -62,17 +64,20 @@ public sealed class GgsFramer
         Complete(done);
         if (line.Trim().Length == 0)
         {
+            _afterEmptyLine = true;
             return;
         }
 
         _header = line.TrimEnd();
+        _headerAfterEmptyLine = _afterEmptyLine;
+        _afterEmptyLine = false;
     }
 
     private void Complete(List<GgsMessage> done)
     {
         if (_header is not null)
         {
-            done.Add(new GgsMessage(_header, [.. _lines]));
+            done.Add(new GgsMessage(_header, [.. _lines]) { AfterEmptyLine = _headerAfterEmptyLine });
             _header = null;
             _lines.Clear();
         }

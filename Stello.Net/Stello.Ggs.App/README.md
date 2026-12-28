@@ -174,6 +174,23 @@ Stello sends the formula at login and when you change it. As long as you have ne
 the server is left alone. If you clear it, Stello sends `dform F`, which refuses nothing. The accept rules in Settings
 always apply as well.
 
+## Chat
+
+The **Chat** tab shows GGS's public channel `.chat` and your private conversations, also from earlier sessions. The
+number in the tab's title is the number of messages you haven't seen.
+
+- **Write** in the box at the bottom and press Enter. To write to somebody new, enter the login at the bottom left and
+  press **New**.
+- **`.chat`** is read by everyone who listens to it. Turn it off in Settings → *Take part in the public chat*; private
+  messages still arrive.
+- **automatic** marks what Stello wrote by itself, to explain why it declined a request.
+- **not delivered** marks a message GGS refused: the player isn't on GGS or ignores Stello.
+- **Characters.** GGS carries only Western European characters (Latin-1), so not `♥`, emoji or Greek, and not `\`.
+  Stello says so instead of sending something else.
+
+Messages sent with `tell` in the console are shown here too. Each login has its own conversations, and the latest 1000
+messages of each conversation are kept.
+
 ## Registering the account
 
 Only registered accounts can play **rated** games and get a rating. There is no sign-up form: an admin registers the
@@ -197,6 +214,7 @@ Everything lives in `%AppData%\Stello GGS`:
 |---|---|
 | `ggs-settings.json` | Settings (the password DPAPI-encrypted) |
 | `players.json` | The opponents in the Players tab, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
+| `chat-<login>.jsonl` | The conversations in the Chat tab, one line per message |
 | `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
 | `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |
 | `games.txt` | One line per game: date, id, type, players, Black's result, moves |
@@ -284,6 +302,9 @@ These come from the GGS server source and from sessions captured on skatgame.net
   both players have moved. Random-start games are always synchro.
 - **Komi.** In komi games both players first send a move with an eval (`D3/-2.00`). The server then sends a new
   `join` with the komi and the colours.
+- **Chat.** A message from a player is `ant: text`, and in a channel `.chat ant: text`. It has no other mark than the
+  empty line before it. The sender gets no copy. GGS replaces `$name` in a message with a variable's value, so Stello
+  sends `'$name`, which arrives as `$name`.
 - **Results.** A single game ends with `- match … <result>`. Synchro games also get `end .N.k ( p0 vs. p1 ) <result>`
   for each game. Results are from the first player's point of view.
 

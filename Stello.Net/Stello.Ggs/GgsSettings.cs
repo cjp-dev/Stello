@@ -65,6 +65,9 @@ public sealed class GgsSettings
     /// <summary>Tell the challenger why a request was declined.</summary>
     public bool ExplainDeclines { get; set; } = true;
 
+    /// <summary>Listen to and write in GGS's public channel <c>.chat</c>.</summary>
+    public bool PublicChat { get; set; } = true;
+
     public bool AutoReconnect { get; set; } = true;
 
     /// <summary>Save every finished game as GGF in the games folder.</summary>

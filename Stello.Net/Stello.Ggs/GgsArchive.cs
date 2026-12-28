@@ -47,7 +47,7 @@ public sealed class GgsArchive(string folder)
             game.FromStandardStart ? moves : $"{GgfWriter.BoardText(game.StartBoard)}:{moves}");
     }
 
-    private static string Sanitize(string text) =>
+    internal static string Sanitize(string text) =>
         string.Concat(text.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_')).Trim('.');
 }
 

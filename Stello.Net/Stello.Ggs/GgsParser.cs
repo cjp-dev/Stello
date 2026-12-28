@@ -46,12 +46,22 @@ public static partial class GgsParser
 
         if (header.StartsWith(": ERR", StringComparison.Ordinal))
         {
+            if (UndeliveredRegex().Match(header) is { Success: true } undelivered)
+            {
+                return new GgsUndeliveredMessage(undelivered.Groups[1].Value);
+            }
+
             return new GgsErrorMessage(header[2..].Trim());
         }
 
         if (!message.IsFromOthelloService)
         {
-            return null;
+            return message.AfterEmptyLine && ChatRegex().Match(header) is { Success: true } chat
+                ? new GgsChatMessage(
+                    chat.Groups[1].Success ? chat.Groups[1].Value : null,
+                    chat.Groups[2].Success ? chat.Groups[2].Value : chat.Groups[3].Value,
+                    string.Join('\n', message.Lines.Prepend(chat.Groups[4].Value)))
+                : null;
         }
 
         string body = header[4..].Trim();
@@ -384,6 +394,14 @@ public static partial class GgsParser
 
         return new Board(black, white);
     }
+
+    // "user 'x' not found." also answers other commands with a login; the bot only uses it after a tell.
+    [GeneratedRegex(@"^: ERR (?:user |you must listen to )?'(\S+)' (?:not found|will not hear you|if you want to talk)")]
+    private static partial Regex UndeliveredRegex();
+
+    // Services (/td, /ams) and GGS itself (": …") don't chat, except in a channel.
+    [GeneratedRegex(@"^(?:(\.\S+) ([^\s:]+)|([^\s:/.][^\s:]*)): ?(.*)$")]
+    private static partial Regex ChatRegex();
 
     // .123456   24 Dec 2026 14:03:10 ant      stello   s8:l
     [GeneratedRegex(@"^(\.\S+)\s+(\d+ \w{3} \d{4} \d\d:\d\d:\d\d)\s+(\S+)\s+(\S+)\s+([^\s:]+)")]

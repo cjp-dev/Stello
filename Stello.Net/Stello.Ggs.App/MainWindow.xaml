@@ -142,6 +142,9 @@
                     <TabItem Header="Players" Padding="12,3">
                         <views:PlayersView DataContext="{Binding Players}" />
                     </TabItem>
+                    <TabItem Header="{Binding Chat.Header}" Padding="12,3">
+                        <views:ChatView DataContext="{Binding Chat}" />
+                    </TabItem>
                 </TabControl>
 
                 <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />

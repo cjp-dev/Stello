@@ -8,6 +8,12 @@ namespace Stello.Ggs;
 /// </summary>
 public sealed record GgsMessage(string Header, IReadOnlyList<string> Lines)
 {
+    /// <summary>
+    /// GGS sends an empty line before what it did not send as a reply: messages from services and from people. It is the
+    /// only difference between <c>ant: hello</c> and a line of a <c>help</c> or <c>finger</c> text.
+    /// </summary>
+    public bool AfterEmptyLine { get; init; }
+
     public bool IsFromOthelloService => Header.StartsWith("/os:", StringComparison.Ordinal);
 
     public IEnumerable<string> AllLines => Lines.Prepend(Header);
@@ -173,6 +179,16 @@ public sealed record GgsTopMessage(IReadOnlyList<GgsTopEntry> Players);
 
 /// <summary><c>finger ERR not found: a b</c>, from the Othello service or from GGS itself: these logins don't exist.</summary>
 public sealed record GgsNotFoundMessage(IReadOnlyList<string> Logins, bool FromOthelloService);
+
+/// <summary>
+/// <c>ant: hello</c> (to Stello) or <c>.chat ant: hello</c> (in a channel), after an empty line; more lines follow after
+/// <c>|</c>.
+/// </summary>
+/// <param name="Channel">The channel with its dot, or null for a private message.</param>
+public sealed record GgsChatMessage(string? Channel, string From, string Text);
+
+/// <summary>A <c>tell</c> did not arrive: the player is not on GGS or ignores Stello, or Stello is not in the channel.</summary>
+public sealed record GgsUndeliveredMessage(string Target);
 
 /// <summary><c>/os: ERR …</c> or <c>: ERR …</c>.</summary>
 public sealed record GgsErrorMessage(string Text);
