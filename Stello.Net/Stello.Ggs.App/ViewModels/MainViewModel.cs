@@ -52,6 +52,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _saved = SettingsStore.Load();
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
         Navigation = new NavigationViewModel(() => _session?.Bot, Chat);
+        Games = new GamesViewModel(() => _session?.Bot);
         SeekType = _saved.Ggs.SeekType;
         SeekClock = _saved.Ggs.SeekClock;
         AutoAccept = _saved.Ggs.AutoAccept;
@@ -82,7 +83,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         LoadLogin();
     }
 
-    public ObservableCollection<GameViewModel> Games { get; } = [];
+    public GamesViewModel Games { get; }
 
     public PlayersViewModel Players { get; }
 
@@ -177,8 +178,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _sessionKey = key;
             _session.Traffic += t => _dispatcher.BeginInvoke(() => AddLine(t));
             _session.Bot.StateChanged += QueueRefresh;
-            _session.Bot.GameFinished += record => _dispatcher.BeginInvoke(() =>
-                Games.FirstOrDefault(g => g.Id == record.Id)?.Finish(record.BlackResult));
+            _session.Bot.GameFinished += record => _dispatcher.BeginInvoke(() => Games.GameFinished(record));
+            _session.Bot.MatchFinished += (result, records) => _dispatcher.BeginInvoke(() => Games.MatchFinished(result, records));
         }
         else
         {
@@ -479,6 +480,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Chat.Update();
         Results.Update();
         _details.ForEach(d => d.Update());
+        Games.Update();
         Navigation.Update();
 
         GgsMatchMessage? match = bot?.CurrentMatch;
@@ -486,29 +488,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             ? (bot?.LearningStatus is { } learning ? $"No match — {learning}" : "No match")
             : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "
               + $"{match.Type}{(match.Rated ? ", rated" : ", unrated")}";
-
-        // Finished games stay on screen (with their result) until the next match's games arrive.
-        IReadOnlyList<GgsGameView> views = bot?.Games ?? [];
-        if (views.Count > 0)
-        {
-            foreach (GameViewModel gone in Games.Where(g => views.All(v => v.Id != g.Id)).ToList())
-            {
-                Games.Remove(gone);
-            }
-        }
-
-        foreach (GgsGameView view in views)
-        {
-            GameViewModel? game = Games.FirstOrDefault(g => g.Id == view.Id);
-            if (game is null)
-            {
-                Games.Add(new GameViewModel(view));
-            }
-            else
-            {
-                game.Update(view);
-            }
-        }
 
         string login = bot?.Login ?? "";
         IReadOnlyList<GgsRequestMessage> requests = bot?.Requests ?? [];
@@ -525,11 +504,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void TickClocks()
     {
         DateTime now = DateTime.UtcNow;
-        foreach (GameViewModel game in Games)
-        {
-            game.Tick(now);
-        }
-
+        Games.Tick(now);
         Notice.Tick(now);
     }
 

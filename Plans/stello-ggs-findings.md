@@ -345,6 +345,20 @@ and the console at the bottom became seven pages. What Stello sends to GGS is un
 - **Tests.** `Stello.Ggs.Tests` 253/253 on Linux with the real engine (246 before). `Stello.Ggs.App` builds with 0
   warnings.
 
+## Game page (2026-12-28)
+
+- **A list of this session's matches.** Before, a finished game disappeared when the next match started. A row belongs to
+  a match, not to its number, because GGS uses the numbers again.
+- **The end of a match.** The last move and the result arrive together. The window could therefore miss the last move,
+  since it only looks at the bot's latest state. The record of a finished game now carries its final view
+  (`GgsGameRecord.View`).
+- **Who made a move.** `GgsGameView.StartToMove` says who began. After that the players take turns, because a pass is
+  sent as a move too.
+- **The board's size** is worked out by a small panel (`GamePanel`), so that the players' rows stay at the board when
+  there are two boards side by side.
+- **Tests.** `Stello.Ggs.Tests` 263/263 on Linux with the real engine (253 before). `Stello.Ggs.App` builds with 0
+  warnings.
+
 ## Next
 
 - On Windows, go through all pages and open Settings, a challenge and a player's details: everything is dark and readable.

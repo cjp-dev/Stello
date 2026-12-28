@@ -11,6 +11,7 @@
                 <ResourceDictionary Source="Themes/Dark.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <views:EnumMatch x:Key="EnumMatch" />
             <views:PageIcon x:Key="PageIcon" />
             <views:WindowHeight x:Key="WindowHeight" />
             <views:PageVisibility x:Key="PageVisibility" />

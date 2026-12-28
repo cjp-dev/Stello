@@ -18,7 +18,7 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 
 | Page | What it is for |
 |---|---|
-| **Games** | The match Stello is playing. It opens by itself when a match starts. The number is the running match |
+| **Games** | The match Stello is playing, and this session's earlier ones. It opens by itself when a match starts. The number is the running match |
 | **Lobby** | Ask for a game, answer requests, resume adjourned games. The number is how many requests wait for an answer |
 | **Players** | The opponents Stello knows, and challenging them |
 | **Results** | Earlier matches and the rating graph |
@@ -66,6 +66,22 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
 it plays both games at once, one engine per game, each with half the threads.
+
+## The Games page
+
+The list at the left has the matches since the app started, newest first. A synchro match is one line. The number is in
+discs from Stello's side: the latest evaluation while the match runs, and the result afterwards. For a synchro match it is
+the average of the two games. Click a finished match to see its last position and moves. The list is empty after a
+restart; *Results* has all matches.
+
+At the board:
+
+- **The rows** above and below show the opponent and Stello: colour, rating, time left and the latest evaluation the
+  player sent, from the player's own side. Many players send none. The row of the side to move has a frame.
+- **A blue ring** marks the last move, and small dots mark the squares the side to move can play.
+- **A yellow circle** shows Stello's best move so far while it thinks, with its value and the search depth. *Solved* means
+  that the value is the final result with best play.
+- **The line under the board** is explained in [The search line](#the-search-line).
 
 ## Game types
 

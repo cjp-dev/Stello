@@ -20,6 +20,10 @@
     <SolidColorBrush x:Key="BlackDisc" Color="#111111" />
     <SolidColorBrush x:Key="WhiteDisc" Color="#F4F4F4" />
     <SolidColorBrush x:Key="BlackDiscEdge" Color="#7A828C" />
+    <SolidColorBrush x:Key="LegalMove" Color="#66102818" />
+    <SolidColorBrush x:Key="BestMoveBackground" Color="#D9142619" />
+    <SolidColorBrush x:Key="BestMove" Color="#F2CB6C" />
+    <SolidColorBrush x:Key="LastMove" Color="#4B93FF" />
 
     <!-- The theme's own names for selections and ticks, which otherwise follow the Windows accent colour. -->
     <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#74A5F8" />
@@ -115,6 +119,29 @@
     <Style x:Key="PanelTitle" TargetType="TextBlock">
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- One of a row of choices. -->
+    <Style x:Key="Choice" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource Muted}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="10,4">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Back" Property="Background" Value="{StaticResource HoverBackground}" />
+                            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- Lines of text without the theme's space around each. -->

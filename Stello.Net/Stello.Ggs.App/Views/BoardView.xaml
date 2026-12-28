@@ -2,7 +2,10 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:engine="clr-namespace:Stello.Engine;assembly=Stello.Engine">
-    <!-- A read-only Othello board: 8×8 squares with discs and the last move marked; coordinates around it. -->
+    <!--
+        A read-only Othello board: discs, a ring on the last move, dots on the squares the side to move can play, and
+        the value of the best move so far while Stello thinks. Coordinates around it.
+    -->
     <Viewbox Stretch="Uniform">
         <Grid Width="340" Height="340">
             <Grid.RowDefinitions>
@@ -17,24 +20,24 @@
             </Grid.ColumnDefinitions>
 
             <UniformGrid Grid.Row="0" Grid.Column="1" Columns="8">
-                <TextBlock Text="A" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="B" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="C" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="D" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="E" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="F" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="G" FontSize="8" HorizontalAlignment="Center" />
-                <TextBlock Text="H" FontSize="8" HorizontalAlignment="Center" />
+                <TextBlock Text="A" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="B" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="C" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="D" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="E" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="F" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="G" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                <TextBlock Text="H" FontSize="8" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
             </UniformGrid>
             <UniformGrid Grid.Row="1" Grid.Column="0" Rows="8">
-                <TextBlock Text="1" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="2" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="3" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="4" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="5" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="6" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="7" FontSize="8" VerticalAlignment="Center" />
-                <TextBlock Text="8" FontSize="8" VerticalAlignment="Center" />
+                <TextBlock Text="1" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="2" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="3" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="4" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="5" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="6" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="7" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="8" FontSize="8" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
             </UniformGrid>
 
             <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Squares}" Focusable="False">
@@ -49,7 +52,15 @@
                                 BorderThickness="0.5" ToolTip="{Binding Name}">
                             <Grid>
                                 <Ellipse x:Name="Disc" Margin="4" Visibility="Collapsed" Stroke="{StaticResource BlackDisc}" StrokeThickness="0.5" />
-                                <Ellipse x:Name="LastMove" Width="6" Height="6" Fill="{StaticResource Error}" Visibility="Collapsed" />
+                                <Ellipse x:Name="LastMove" Width="10" Height="10" Stroke="{StaticResource LastMove}" StrokeThickness="2.5" Visibility="Collapsed" />
+                                <Ellipse x:Name="Legal" Width="8" Height="8" Fill="{StaticResource LegalMove}" Visibility="Collapsed" />
+                                <Grid x:Name="Best">
+                                    <Ellipse Margin="2" Fill="{StaticResource BestMoveBackground}" Stroke="{StaticResource BestMove}" StrokeThickness="1" />
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding BestValue}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BestMove}" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="BestNote" Text="{Binding BestNote}" FontSize="6" Foreground="{StaticResource Ink}" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
                             </Grid>
                         </Border>
                         <DataTemplate.Triggers>
@@ -60,6 +71,15 @@
                             <DataTrigger Binding="{Binding Disc}" Value="{x:Static engine:Player.White}">
                                 <Setter TargetName="Disc" Property="Visibility" Value="Visible" />
                                 <Setter TargetName="Disc" Property="Fill" Value="{StaticResource WhiteDisc}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsLegal}" Value="True">
+                                <Setter TargetName="Legal" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding BestValue}" Value="">
+                                <Setter TargetName="Best" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding BestNote}" Value="">
+                                <Setter TargetName="BestNote" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsLastMove}" Value="True">
                                 <Setter TargetName="LastMove" Property="Visibility" Value="Visible" />

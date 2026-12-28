@@ -381,7 +381,7 @@ public class BotTests
         Assert.True(condition());
     }
 
-    private static string Join(string id, string type, string black, string white, Board? board = null, Player toMove = Player.Black, string colors = "*O")
+    internal static string Join(string id, string type, string black, string white, Board? board = null, Player toMove = Player.Black, string colors = "*O")
     {
         string position = board is { } b ? Position(b, toMove) : Initial;
         return $"""
@@ -395,7 +395,7 @@ public class BotTests
             """;
     }
 
-    private static string Update(string id, string type, int number, string move, string black, string white, Board board, Player toMove) => $"""
+    internal static string Update(string id, string type, int number, string move, string black, string white, Board board, Player toMove) => $"""
         /os: update {id} {type} K?
         |{number,3}: {move}
         |{black,-8} (1720.0 *) 01:58,1:0//02:00,1:0

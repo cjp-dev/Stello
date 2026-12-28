@@ -12,6 +12,7 @@ public sealed record GgsSearchStatus(
     bool Thinking, Move? Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed, int Empties, bool SearchingToEnd = false);
 
 /// <summary>A game Stello plays, as the bot knows it from the last join/update (a snapshot for the display).</summary>
+/// <param name="StartToMove">Who made the first of the <paramref name="Moves"/>; the players take turns, since a pass is a move too.</param>
 public sealed record GgsGameView(
     string Id,
     GgsMatchType Type,
@@ -25,7 +26,12 @@ public sealed record GgsGameView(
     DateTime ClocksReceivedUtc,
     bool IsOver,
     double? BlackResult,
-    GgsSearchStatus? Search);
+    GgsSearchStatus? Search,
+    Player StartToMove = Player.Black)
+{
+    /// <summary>Who made the move with this index in <see cref="Moves"/>.</summary>
+    public Player MoverOf(int index) => index % 2 == 0 ? StartToMove : StartToMove.Opponent();
+}
 
 /// <summary>A finished game for the archive and book learning.</summary>
 /// <param name="Complete">The move list is the whole game from <see cref="StartBoard"/> (no missed updates).</param>
@@ -47,6 +53,9 @@ public sealed record GgsGameRecord(
     DateTime StartedUtc,
     string? StelloColorName)
 {
+    /// <summary>The game as it stood at the end, for the display.</summary>
+    public GgsGameView? View { get; init; }
+
     /// <summary>Started from the standard position with Black to move: the opening book applies.</summary>
     public bool FromStandardStart => StartBoard == Board.Initial && StartToMove == Player.Black;
 }
@@ -121,7 +130,8 @@ internal sealed class GgsGame(string id, int slot)
         ClocksReceivedUtc,
         IsOver,
         BlackResult,
-        Search);
+        Search,
+        StartToMove);
 
     public GgsGameRecord Record(bool rated, string login)
     {
@@ -143,6 +153,9 @@ internal sealed class GgsGame(string id, int slot)
             rated,
             Complete,
             StartedUtc,
-            stello);
+            stello)
+        {
+            View = View(login),
+        };
     }
 }
