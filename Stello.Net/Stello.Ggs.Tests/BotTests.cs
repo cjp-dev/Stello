@@ -35,7 +35,7 @@ public class BotTests
         Assert.Equal(GgsStatus.Ready, h.Bot.Status);
         Assert.Equal(
             ["stello", "********", "vt100 -", "bell -t -tc -tg -n -nc -ng -ni -nn", "verbose -news -faq -help -ack",
-             "tell /os trust +", "tell /os client -", "tell /os rated +", "tell /os request -", "tell /os open 3"],
+             "tell /os trust +", "tell /os client -", "tell /os rated +", "tell /os request -", "tell /os open 3", "tell /os stored"],
             h.TakeSent());
         await WaitFor(() => h.Connection.Sent.Contains("secret"));
     }
@@ -230,7 +230,7 @@ public class BotTests
 
         h.Connection.Deliver("/os: - match .8 1720 stello 1800 ant 8 R +12.00");
         Assert.Single(h.Finished);
-        Assert.Equal(["tell /os open 0"], h.TakeSent());
+        Assert.Equal(["tell /os open 0", "tell /os stored"], h.TakeSent());
         Assert.NotNull(h.Bot.LearningStatus);
 
         // A request that still reaches Stello is declined; Accept and Seek are refused; a global request waits.
@@ -243,10 +243,10 @@ public class BotTests
         h.Bot.SetLearningStatus("Learning .8: 3/40 positions searched");
         Assert.Empty(h.TakeSent());
 
-        // The updated book is in use: open again, resume stored games and take the global request that is still open.
+        // The updated book is in use: open again, and take the global request that is still open.
         h.Bot.SetLearningStatus(null);
         Assert.Null(h.Bot.LearningStatus);
-        Assert.Equal(["tell /os open 2", "tell /os continue", "tell /os accept .62"], h.TakeSent());
+        Assert.Equal(["tell /os open 2", "tell /os accept .62"], h.TakeSent());
     }
 
     [Theory]
@@ -306,7 +306,7 @@ public class BotTests
         h.TakeSent();
 
         h.Connection.Deliver("/os: - match .9 1720 stello 1800 ant 8 R +12.00");
-        Assert.Equal(["tell /os open 2"], h.TakeSent());
+        Assert.Equal(["tell /os open 2", "tell /os stored"], h.TakeSent());
         Assert.Null(h.Bot.LearningStatus);
     }
 

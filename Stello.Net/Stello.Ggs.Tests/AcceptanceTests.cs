@@ -111,22 +111,21 @@ public class AcceptanceTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(true, true, true, true, true, true, true)]
-    [InlineData(false, true, true, true, true, true, true)]
-    [InlineData(true, false, true, true, true, true, true)]
-    [InlineData(true, true, false, true, true, true, true)]
-    [InlineData(true, true, true, false, true, true, true)]
-    [InlineData(true, true, true, true, false, true, true)]
-    [InlineData(true, true, true, true, true, false, true)]
-    [InlineData(true, true, true, true, true, true, false)]
-    [InlineData(false, false, false, false, true, false, false)]
+    [InlineData(true, true, true, true, true, true)]
+    [InlineData(false, true, true, true, true, true)]
+    [InlineData(true, false, true, true, true, true)]
+    [InlineData(true, true, false, true, true, true)]
+    [InlineData(true, true, true, false, true, true)]
+    [InlineData(true, true, true, true, false, true)]
+    [InlineData(true, true, true, true, true, false)]
+    [InlineData(false, false, false, false, true, false)]
     public void The_formula_from_the_settings_refuses_what_Stello_would_decline(
-        bool synchro, bool komi, bool random, bool rated, bool unrated, bool equalClocks, bool stored)
+        bool synchro, bool komi, bool random, bool rated, bool unrated, bool equalClocks)
     {
         var settings = new GgsSettings
         {
             AcceptSynchro = synchro, AcceptKomi = komi, AcceptRandom = random, AcceptRated = rated, AcceptUnrated = unrated,
-            RequireEqualClocks = equalClocks, ResumeStoredGames = stored,
+            RequireEqualClocks = equalClocks,
         };
         GgsPlayerInfo stello = new("stello") { Decline = GgsAcceptPolicy.ToFormula(settings), Stored = 0, Rated = true };
         Assert.NotNull(stello.Formula);

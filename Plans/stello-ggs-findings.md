@@ -244,6 +244,30 @@ seen, and more engines from `tell /os top 8 40`.
   warnings.
 - **Not verified:** the tab on Windows, and the app's own start against the live server.
 
+## Adjourn, resign and resume (2026-12-28)
+
+Asked for by the user, after kuroobi's client. The formats were checked on skatgame.net with two unregistered logins:
+two short unrated games against each other, one ended with `break` and one with `resign`
+(`Data/capture-break-resign.txt`, `Data/capture-history.txt`).
+
+- **Endings.** `break` gives `- match .26 1720 stlcap1 1720 stlcap2 8b U stlcap1 left`; `resign` by the second player
+  gives `… 8b U +64.00`.
+- **Only rated matches are stored.** After the `break`, `stored` still said 0. This is also what the server's source
+  says. Stello's login isn't registered yet, so an adjourned match is lost for now, and the confirmation says so.
+- **`continue` is off by default.** The old setting `ResumeStoredGames` was saved as on in every installation, so it is
+  replaced by a new one, `ResumeAutomatically`. The old value is ignored.
+- **Requests to continue are not declined** when the setting is off; they wait for the user. The formula from the accept
+  rules therefore always starts with `!saved &`, because the server would otherwise refuse them.
+- **The server's clock is US Central time.** At 10:24:47 UTC it said 04:24:47 CST. Dates in `stored` and `history` are
+  in that time zone.
+- **Logging in too often.** When several connections came quickly after each other, the server accepted them but never
+  sent the login prompt. A pause solved it.
+
+`Stello.Ggs.Tests` 211/211 on Linux with the real engine (202 before); `Stello.Ggs.App` builds with 0 warnings.
+
+Not tried on the server: adjourning and resuming a rated match, which needs two registered logins. Those tests use the
+formats in the server's source.
+
 ## Next
 
 - On Windows, connect and check that the list fills in yellow; press **Mark all as verified** and restart: the list is

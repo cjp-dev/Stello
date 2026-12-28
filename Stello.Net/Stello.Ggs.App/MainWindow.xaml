@@ -64,6 +64,13 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
+                            <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right" Margin="4,2,4,0"
+                                        Visibility="{Binding Match.IsPlaying, Converter={StaticResource BoolToVisibility}}">
+                                <Button Content="Adjourn…" Command="{Binding Match.AdjournCommand}" Padding="8,1"
+                                        ToolTip="Stop the match. GGS keeps a rated match, and it can be resumed later" />
+                                <Button Content="Resign…" Command="{Binding Match.ResignCommand}" Padding="8,1" Margin="6,0,0,0" ToolTip="Give up the match" />
+                            </StackPanel>
                             <ItemsControl ItemsSource="{Binding Games}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -129,6 +136,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </DockPanel>
                         </Grid>
                     </TabItem>
                     <TabItem Header="Players" Padding="12,3">
@@ -138,7 +146,29 @@
 
                 <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
 
-                <GroupBox Grid.Column="2" Header="Match requests" Margin="4">
+                <DockPanel Grid.Column="2">
+                <GroupBox DockPanel.Dock="Bottom" Margin="4" MaxHeight="180">
+                    <GroupBox.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Adjourned games" VerticalAlignment="Center" />
+                            <Button Content="Refresh" Command="{Binding Match.RefreshAdjournedCommand}" Margin="10,0,0,0" Padding="6,0" />
+                        </StackPanel>
+                    </GroupBox.Header>
+                    <ListBox ItemsSource="{Binding Match.Adjourned}" HorizontalContentAlignment="Stretch" MinHeight="24"
+                             ToolTip="Rated games that were stopped before the end. Both players must be online to resume one, and the opponent has to accept.">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Resume" Margin="4,0,0,0" Padding="4,0"
+                                            Command="{Binding DataContext.Match.ResumeCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}" />
+                                    <TextBlock Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="11" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </GroupBox>
+                <GroupBox Header="Match requests" Margin="4">
                     <ListBox ItemsSource="{Binding Requests}" HorizontalContentAlignment="Stretch">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -172,6 +202,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </GroupBox>
+                </DockPanel>
             </Grid>
 
             <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" />

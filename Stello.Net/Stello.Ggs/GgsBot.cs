@@ -82,6 +82,10 @@ public sealed class GgsBot : IAsyncDisposable
     private Dictionary<string, GgsClock>? _matchClocks;
     private (string Id, long Ticks)? _pendingAccept;
 
+    // The adjourned games, and whether the user adjourned one in this session: it is then not continued automatically.
+    private IReadOnlyList<GgsStoredGame> _adjourned = [];
+    private bool _adjournedByHand;
+
     // The last request to a named player the server has not answered yet, and the refused one whose opponent's decline
     // formula was asked for (finger).
     private GgsAsk? _ask;
@@ -187,6 +191,18 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
+    /// <summary>Stello's adjourned games, as of the login, the last rated match or <see cref="RefreshAdjourned"/>.</summary>
+    public IReadOnlyList<GgsStoredGame> Adjourned
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _adjourned;
+            }
+        }
+    }
+
     /// <summary>Stello itself, once its data has arrived, and every known opponent, online or not.</summary>
     public IReadOnlyList<GgsPlayerInfo> Players
     {
@@ -272,9 +288,9 @@ public sealed class GgsBot : IAsyncDisposable
                 if (Status == GgsStatus.Ready)
                 {
                     Enqueue($"tell /os open {OpenValue}");
-                    if (_match is null && _settings.ResumeStoredGames && _settings.Open > 0)
+                    if (_match is null)
                     {
-                        Enqueue("tell /os continue");
+                        ContinueAdjourned();
                     }
 
                     foreach (GgsRequestMessage request in _requests.Values.ToList())
@@ -537,6 +553,71 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
+    /// <summary>Adjourns Stello's match. GGS keeps a rated match for later; an unrated one just ends without a result.</summary>
+    public void Adjourn()
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready || _match is not { } match)
+            {
+                return;
+            }
+
+            if (match.IsTournament)
+            {
+                Note("Tournament games can't be adjourned.", GgsTrafficKind.Error);
+                return;
+            }
+
+            _adjournedByHand = true;
+            Enqueue($"tell /os break {match.Id}");
+        }
+    }
+
+    /// <summary>Gives up Stello's match (both games of a synchro match).</summary>
+    public void Resign()
+    {
+        lock (_lock)
+        {
+            if (Status == GgsStatus.Ready && _match is { } match)
+            {
+                Enqueue($"tell /os resign {match.Id}");
+            }
+        }
+    }
+
+    /// <summary>Asks the opponent to continue an adjourned game; both must be online and take requests.</summary>
+    public void Resume(string id)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready || RefuseWhileLearning())
+            {
+                return;
+            }
+
+            if (_match is not null)
+            {
+                Note("Stello is playing; resume the game when the match has ended.", GgsTrafficKind.Error);
+                return;
+            }
+
+            _ask = null;
+            Enqueue($"tell /os ask {id}");
+        }
+    }
+
+    public void RefreshAdjourned()
+    {
+        lock (_lock)
+        {
+            if (Status == GgsStatus.Ready)
+            {
+                Enqueue("tell /os stored");
+            }
+        }
+    }
+
     /// <summary>Ends the running searches now; Stello plays the best moves found so far.</summary>
     public void MoveNow()
     {
@@ -678,6 +759,7 @@ public sealed class GgsBot : IAsyncDisposable
             EndFetches();
             _players.Save();
             _online = null;
+            _adjourned = [];
             PlayersUpdated = null;
             _playersVersion++;
             // Reconnect only a session that was logged in (not a wrong host, port or password).
@@ -827,6 +909,10 @@ public sealed class GgsBot : IAsyncDisposable
             case GgsGameEndMessage end:
                 return HandleGameEnd(end);
 
+            case GgsStoredMessage stored when stored.Login == _settings.Login:
+                HandleStored(stored);
+                return true;
+
             case GgsWhoMessage who when _awaitingWho:
                 HandleWho(who);
                 return true;
@@ -887,6 +973,8 @@ public sealed class GgsBot : IAsyncDisposable
         Enqueue("bell -t -tc -tg -n -nc -ng -ni -nn");
         Enqueue("verbose -news -faq -help -ack");
         SendServiceSetup();
+        _adjournedByHand = false;
+        Enqueue("tell /os stored");
         _keepAlive?.Dispose();
         _keepAlive = _time.CreateTimer(_ => KeepAlive(), null, _settings.KeepAliveInterval, _settings.KeepAliveInterval);
     }
@@ -1185,6 +1273,14 @@ public sealed class GgsBot : IAsyncDisposable
         return true;
     }
 
+    private void ContinueAdjourned()
+    {
+        if (_settings.ResumeAutomatically && !_adjournedByHand && _settings.Open > 0)
+        {
+            Enqueue("tell /os continue");
+        }
+    }
+
     private void KeepAlive()
     {
         lock (_lock)
@@ -1200,9 +1296,9 @@ public sealed class GgsBot : IAsyncDisposable
             }
 
             Enqueue($"tell /os open {OpenValue}");
-            if (_match is null && _learningStatus is null && _settings.ResumeStoredGames && _settings.Open > 0)
+            if (_match is null && _learningStatus is null)
             {
-                Enqueue("tell /os continue");
+                ContinueAdjourned();
             }
         }
     }
@@ -1257,10 +1353,28 @@ public sealed class GgsBot : IAsyncDisposable
             Note("Stello takes no new games until the finished games are learned into its opening book.");
         }
 
-        string score = match.Result is double r ? r.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) : "?";
-        Note($"Match {match.Id} ended: {match.First.Name} {score} against {match.Second.Name}.");
+        Note(match.Result is double r
+            ? $"Match {match.Id} ended: {match.First.Name} {r.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture)} against {match.Second.Name}."
+            : $"Match {match.Id} between {match.First.Name} and {match.Second.Name} ended without a result{(match.LeftBy is { } left ? $": {left} left" : "")}"
+                + (match.Rated && match.LeftBy is not null ? ". GGS keeps it as an adjourned game." : "."));
         Enqueue($"tell /os open {OpenValue}");
+        if (match.Rated)
+        {
+            // It may have been adjourned, or continued and finished.
+            Enqueue("tell /os stored");
+        }
+
         return true;
+    }
+
+    private void HandleStored(GgsStoredMessage stored)
+    {
+        foreach (GgsStoredGame game in stored.Games.Where(g => _adjourned.All(a => a.Id != g.Id)))
+        {
+            Note($"Adjourned: {game.Type} against {game.Opponent(_settings.Login)}. It can be resumed under Adjourned games.");
+        }
+
+        _adjourned = stored.Games;
     }
 
     private bool HandleGameEnd(GgsGameEndMessage end)
@@ -1302,6 +1416,11 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         _requests[request.Id] = request;
+        if (request.IsStored && request.Challenger.Name != me && !_settings.ResumeAutomatically)
+        {
+            Note($"{request.Challenger.Name} asks to continue an adjourned game ({request.Type}). Press Accept under Match requests to continue it.");
+        }
+
         ConsiderRequest(request);
         return true;
     }
@@ -1310,7 +1429,7 @@ public sealed class GgsBot : IAsyncDisposable
     private void ConsiderRequest(GgsRequestMessage request)
     {
         string me = _settings.Login;
-        if (request.Challenger.Name == me || !_settings.AutoAccept)
+        if (request.Challenger.Name == me || !_settings.AutoAccept || (request.IsStored && !_settings.ResumeAutomatically))
         {
             return;
         }

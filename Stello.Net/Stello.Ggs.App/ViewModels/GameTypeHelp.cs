@@ -42,7 +42,8 @@ public static class GameTypeHelp
         + "Opening books don't help.";
 
     public const string Stored =
-        "A game that was interrupted, for example by a lost connection. GGS keeps it, and the same two players can continue it later.";
+        "A rated game that was adjourned, for example by a lost connection. GGS keeps it, and the same two players can continue it later. "
+        + "Unrated games are not kept.";
 
     public const string Anti =
         "In an anti game the player with fewest discs wins. Stello always plays for most discs, so it can't play these.";

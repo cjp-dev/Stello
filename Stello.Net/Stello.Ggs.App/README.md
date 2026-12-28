@@ -42,6 +42,8 @@ Projects:
    - The **Players** tab lists the opponents Stello knows, who is online and what they accept, before you ask. See
      [Finding an opponent](#finding-an-opponent).
 5. **Move now** makes Stello play the best move found so far.
+6. **Adjourn…** and **Resign…** above the boards end the match Stello is playing. Both ask first. See
+   [Adjourned games](#adjourned-games).
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
 it plays both games at once, one engine per game, each with half the threads.
@@ -99,10 +101,24 @@ The game starts from a random position with that many discs, from 4 to 60. Openi
 a shorter game. A random position can favour one colour, so GGS only allows random starts together with synchro or komi,
 which even that out. There are no games that are both synchro and komi.
 
-### Stored games
+### Adjourned games
 
-A game that was interrupted, for example by a lost connection, is *stored* (adjourned) by GGS. The same two players can
-continue it later.
+A match can stop before it is finished: a player presses **Adjourn…** (`break`), leaves GGS or loses the connection.
+
+- **A rated match is kept** by GGS, and the same two players can continue it later from the same position.
+- **An unrated match is not kept.** It ends without a result.
+- **A tournament match** can't be adjourned.
+- **A synchro match** is one match, so both games are adjourned, or resigned, together.
+
+**Adjourned games** under *Match requests* lists Stello's adjourned matches. **Resume** asks the opponent to continue;
+they must be online, open for games and accept. The button is off while Stello plays or learns.
+
+When an opponent asks to continue a match, the request waits in *Match requests* for **Accept** or **Decline**, also
+when games are accepted automatically. With Settings → **Continue adjourned games automatically**, Stello accepts
+these requests, and asks to continue its adjourned games when it connects and after each match. Once you have adjourned
+a match yourself, it stops asking until it connects again.
+
+**Resign…** gives the opponent the win by 64 discs. The game is saved and learned like any other finished game.
 
 ### What Stello doesn't play
 
@@ -190,7 +206,7 @@ Everything lives in `%AppData%\Stello GGS`:
 
 When **Learn finished games** is on, every complete game from the standard start position (8×8, not anti, not
 random) is learned **as soon as its match ends**. Until the updated book is in use, Stello takes no new games: it
-tells GGS `open 0`, does not resume stored games, declines requests that still reach it, and refuses Accept and Seek.
+tells GGS `open 0`, does not resume adjourned games, declines requests that still reach it, and refuses Accept and Seek.
 The status line shows how far learning has come. Typing commands in the console still works.
 
 Learning works like the desktop app's *Book → Evaluate Book*, with the searches made the way the master book was made

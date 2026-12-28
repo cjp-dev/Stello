@@ -47,8 +47,11 @@ public sealed class GgsSettings
 
     public bool AcceptRandom { get; set; } = true;
 
-    /// <summary>Continue adjourned (stored) games when asked, and ask to continue them (<c>tell /os continue</c>).</summary>
-    public bool ResumeStoredGames { get; set; } = true;
+    /// <summary>
+    /// Continue adjourned (stored) games when asked, and ask to continue them (<c>tell /os continue</c>). Off by default: an
+    /// opponent who is losing can leave, analyse the position for as long as they like and then come back.
+    /// </summary>
+    public bool ResumeAutomatically { get; set; }
 
     /// <summary>Stello's initial time must be at least this…</summary>
     public TimeSpan MinTime { get; set; } = TimeSpan.FromMinutes(1);
@@ -171,7 +174,8 @@ public static class GgsAcceptPolicy
         }
 
         string rules = string.Join(" | ", refused);
-        return settings.ResumeStoredGames ? $"!saved & ({rules})" : $"saved | {rules}";
+        // Requests to continue an adjourned game always come through: the user or the settings decide about them.
+        return $"!saved & ({rules})";
     }
 
     /// <summary>Null if the request is acceptable, otherwise the reason (as told to the challenger).</summary>
@@ -180,7 +184,7 @@ public static class GgsAcceptPolicy
         GgsMatchType type = request.Type;
         if (request.IsStored)
         {
-            return settings.ResumeStoredGames ? null : "I don't continue stored games";
+            return null;
         }
 
         if (CheckType(type) is { } unplayable)

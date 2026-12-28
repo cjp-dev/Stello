@@ -17,6 +17,7 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         viewModel.EditSettings = EditSettings;
         viewModel.Players.EditChallenge = EditChallenge;
+        viewModel.Match.Confirm = Confirm;
         viewModel.ConsoleLineAdded += ScrollConsoleToEnd;
     }
 
@@ -31,6 +32,9 @@ public partial class MainWindow : Window
         var dialog = new ChallengeWindow(challenge) { Owner = this };
         return dialog.ShowDialog() == true ? challenge.Ask : null;
     }
+
+    private bool Confirm(string title, string question) =>
+        MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void ScrollConsoleToEnd()
     {

@@ -24,6 +24,17 @@ public sealed record GgsPlayer(string Name, double Rating);
 /// <param name="Result">The match result for the first player (end message only).</param>
 public sealed record GgsMatchMessage(bool Started, string Id, GgsPlayer First, GgsPlayer Second, GgsMatchType Type, bool Rated, double? Result)
 {
+    /// <summary>Part of a tournament: it can't be adjourned.</summary>
+    public bool IsTournament { get; init; }
+
+    /// <summary>The number of a rated game in the server's archive or among its adjourned games, e.g. <c>.123456</c> (end message only).</summary>
+    public string? ArchiveId { get; init; }
+
+    /// <summary>The player who adjourned the match, or whose connection was lost (end message only).</summary>
+    public string? LeftBy { get; init; }
+
+    public GgsPlayer Opponent(string login) => First.Name == login ? Second : First;
+
     public bool Includes(string login) => First.Name == login || Second.Name == login;
 }
 
@@ -117,6 +128,16 @@ public sealed record GgsGameEndMessage(string GameId, string FirstName, string S
 
 /// <summary><c>/os: timeout .21 stlcap1 (*)</c> or <c>fatal-timeout</c>.</summary>
 public sealed record GgsTimeoutMessage(string GameId, string Login, bool Fatal);
+
+/// <summary>An adjourned game: <c>.123456   24 Dec 2026 14:03:10 ant      stello   s8:l</c>.</summary>
+/// <param name="Date">When it was adjourned, on the server's clock.</param>
+public sealed record GgsStoredGame(string Id, DateTime? Date, string First, string Second, string Type)
+{
+    public string Opponent(string login) => First == login ? Second : First;
+}
+
+/// <summary><c>/os: stored 2 stello</c>: a player's adjourned games.</summary>
+public sealed record GgsStoredMessage(string Login, IReadOnlyList<GgsStoredGame> Games);
 
 /// <summary><c>/os: finger ant+</c>: the parts of a player's Othello settings Stello uses.</summary>
 /// <param name="Stored">The player's stored games (with anyone), or null when not shown.</param>

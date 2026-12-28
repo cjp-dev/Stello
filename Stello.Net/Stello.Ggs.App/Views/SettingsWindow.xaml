@@ -96,7 +96,7 @@
                     <CheckBox Content="Synchro games (two at once)" IsChecked="{Binding AcceptSynchro}" ToolTip="{x:Static vm:GameTypeHelp.Synchro}" />
                     <CheckBox Content="Komi games" IsChecked="{Binding AcceptKomi}" ToolTip="{x:Static vm:GameTypeHelp.Komi}" />
                     <CheckBox Content="Random-start games" IsChecked="{Binding AcceptRandom}" ToolTip="{x:Static vm:GameTypeHelp.Random}" />
-                    <CheckBox Content="Continue stored (adjourned) games" IsChecked="{Binding ResumeStoredGames}" ToolTip="{x:Static vm:GameTypeHelp.Stored}" />
+                    <CheckBox Content="Continue adjourned games automatically" IsChecked="{Binding ResumeAutomatically}" ToolTip="{x:Static vm:GameTypeHelp.Stored}" />
                     <TextBlock Text="8×8 only; anti games are always declined." Foreground="Gray" ToolTip="{x:Static vm:GameTypeHelp.Anti}" />
                 </StackPanel>
             </Grid>

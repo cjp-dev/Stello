@@ -94,7 +94,7 @@ public sealed class SettingsForm(SavedSettings current)
 
     public bool AcceptRandom { get => _ggs.AcceptRandom; set => _ggs.AcceptRandom = value; }
 
-    public bool ResumeStoredGames { get => _ggs.ResumeStoredGames; set => _ggs.ResumeStoredGames = value; }
+    public bool ResumeAutomatically { get => _ggs.ResumeAutomatically; set => _ggs.ResumeAutomatically = value; }
 
     /// <summary>The formula as typed.</summary>
     public string DeclineFormula { get; set; } = current.Ggs.DeclineFormula ?? "";

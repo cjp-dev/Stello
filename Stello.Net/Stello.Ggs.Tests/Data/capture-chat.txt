@@ -1,0 +1,13 @@
+  18.381 >> chann + .chat
+  18.544 << READY
+  19.545 >> chann .chat
+  19.706 << : chann .chat     6 : /td HCyrano gothmog nyanyan3 stlcap1 stlcap2
+  19.706 << READY
+  21.672 >> tell stlcap2 hej æøå, it costs $5 and $x: a|b\c
+  21.833 << READY
+  22.797 << 
+  22.797 << stlcap2: reply: with a colon
+  22.797 << READY
+  36.293 >> tell stlcap2 are you there?
+  36.454 << : ERR user 'stlcap2' not found.
+  36.454 << READY

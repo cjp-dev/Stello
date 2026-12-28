@@ -21,7 +21,7 @@ public sealed record RequestItem(GgsRequestMessage Request, bool IsOurs, bool Is
         $"{Request.Id}  {Request.Challenger.Name} ({Request.Challenger.Rating:0}) → "
         + $"{Request.Opponent?.Name ?? "anyone"}  {Request.Type}  {Request.ChallengerClock}"
         + (Request.OpponentClock == Request.ChallengerClock ? "" : $" / {Request.OpponentClock}")
-        + (Request.Rated ? "  rated" : Request.IsStored ? "  stored" : "");
+        + (Request.Rated ? "  rated" : Request.IsStored ? "  continue adjourned game" : "");
 
     public bool CanAnswer => !IsOurs;
 }
@@ -55,6 +55,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _players = GgsPlayerStore.Load(AppPaths.PlayersFile, out string? problem);
         _players.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
         Players = new PlayersViewModel(() => _session?.Bot, _players, () => _saved.Ggs, SaveSettings);
+        Match = new MatchViewModel(() => _session?.Bot);
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
@@ -70,6 +71,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<GameViewModel> Games { get; } = [];
 
     public PlayersViewModel Players { get; }
+
+    public MatchViewModel Match { get; }
 
     [ObservableProperty]
     public partial int SelectedTab { get; set; }
@@ -403,6 +406,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SendCommand.NotifyCanExecuteChanged();
 
         _ = Players.UpdateAsync();
+        Match.Update();
 
         GgsMatchMessage? match = bot?.CurrentMatch;
         if (match is not null && match.Id != _shownMatch)

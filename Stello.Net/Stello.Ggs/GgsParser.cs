@@ -99,6 +99,16 @@ public static partial class GgsParser
                 .Select(m => new GgsTopEntry(m.Groups[1].Value, Rating(m.Groups[2], m.Groups[3])))]);
         }
 
+        if (body.StartsWith("stored ", StringComparison.Ordinal))
+        {
+            return Words(body) is [_, _, var login]
+                ? new GgsStoredMessage(login, [.. message.Lines
+                    .Select(l => StoredRegex().Match(l))
+                    .Where(m => m.Success)
+                    .Select(m => new GgsStoredGame(m.Groups[1].Value, ParseDate(m.Groups[2].Value), m.Groups[3].Value, m.Groups[4].Value, m.Groups[5].Value))])
+                : null;
+        }
+
         if (body.StartsWith("dform ERR", StringComparison.Ordinal))
         {
             return new GgsErrorMessage(body);
@@ -160,7 +170,14 @@ public static partial class GgsParser
         double.Parse(rating.Value, NumberStyles.Float, CultureInfo.InvariantCulture),
         double.Parse(deviation.Value, NumberStyles.Float, CultureInfo.InvariantCulture));
 
-    // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.stored]
+    // "24 Dec 2026 14:03:10" on the server's own clock.
+    private static DateTime? ParseDate(string text) =>
+        DateTime.TryParseExact(string.Join(' ', Words(text)), "d MMM yyyy HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
+            ? date
+            : null;
+
+    // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.archived]
+    //                                                    - match .9 2544 lynx 2505 kitty s8r20 R kitty left [.stored]     - match … aborted
     private static GgsMatchMessage? ParseMatch(string body)
     {
         string[] w = Words(body);
@@ -175,7 +192,12 @@ public static partial class GgsParser
         bool started = w[0] == "+";
         bool rated = w.Length > 8 && w[8] is "R" or "T";
         double? result = !started && w.Length > 9 && TryParseDouble(w[9], out double r) ? r : null;
-        return new GgsMatchMessage(started, w[2], new GgsPlayer(w[4], r1), new GgsPlayer(w[6], r2), type, rated, result);
+        return new GgsMatchMessage(started, w[2], new GgsPlayer(w[4], r1), new GgsPlayer(w[6], r2), type, rated, result)
+        {
+            IsTournament = w.Length > 8 && w[8] == "T",
+            ArchiveId = !started && w.Length > 10 && w[^1].StartsWith('.') ? w[^1] : null,
+            LeftBy = !started && w.Length > 10 && w[10] == "left" ? w[9] : null,
+        };
     }
 
     // +  .32 1720.0 stlcap1  02:00//02:00       s8 U 1720.0 stlcap2 [02:00//02:00]
@@ -362,6 +384,10 @@ public static partial class GgsParser
 
         return new Board(black, white);
     }
+
+    // .123456   24 Dec 2026 14:03:10 ant      stello   s8:l
+    [GeneratedRegex(@"^(\.\S+)\s+(\d+ \w{3} \d{4} \d\d:\d\d:\d\d)\s+(\S+)\s+(\S+)\s+([^\s:]+)")]
+    private static partial Regex StoredRegex();
 
     // ant+     + 1471.7@141.1 ->  +175.2  -235.3  -645.8 @279.5 .12 .15        (our own line has no "-> …" part)
     [GeneratedRegex(@"^(\S+)\s+([-+x])\s+(-?\d+(?:\.\d+)?)@\s*(\d+(?:\.\d+)?)(?:\s*->.*?@\s*[\d.]+)?(.*)$")]
