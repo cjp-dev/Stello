@@ -38,8 +38,8 @@
                             <DataGridTextColumn Header="Opponent" Binding="{Binding OpponentText, Mode=OneWay}" SortMemberPath="Opponent" Width="*" />
                             <DataGridTextColumn Header="Type" Binding="{Binding Type, Mode=OneWay}" />
                             <DataGridTextColumn Header="Result" Binding="{Binding ResultText, Mode=OneWay}" SortMemberPath="Result" />
-                            <DataGridTextColumn Header="" Binding="{Binding Outcome, Mode=OneWay}" />
-                            <DataGridTextColumn Header="Rating before" MinWidth="115" Binding="{Binding RatingText, Mode=OneWay}" />
+                            <DataGridTextColumn Header="" MinWidth="52" Binding="{Binding Outcome, Mode=OneWay}" />
+                            <DataGridTextColumn Header="Rating before" MinWidth="124" Binding="{Binding RatingText, Mode=OneWay}" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -53,7 +53,7 @@
                             <DataGridTextColumn Header="Type" Binding="{Binding Type, Mode=OneWay}" />
                             <DataGridTextColumn Header="Rated" Binding="{Binding RatedText, Mode=OneWay}" />
                             <DataGridTextColumn Header="Stello's result" Binding="{Binding ResultText, Mode=OneWay}" SortMemberPath="Result" />
-                            <DataGridTextColumn Header="" Binding="{Binding Outcome, Mode=OneWay}" />
+                            <DataGridTextColumn Header="" MinWidth="52" Binding="{Binding Outcome, Mode=OneWay}" />
                             <DataGridTextColumn Header="Stello played" Binding="{Binding GamesText, Mode=OneWay}" />
                             <DataGridTextColumn Header="How it ended" Binding="{Binding Ending, Mode=OneWay}" Width="*" />
                         </DataGrid.Columns>

@@ -30,6 +30,12 @@
     <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#6695E6" />
     <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#5A86D0" />
     <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#74A5F8" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#74A5F8" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#74A5F8" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#6695E6" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#6695E6" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#5A86D0" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#5A86D0" />
     <SolidColorBrush x:Key="ComboBoxItemPillFillBrush" Color="#74A5F8" />
     <SolidColorBrush x:Key="TextControlFocusedBorderBrush" Color="#74A5F8" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundThemeBrush" Color="#3B5F9B" />
@@ -81,6 +87,25 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <!-- The dark theme has no row style to build on, and without one a row is white. A page with its own RowStyle must be
+         BasedOn this one. -->
+    <Style x:Key="TableRow" TargetType="DataGridRow">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource HoverBackground}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{StaticResource SelectedBackground}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
         <Setter Property="Padding" Value="9,6" />
@@ -94,6 +119,7 @@
         <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource PanelBorder}" />
         <Setter Property="SelectionMode" Value="Single" />
         <Setter Property="RowHeaderWidth" Value="0" />
+        <Setter Property="RowStyle" Value="{StaticResource TableRow}" />
         <Setter Property="Background" Value="Transparent" />
     </Style>
 

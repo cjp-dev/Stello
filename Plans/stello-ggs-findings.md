@@ -372,6 +372,20 @@ and the console at the bottom became seven pages. What Stello sends to GGS is un
 - **Tests.** `Stello.Ggs.Tests` 274/274 on Linux with the real engine (263 before). `Stello.Ggs.App` builds with 0
   warnings.
 
+## White rows on the Players page (2026-12-28)
+
+Found by the first check on Windows: the rows of verified players were white, with near-white text.
+
+- .NET's dark theme has no default style for `DataGridRow`; it sets one inside its `DataGrid` style. The page's own
+  `RowStyle` was `BasedOn` the type, which then means the classic style with a white background. New players have a
+  background of their own, and the screenshots showed only new players.
+- `Themes/Dark.xaml` now has `TableRow` (background, text, hover, selection), used by every table. A page with its own
+  `RowStyle` must be `BasedOn` it.
+- A selected row had black text, from the classic cell style. The cell style now sets the text colour.
+- Tick boxes followed the Windows accent colour; they have names of their own in the theme, now set to Stello's blue.
+- *Lost* was cut off in the player details; those columns now have a minimum width.
+- Screenshots now include verified, offline, own and selected rows.
+
 ## Next
 
 - On Windows, play `8` and `s8` against `ant`: the best move on the board, the graphs, and the status bar with a sensible
