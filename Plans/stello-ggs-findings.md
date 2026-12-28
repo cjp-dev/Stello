@@ -310,8 +310,26 @@ A Results tab with the matches of the current login, a few totals and a rating g
 - **Tests.** `Stello.Ggs.Tests` 240/240 on Linux with the real engine (229 before). `Stello.Ggs.App` builds with 0
   warnings.
 
+## Player details (2026-12-28)
+
+A window about one player, opened from Players and Results.
+
+- **Three questions:** `tell /os history <login>`, `tell /os finger <login>` and `finger <login>`. The answers come in no
+  fixed order, and the window shows what has arrived after 5 seconds. If a refresh brings nothing, the old data stay.
+- **Unknown to the Othello service only.** A player can exist on GGS without ever having used `/os`. Then there are no
+  matches and no ratings, but there is a profile.
+- **The rating graph** is the one from Results, seen from the player's side.
+- **Tests.** The windows' data are checked with the captured answers about `ant`. `Stello.Ggs.Tests` 246/246 on Linux
+  with the real engine (240 before). `Stello.Ggs.App` builds with 0 warnings.
+
+Of kuroobi's other features, the user chose to leave out pondering, auto match, a search log channel, an evaluation
+graph, watching and analysing games, a game viewer and tournaments for now.
+
 ## Next
 
+- On Windows, try the new parts: **Resign…** and **Adjourn…** in an unrated game against `ant` (*Results* shows how they
+  ended); a message to a second login in *Chat*, which is still there after a restart; double-click `ant` in Players.
+- With a registered login: adjourn and resume a rated game, and check `rating_update` and the rating graph.
 - On Windows, connect and check that the list fills in yellow; press **Mark all as verified** and restart: the list is
   there without colour. Connect again: the console shows `finger` only for Stello and new opponents.
 - On Windows, try the Players tab, a challenge to a player who accepts unrated games (`ant`), and *From my rules*.

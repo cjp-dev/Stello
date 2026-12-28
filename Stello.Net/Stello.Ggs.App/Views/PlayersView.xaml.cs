@@ -1,4 +1,6 @@
 using System.Windows.Controls;
+using System.Windows.Input;
+using Stello.Ggs.App.ViewModels;
 
 namespace Stello.Ggs.App.Views;
 
@@ -6,4 +8,7 @@ namespace Stello.Ggs.App.Views;
 public partial class PlayersView : UserControl
 {
     public PlayersView() => InitializeComponent();
+
+    private void OnDoubleClick(object sender, MouseButtonEventArgs e) =>
+        (DataContext as PlayersViewModel)?.DetailsCommand.Execute(RowClick.Item<PlayerRow>(e));
 }

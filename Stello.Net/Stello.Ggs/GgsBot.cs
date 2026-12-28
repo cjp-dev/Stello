@@ -55,6 +55,8 @@ public sealed class GgsBot : IAsyncDisposable
 
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(3);
 
+    private static readonly TimeSpan DetailsTimeout = TimeSpan.FromSeconds(5);
+
     // GGS answers a tell at once; an error that comes later is about something else.
     private static readonly TimeSpan UndeliveredTimeout = TimeSpan.FromSeconds(10);
 
@@ -105,6 +107,7 @@ public sealed class GgsBot : IAsyncDisposable
     private readonly HashSet<string> _awaitedFingers = [];
     private readonly HashSet<string> _awaitedDescriptions = [];
     private readonly List<PlayerFetch> _fetches = [];
+    private readonly List<DetailsFetch> _detailsFetches = [];
     private GgsSavedPlayer? _own;
     private Dictionary<string, GgsWhoEntry>? _online;
     private GgsPlayersRefresh? _refresh;
@@ -626,6 +629,29 @@ public sealed class GgsBot : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Asks for all GGS knows about a player: the latest rated matches, the Othello settings and ratings, and the profile. Gives
+    /// what has arrived after 5 seconds.
+    /// </summary>
+    public Task<GgsPlayerDetails> FetchDetailsAsync(string login)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready || !GgsChat.IsTarget(login))
+            {
+                return Task.FromResult(new GgsPlayerDetails(login));
+            }
+
+            var fetch = new DetailsFetch(login);
+            _detailsFetches.Add(fetch);
+            fetch.Timeout = _time.CreateTimer(_ => EndDetails(fetch, complete: false), null, DetailsTimeout, Timeout.InfiniteTimeSpan);
+            Enqueue($"tell /os history {login}");
+            Enqueue($"tell /os finger {login}");
+            Enqueue($"finger {login}");
+            return fetch.Done.Task;
+        }
+    }
+
     /// <summary>Adjourns Stello's match. GGS keeps a rated match for later; an unrated one just ends without a result.</summary>
     public void Adjourn()
     {
@@ -968,6 +994,7 @@ public sealed class GgsBot : IAsyncDisposable
         if (_descriptionReader.Add(message.Header) is { } description)
         {
             UpdatePlayer(description.Login, p => p with { Name = description.Name, Info = description.Info });
+            UpdateDetails(description.Login, d => d with { Profile = description });
             _awaitedDescriptions.Remove(description.Login);
             ContinueRefresh();
             described = true;
@@ -1023,6 +1050,7 @@ public sealed class GgsBot : IAsyncDisposable
 
             case GgsHistoryMessage history:
                 _afterLock.Add(() => HistoryReceived?.Invoke(history));
+                UpdateDetails(history.Login, d => d with { History = history });
                 return true;
 
             case GgsRatingUpdateMessage update:
@@ -1209,6 +1237,7 @@ public sealed class GgsBot : IAsyncDisposable
         ExplainRefusal(finger);
         DateTime now = _time.GetUtcNow().UtcDateTime;
         UpdatePlayer(finger.Login, p => p.With(finger, now));
+        UpdateDetails(finger.Login, d => d with { Finger = finger });
         foreach (PlayerFetch fetch in _fetches.ToList())
         {
             if (fetch.Awaited.Remove(finger.Login) && fetch.Awaited.Count == 0)
@@ -1229,6 +1258,14 @@ public sealed class GgsBot : IAsyncDisposable
             {
                 EndFetch(fetch, false);
             }
+        }
+
+        foreach (string login in missing.Logins)
+        {
+            // GGS itself knows everyone. The Othello service may not know a player who has never used it.
+            UpdateDetails(login, d => missing.FromOthelloService
+                ? d with { Finger = d.Finger ?? NoFinger(login), History = d.History ?? new GgsHistoryMessage(login, []) }
+                : d with { Profile = d.Profile ?? new GgsProfile(login, "", "", []), IsKnown = false });
         }
 
         (missing.FromOthelloService ? _awaitedFingers : _awaitedDescriptions).ExceptWith(missing.Logins);
@@ -1319,8 +1356,38 @@ public sealed class GgsBot : IAsyncDisposable
         fetch.Done.TrySetResult(arrived);
     }
 
+    private static GgsFingerMessage NoFinger(string login) => new(login, null, "") { Lines = ["(not known there)"] };
+
+    /// <summary>A part of a player's details arrived.</summary>
+    private void UpdateDetails(string login, Func<GgsPlayerDetails, GgsPlayerDetails> change)
+    {
+        foreach (DetailsFetch fetch in _detailsFetches.Where(f => f.Details.Login == login).ToList())
+        {
+            fetch.Details = change(fetch.Details);
+            if (fetch.Details is { History: not null, Finger: not null, Profile: not null })
+            {
+                EndDetails(fetch, complete: true);
+            }
+        }
+    }
+
+    private void EndDetails(DetailsFetch fetch, bool complete)
+    {
+        lock (_lock)
+        {
+            _detailsFetches.Remove(fetch);
+            fetch.Timeout?.Dispose();
+            fetch.Done.TrySetResult(fetch.Details with { IsComplete = complete });
+        }
+    }
+
     private void EndFetches()
     {
+        foreach (DetailsFetch fetch in _detailsFetches.ToList())
+        {
+            EndDetails(fetch, complete: false);
+        }
+
         foreach (PlayerFetch fetch in _fetches.ToList())
         {
             EndFetch(fetch, false);
@@ -1374,6 +1441,16 @@ public sealed class GgsBot : IAsyncDisposable
         public ITimer? Timeout { get; set; }
 
         public TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    /// <summary>A running <see cref="FetchDetailsAsync"/>.</summary>
+    private sealed class DetailsFetch(string login)
+    {
+        public GgsPlayerDetails Details { get; set; } = new(login);
+
+        public ITimer? Timeout { get; set; }
+
+        public TaskCompletionSource<GgsPlayerDetails> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>Remembers a request to a named player, to explain it if the opponent's formula refuses it.</summary>

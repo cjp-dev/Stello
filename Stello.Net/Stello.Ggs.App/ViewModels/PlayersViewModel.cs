@@ -89,6 +89,21 @@ public sealed partial class PlayersViewModel(Func<GgsBot?> bot, GgsPlayerStore s
     /// <summary>Asks the view to open the challenge window; returns the request or null.</summary>
     public Func<ChallengeViewModel, GgsAsk?>? EditChallenge { get; set; }
 
+    /// <summary>Opens the window about a player.</summary>
+    public Action<string>? ShowDetails { get; set; }
+
+    /// <summary>A player's line, also when a filter hides it.</summary>
+    public PlayerRow? Find(string login) => _all.Find(r => r.Login == login);
+
+    [RelayCommand]
+    private void Details(PlayerRow? row)
+    {
+        if (row is not null)
+        {
+            ShowDetails?.Invoke(row.Login);
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private void Refresh() => bot()?.RefreshPlayers(GgsPlayersRefresh.Full);
 

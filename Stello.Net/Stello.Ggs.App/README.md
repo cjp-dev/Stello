@@ -139,6 +139,7 @@ GGS is asked for as little as possible:
 | You open the tab | who is online | new opponents |
 | **Refresh** | who is online, and the top 40 | everyone online, and new opponents |
 | **Challenge…** | | that opponent, just before the window opens |
+| **Details…** | the latest rated matches | that opponent, while the window opens |
 
 The *data* is the formula, ratings, stored games and description (**Challenge…** leaves out the description). Stello's own
 is fetched each time too. The top 40 also finds opponents who are offline now, among them engines. The list is not updated by itself in between.
@@ -163,6 +164,17 @@ is fetched each time too. The top 40 also finds opponents who are offline now, a
 - **Ratings can be in the way too.** Some formulas look at the ratings. `piglet` and `Rhapsody` refuse games in which
   a narrow win would cost them rating points, so a new login (rating 1720) is refused even when it is registered. The
   list then says *nothing at your rating; stronger players: …*.
+
+### Player details
+
+**Details…**, or a double-click on a player here or on a match in *Results*, opens a window about the player. It can
+stay open, also for several players at once. **Challenge…** and **Chat** work as elsewhere in the app.
+
+- **Recent rated games:** the player's latest rated matches (GGS keeps 32) and the rating graph, from the player's side.
+- **Against Stello:** the matches between the two, from the *Results* tab.
+- **Profile:** everything GGS and its Othello service say about the player. It is not saved.
+
+GGS is asked when the window opens and when you press **Refresh**. After 5 seconds the window shows what has arrived.
 
 ### Stello's own decline formula
 

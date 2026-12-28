@@ -165,6 +165,9 @@ public sealed record GgsFingerMessage(string Login, int? Stored, string Decline)
     /// <summary>The player's <c>rated</c> setting; true when not shown.</summary>
     public bool Rated { get; init; } = true;
 
+    /// <summary>Everything the reply says.</summary>
+    public IReadOnlyList<string> Lines { get; init; } = [];
+
     /// <summary>The player's ratings by type key; types without rated games are missing.</summary>
     public IReadOnlyDictionary<string, GgsRating> Ratings { get; init; } = new Dictionary<string, GgsRating>();
 }

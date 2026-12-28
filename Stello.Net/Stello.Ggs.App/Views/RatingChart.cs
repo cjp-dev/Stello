@@ -94,15 +94,19 @@ public sealed class RatingChart : FrameworkElement
 
         foreach ((string key, IReadOnlyList<(double X, double Y)> points) in plot.Lines)
         {
-            var geometry = new StreamGeometry();
-            using (StreamGeometryContext context = geometry.Open())
+            if (points.Count > 1)
             {
-                context.BeginFigure(new Point(points[0].X, points[0].Y), isFilled: false, isClosed: false);
-                context.PolyLineTo([.. points.Skip(1).Select(p => new Point(p.X, p.Y))], isStroked: true, isSmoothJoin: true);
+                var geometry = new StreamGeometry();
+                using (StreamGeometryContext context = geometry.Open())
+                {
+                    context.BeginFigure(new Point(points[0].X, points[0].Y), isFilled: false, isClosed: false);
+                    context.PolyLineTo([.. points.Skip(1).Select(p => new Point(p.X, p.Y))], isStroked: true, isSmoothJoin: true);
+                }
+
+                geometry.Freeze();
+                dc.DrawGeometry(null, LinePen(key), geometry);
             }
 
-            geometry.Freeze();
-            dc.DrawGeometry(null, LinePen(key), geometry);
             dc.DrawEllipse(Colors[key], Ring, new Point(points[^1].X, points[^1].Y), 5, 5);
         }
 

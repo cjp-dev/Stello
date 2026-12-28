@@ -44,9 +44,11 @@
             </Grid>
         </Border>
 
+        <TextBlock DockPanel.Dock="Bottom" Text="Double-click a match for details about the opponent." Foreground="Gray" FontSize="11" Margin="0,3,0,0" />
+
         <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#DDD"
-                  SelectionMode="Single" RowHeaderWidth="0" Background="White">
+                  SelectionMode="Single" RowHeaderWidth="0" Background="White" MouseDoubleClick="OnDoubleClick">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Ended" Binding="{Binding TimeText, Mode=OneWay}" SortMemberPath="Time" />
                 <DataGridTextColumn Header="Opponent" Binding="{Binding OpponentText, Mode=OneWay}" SortMemberPath="Opponent" />

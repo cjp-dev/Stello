@@ -38,6 +38,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly DispatcherTimer _clock;
     private readonly List<ConsoleLine> _allLines = [];
     private readonly List<string> _history = [];
+    private readonly List<PlayerDetailsViewModel> _details = [];
     private readonly GgsPlayerStore _players;
     private readonly GgsResultStore _results;
     private GgsChatStore _chat = new();
@@ -65,6 +66,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Results = new ResultsViewModel(() => _results, () => _session?.Bot.Login ?? _saved.Ggs.Login, () => _session?.Bot.OwnRatings);
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
         Chat.Opened += () => SelectedTab = ChatTab;
+        Players.ShowDetails = OpenDetails;
+        Results.ShowDetails = OpenDetails;
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
@@ -133,6 +136,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Asks the view to open the settings dialog; returns the edited settings or null.</summary>
     public Func<SavedSettings, SavedSettings?>? EditSettings { get; set; }
+
+    /// <summary>Asks the view to show the window about a player, or to bring it to the front if it is open.</summary>
+    public Action<PlayerDetailsViewModel>? ShowDetails { get; set; }
 
     public SavedSettings Saved => _saved;
 
@@ -321,6 +327,21 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Chat.IsShown = value == ChatTab;
     }
 
+    private void OpenDetails(string login)
+    {
+        PlayerDetailsViewModel? details = _details.Find(d => d.Login == login);
+        if (details is null)
+        {
+            details = new PlayerDetailsViewModel(login, () => _session?.Bot, Players, () => _results.Results(_session?.Bot.Login ?? _saved.Ggs.Login), Chat.Open);
+            _details.Add(details);
+        }
+
+        ShowDetails?.Invoke(details);
+    }
+
+    /// <summary>The window about a player was closed.</summary>
+    public void CloseDetails(PlayerDetailsViewModel details) => _details.Remove(details);
+
     /// <summary>Logs out and stops the session; safe to wait for on the UI thread (it never resumes there).</summary>
     public async ValueTask DisposeAsync()
     {
@@ -461,6 +482,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Match.Update();
         Chat.Update();
         Results.Update();
+        _details.ForEach(d => d.Update());
 
         GgsMatchMessage? match = bot?.CurrentMatch;
         if (match is not null && match.Id != _shownMatch)

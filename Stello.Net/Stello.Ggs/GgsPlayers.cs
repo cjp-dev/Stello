@@ -48,6 +48,29 @@ public sealed record GgsPlayerInfo(string Login)
     public GgsRating? RatingFor(GgsMatchType type) => Ratings.GetValueOrDefault(type.RatingKey);
 }
 
+/// <summary>What <c>finger</c> of the GGS server itself says about a player.</summary>
+/// <param name="Lines">The whole reply.</param>
+public sealed record GgsProfile(string Login, string Name, string Info, IReadOnlyList<string> Lines)
+{
+    public string Description => Info.Length == 0 ? Name : Name.Length == 0 ? Info : $"{Name} — {Info}";
+}
+
+/// <summary>What GGS says about one player when asked; the parts that did not arrive are null.</summary>
+public sealed record GgsPlayerDetails(string Login)
+{
+    public GgsHistoryMessage? History { get; init; }
+
+    public GgsFingerMessage? Finger { get; init; }
+
+    public GgsProfile? Profile { get; init; }
+
+    /// <summary>False when GGS said that there is no such player.</summary>
+    public bool IsKnown { get; init; } = true;
+
+    /// <summary>GGS has answered everything.</summary>
+    public bool IsComplete { get; init; }
+}
+
 /// <summary>
 /// Collects the descriptions from a <c>finger</c> of the GGS server itself. Its lines are not continuation lines, so
 /// each arrives as a message: <c>: finger</c>, <c>login  : ant+</c>, <c>name   : …</c>, <c>info   : …</c>, <c>info  : …</c>;
@@ -58,20 +81,27 @@ internal sealed class GgsDescriptionReader
     private string? _login;
     private string _name = "";
     private readonly List<string> _info = [];
+    private readonly List<string> _lines = [];
     private bool _reading;
 
     /// <summary>Takes the next message; returns a description when one is complete.</summary>
-    public (string Login, string Name, string Info)? Add(string header)
+    public GgsProfile? Add(string header)
     {
         bool starts = header == ": finger";
         if (starts || header == "READY")
         {
-            (string, string, string)? done = _reading && _login is not null ? (_login, _name, string.Join(' ', _info)) : null;
+            GgsProfile? done = _reading && _login is not null ? new GgsProfile(_login, _name, string.Join(' ', _info), [.. _lines]) : null;
             _reading = starts;
             _login = null;
             _name = "";
             _info.Clear();
+            _lines.Clear();
             return done;
+        }
+
+        if (_reading)
+        {
+            _lines.Add(header);
         }
 
         int colon = _reading ? header.IndexOf(':') : -1;

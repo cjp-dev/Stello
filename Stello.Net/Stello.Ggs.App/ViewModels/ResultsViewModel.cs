@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Stello.Ggs.App.ViewModels;
 
@@ -35,6 +36,14 @@ public sealed record ResultRow(GgsMatchResult Match)
         (g.Black == true ? "Black" : "White") + (Match.Games.Count > 1 ? " " + (g.Result is null ? "–" : Signed(g.Result)) : "")));
 
     public string Ending => string.Join("; ", Match.Games.Select(EndingOf).Where(t => t.Length > 0).Distinct());
+
+    /// <summary><c>5 matches: 3 won, 1 drawn, 1 lost, average +4.2</c>; those without a result are not counted.</summary>
+    internal static string Summary(IReadOnlyList<GgsMatchResult> matches)
+    {
+        double[] results = [.. matches.Select(m => m.Result).OfType<double>()];
+        return $"{results.Length} {(results.Length == 1 ? "match" : "matches")}"
+            + (results.Length == 0 ? "" : $": {results.Count(r => r > 0)} won, {results.Count(r => r == 0)} drawn, {results.Count(r => r < 0)} lost, average {Signed(results.Average())}");
+    }
 
     internal static string Signed(double? value) => value?.ToString("+0.#;−0.#;0", CultureInfo.CurrentCulture) ?? "";
 
@@ -73,6 +82,18 @@ public sealed partial class ResultsViewModel(Func<GgsResultStore> store, Func<st
     public partial bool OnlyRated { get; set; }
 
     public ObservableCollection<ResultRow> Rows { get; } = [];
+
+    /// <summary>Opens the window about a player.</summary>
+    public Action<string>? ShowDetails { get; set; }
+
+    [RelayCommand]
+    private void Details(ResultRow? row)
+    {
+        if (row is not null)
+        {
+            ShowDetails?.Invoke(row.Opponent);
+        }
+    }
 
     [ObservableProperty]
     public partial IReadOnlyList<ResultFigure> Figures { get; private set; } = [];

@@ -183,6 +183,7 @@ public static partial class GgsParser
             ? new GgsFingerMessage(login, int.TryParse(Field("stored"), NumberStyles.None, CultureInfo.InvariantCulture, out int stored) ? stored : null, decline)
             {
                 Rated = Field("rated") != "-",
+                Lines = message.Lines,
                 Ratings = message.Lines
                     .Select(l => RatingRegex().Match(l))
                     .Where(m => m.Success)

@@ -31,6 +31,7 @@
     <Compile Include="..\Stello.Ggs.App\ViewModels\ChatViewModel.cs" Link="App\ChatViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\ResultsViewModel.cs" Link="App\ResultsViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\RatingPlot.cs" Link="App\RatingPlot.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\PlayerDetailsViewModel.cs" Link="App\PlayerDetailsViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GameTypeHelp.cs" Link="App\GameTypeHelp.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\SearchText.cs" Link="App\SearchText.cs" />
   </ItemGroup>

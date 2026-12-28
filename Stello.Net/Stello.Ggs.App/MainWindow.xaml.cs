@@ -9,6 +9,7 @@ namespace Stello.Ggs.App;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly Dictionary<PlayerDetailsViewModel, PlayerDetailsWindow> _details = [];
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -18,6 +19,8 @@ public partial class MainWindow : Window
         viewModel.EditSettings = EditSettings;
         viewModel.Players.EditChallenge = EditChallenge;
         viewModel.Match.Confirm = Confirm;
+        viewModel.ShowDetails = ShowDetails;
+        viewModel.Chat.Opened += () => Activate();
         viewModel.ConsoleLineAdded += ScrollConsoleToEnd;
     }
 
@@ -31,6 +34,24 @@ public partial class MainWindow : Window
     {
         var dialog = new ChallengeWindow(challenge) { Owner = this };
         return dialog.ShowDialog() == true ? challenge.Ask : null;
+    }
+
+    private void ShowDetails(PlayerDetailsViewModel details)
+    {
+        if (_details.TryGetValue(details, out PlayerDetailsWindow? open))
+        {
+            open.Activate();
+            return;
+        }
+
+        var window = new PlayerDetailsWindow(details) { Owner = this };
+        _details[details] = window;
+        window.Closed += (_, _) =>
+        {
+            _details.Remove(details);
+            _viewModel.CloseDetails(details);
+        };
+        window.Show();
     }
 
     private bool Confirm(string title, string question) =>
