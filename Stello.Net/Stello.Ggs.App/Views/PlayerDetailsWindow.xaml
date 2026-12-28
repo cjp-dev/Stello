@@ -3,44 +3,32 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:Stello.Ggs.App.Views"
         Title="{Binding Title, Mode=OneWay}" Width="720" Height="640" MinWidth="480" MinHeight="400"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <Window.Resources>
-        <Style TargetType="DataGrid">
-            <Setter Property="AutoGenerateColumns" Value="False" />
-            <Setter Property="IsReadOnly" Value="True" />
-            <Setter Property="CanUserAddRows" Value="False" />
-            <Setter Property="HeadersVisibility" Value="Column" />
-            <Setter Property="GridLinesVisibility" Value="Horizontal" />
-            <Setter Property="HorizontalGridLinesBrush" Value="#DDD" />
-            <Setter Property="SelectionMode" Value="Single" />
-            <Setter Property="RowHeaderWidth" Value="0" />
-            <Setter Property="Background" Value="White" />
-        </Style>
-    </Window.Resources>
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource WindowBackground}" Foreground="{StaticResource Ink}">
     <DockPanel Margin="10">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button Content="Challenge…" Command="{Binding ChallengeCommand}" Padding="10,2" ToolTip="Only on for players who take requests now" />
-                    <Button Content="Chat" Command="{Binding ChatCommand}" Padding="10,2" Margin="6,0,0,0" ToolTip="Show the conversation in the main window" />
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="10,2" Margin="6,0,0,0" />
+                    <Button Content="Challenge…" Command="{Binding ChallengeCommand}" ToolTip="Only on for players who take requests now" />
+                    <Button Content="Chat" Command="{Binding ChatCommand}" Margin="6,0,0,0" ToolTip="Show the conversation in the main window" />
+                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="6,0,0,0" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding Login, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Status, Mode=OneWay}" Foreground="Gray" VerticalAlignment="Bottom" Margin="10,0,0,3" />
+                    <TextBlock Text="{Binding Status, Mode=OneWay}" Foreground="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="10,0,0,3" />
                 </StackPanel>
             </DockPanel>
             <TextBlock Text="{Binding RatingText, Mode=OneWay}" FontWeight="SemiBold" Margin="0,2,0,0" />
-            <TextBlock Text="{Binding Description, Mode=OneWay}" TextWrapping="Wrap" Foreground="Gray" />
+            <TextBlock Text="{Binding Description, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" />
             <TextBlock Text="{Binding Accepts, Mode=OneWay}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding LoadText, Mode=OneWay}" TextWrapping="Wrap" Foreground="#B45309" />
+            <TextBlock Text="{Binding LoadText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource Warning}" />
         </StackPanel>
 
         <TabControl>
             <TabItem Header="Recent rated games" Padding="10,3">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding RecentText, Mode=OneWay}" Margin="0,0,0,4" />
-                    <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Margin="0,0,0,6"
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Padding="4" Margin="0,0,0,6"
                             Visibility="{Binding HasRatings, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                         <views:RatingChart Series="{Binding Ratings, Mode=OneWay}" Height="180" />
                     </Border>
@@ -51,7 +39,7 @@
                             <DataGridTextColumn Header="Type" Binding="{Binding Type, Mode=OneWay}" />
                             <DataGridTextColumn Header="Result" Binding="{Binding ResultText, Mode=OneWay}" SortMemberPath="Result" />
                             <DataGridTextColumn Header="" Binding="{Binding Outcome, Mode=OneWay}" />
-                            <DataGridTextColumn Header="Rating before" Binding="{Binding RatingText, Mode=OneWay}" />
+                            <DataGridTextColumn Header="Rating before" MinWidth="115" Binding="{Binding RatingText, Mode=OneWay}" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

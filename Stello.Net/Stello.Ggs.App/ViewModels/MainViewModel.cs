@@ -30,9 +30,6 @@ public sealed record RequestItem(GgsRequestMessage Request, bool IsOurs, bool Is
 public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
     private const int MaxConsoleLines = 5000;
-    private const int GamesTab = 0;
-    private const int PlayersTab = 1;
-    private const int ChatTab = 3;
 
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _clock;
@@ -46,7 +43,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private SavedSettings _saved;
     private GgsSession? _session;
     private (string Login, int HashBits, bool Learn)? _sessionKey;
-    private string? _shownMatch;
     private int _historyIndex;
     private bool _refreshQueued;
 
@@ -54,6 +50,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         _dispatcher = dispatcher;
         _saved = SettingsStore.Load();
+        Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
+        Navigation = new NavigationViewModel(() => _session?.Bot, Chat);
         SeekType = _saved.Ggs.SeekType;
         SeekClock = _saved.Ggs.SeekClock;
         AutoAccept = _saved.Ggs.AutoAccept;
@@ -64,8 +62,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _results = GgsResultStore.Load(AppPaths.ResultsFile, out string? resultsProblem);
         _results.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
         Results = new ResultsViewModel(() => _results, () => _session?.Bot.Login ?? _saved.Ggs.Login, () => _session?.Bot.OwnRatings);
-        Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
-        Chat.Opened += () => SelectedTab = ChatTab;
         Players.ShowDetails = OpenDetails;
         Results.ShowDetails = OpenDetails;
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
@@ -96,18 +92,26 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ResultsViewModel Results { get; }
 
-    [ObservableProperty]
-    public partial int SelectedTab { get; set; }
+    /// <summary>The menu, and which page is shown.</summary>
+    public NavigationViewModel Navigation { get; }
+
+    /// <summary>The latest error or note, for the status bar.</summary>
+    public NoticeViewModel Notice { get; } = new();
 
     public ObservableCollection<RequestItem> Requests { get; } = [];
 
     public ObservableCollection<ConsoleLine> ConsoleLines { get; } = [];
 
     [ObservableProperty]
-    public partial string StatusText { get; set; } = "Disconnected";
+    public partial string StatusText { get; set; } = "Not connected";
+
+    /// <summary>The server Stello is logged in to.</summary>
+    [ObservableProperty]
+    public partial string? ServerText { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(SeekCommand), nameof(SendCommand))]
+    [NotifyPropertyChangedFor(nameof(IsOnline))]
     public partial GgsStatus Status { get; set; } = GgsStatus.Disconnected;
 
     [ObservableProperty]
@@ -142,7 +146,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public SavedSettings Saved => _saved;
 
-    private bool IsOnline => Status is GgsStatus.Connecting or GgsStatus.LoggingIn or GgsStatus.Ready or GgsStatus.WaitingToReconnect;
+    /// <summary>Connected, or trying to be.</summary>
+    public bool IsOnline => Status is GgsStatus.Connecting or GgsStatus.LoggingIn or GgsStatus.Ready or GgsStatus.WaitingToReconnect;
 
     [RelayCommand(CanExecute = nameof(CanConnect))]
     private async Task ConnectAsync()
@@ -312,19 +317,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         DisconnectCommand.NotifyCanExecuteChanged();
         if (value == GgsStatus.Ready)
         {
-            // Every login, whichever tab is open: new opponents are found and their data fetched.
+            // Every login, whichever page is open: new opponents are found and their data fetched.
             _session?.Bot.RefreshPlayers(GgsPlayersRefresh.Start);
         }
-    }
-
-    partial void OnSelectedTabChanged(int value)
-    {
-        if (value == PlayersTab)
-        {
-            _session?.Bot.RefreshPlayers(GgsPlayersRefresh.Opened);
-        }
-
-        Chat.IsShown = value == ChatTab;
     }
 
     private void OpenDetails(string login)
@@ -467,12 +462,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Status = bot?.Status ?? GgsStatus.Disconnected;
         StatusText = Status switch
         {
-            GgsStatus.Ready => $"Logged in as {bot!.Login} on {_saved.Ggs.Host}:{_saved.Ggs.Port}",
+            GgsStatus.Ready => $"Logged in as {bot!.Login}",
             GgsStatus.Connecting => "Connecting…",
             GgsStatus.LoggingIn => "Logging in…",
             GgsStatus.WaitingToReconnect => "Connection lost; reconnecting soon…",
-            _ => "Disconnected",
+            _ => "Not connected",
         };
+        ServerText = Status == GgsStatus.Ready ? $"{_saved.Ggs.Host}:{_saved.Ggs.Port}" : null;
         SeekCommand.NotifyCanExecuteChanged();
         ConnectCommand.NotifyCanExecuteChanged();
         DisconnectCommand.NotifyCanExecuteChanged();
@@ -483,14 +479,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Chat.Update();
         Results.Update();
         _details.ForEach(d => d.Update());
+        Navigation.Update();
 
         GgsMatchMessage? match = bot?.CurrentMatch;
-        if (match is not null && match.Id != _shownMatch)
-        {
-            SelectedTab = GamesTab;
-        }
-
-        _shownMatch = match?.Id;
         MatchText = match is null
             ? (bot?.LearningStatus is { } learning ? $"No match — {learning}" : "No match")
             : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "
@@ -538,6 +529,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             game.Tick(now);
         }
+
+        Notice.Tick(now);
     }
 
     private void AddLine(GgsTraffic traffic)
@@ -545,6 +538,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         string time = traffic.Time.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         var line = new ConsoleLine(time, traffic.Kind, traffic.Text, traffic.Text.StartsWith("/os:", StringComparison.Ordinal));
         _allLines.Add(line);
+        if (traffic.Kind is GgsTrafficKind.Note or GgsTrafficKind.Error)
+        {
+            Notice.Show(traffic.Text, traffic.Kind == GgsTrafficKind.Error, DateTime.UtcNow);
+        }
+
+        if (traffic.Kind == GgsTrafficKind.Error)
+        {
+            Navigation.ErrorAdded();
+        }
+
         if (_allLines.Count > MaxConsoleLines)
         {
             _allLines.RemoveRange(0, _allLines.Count - MaxConsoleLines);

@@ -3,21 +3,34 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels"
         Title="Stello GGS settings" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource WindowBackground}" Foreground="{StaticResource Ink}">
     <Window.Resources>
         <Style TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,3,8,3" />
         </Style>
-        <Style TargetType="TextBox">
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Margin" Value="0,3" />
             <Setter Property="MinWidth" Value="160" />
         </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="Margin" Value="0,3" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="MinHeight" Value="26" />
+        </Style>
+        <Style TargetType="GroupBox" BasedOn="{StaticResource {x:Type GroupBox}}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HeaderTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Accent}" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
-    <StackPanel Margin="12">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height, Converter={StaticResource WindowHeight}}">
+    <StackPanel Margin="16,12">
         <StackPanel Orientation="Horizontal">
             <GroupBox Header="Server and account" Padding="6" Margin="0,0,8,0">
                 <Grid>
@@ -79,7 +92,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="Open for (games, 0 = none)" />
                 <TextBox Grid.Column="1" Text="{Binding Open}" />
@@ -90,7 +103,7 @@
                 <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="Only equal clocks" IsChecked="{Binding RequireEqualClocks}" />
                 <CheckBox Grid.Row="4" Grid.ColumnSpan="2" Content="Tell the challenger why a request is declined" IsChecked="{Binding ExplainDeclines}" />
 
-                <StackPanel Grid.Column="3" Grid.RowSpan="5">
+                <StackPanel Grid.Column="3" Grid.RowSpan="6">
                     <CheckBox Content="Accept requests automatically" IsChecked="{Binding AutoAccept}" FontWeight="Bold" />
                     <CheckBox Content="Also global requests (to anyone)" IsChecked="{Binding AcceptGlobalRequests}" />
                     <CheckBox Content="Rated games" IsChecked="{Binding AcceptRated}" ToolTip="{x:Static vm:GameTypeHelp.Rated}" />
@@ -99,7 +112,7 @@
                     <CheckBox Content="Komi games" IsChecked="{Binding AcceptKomi}" ToolTip="{x:Static vm:GameTypeHelp.Komi}" />
                     <CheckBox Content="Random-start games" IsChecked="{Binding AcceptRandom}" ToolTip="{x:Static vm:GameTypeHelp.Random}" />
                     <CheckBox Content="Continue adjourned games automatically" IsChecked="{Binding ResumeAutomatically}" ToolTip="{x:Static vm:GameTypeHelp.Stored}" />
-                    <TextBlock Text="8×8 only; anti games are always declined." Foreground="Gray" ToolTip="{x:Static vm:GameTypeHelp.Anti}" />
+                    <TextBlock Text="8×8 only; anti games are always declined." Foreground="{StaticResource Muted}" ToolTip="{x:Static vm:GameTypeHelp.Anti}" />
                 </StackPanel>
             </Grid>
         </GroupBox>
@@ -107,13 +120,13 @@
         <GroupBox Header="Stello's decline formula (GGS refuses requests that match it, before Stello sees them)" Padding="6" Margin="0,8,0,0">
             <StackPanel>
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="From my rules" Click="OnFormulaFromRules" Padding="8,0" Margin="6,3,0,3"
+                    <Button DockPanel.Dock="Right" Content="From my rules" Click="OnFormulaFromRules" Margin="8,3,0,3" VerticalAlignment="Top"
                             ToolTip="Write the rules above as a formula, so that others see in advance what Stello accepts" />
                     <TextBox x:Name="Formula" Text="{Binding DeclineFormula, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
-                             TextWrapping="Wrap" MinHeight="40" MaxHeight="100" MaxWidth="640" VerticalScrollBarVisibility="Auto" TextChanged="OnFormulaChanged"
+                             TextWrapping="Wrap" MinHeight="40" MaxHeight="100" Width="640" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" TextChanged="OnFormulaChanged"
                              ToolTip="E.g. !saved &amp; (anti | komi | mt1 &lt; 60). &amp; and | group to the right. For the language, type: tell /os help formula. Empty: nothing is refused." />
                 </DockPanel>
-                <TextBlock x:Name="FormulaEffect" TextWrapping="Wrap" MaxWidth="740" HorizontalAlignment="Left" Foreground="Gray" />
+                <TextBlock x:Name="FormulaEffect" TextWrapping="Wrap" MaxWidth="740" HorizontalAlignment="Left" Foreground="{StaticResource Muted}" />
             </StackPanel>
         </GroupBox>
 
@@ -122,4 +135,5 @@
             <Button Content="Cancel" IsCancel="True" Width="80" Margin="8,0,0,0" />
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

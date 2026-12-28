@@ -40,7 +40,7 @@ public sealed record GgsGameResult(bool? Black, double? Result, GgsEnding Ending
     public string? File { get; init; }
 }
 
-/// <summary>A match Stello played, seen from Stello's side: a line of the Results tab.</summary>
+/// <summary>A match Stello played, seen from Stello's side: a line of the Results page.</summary>
 /// <param name="Time">When it ended (UTC); for matches from <c>games.txt</c> when it started.</param>
 /// <param name="Login">The login Stello played with.</param>
 /// <param name="Type">The game type, e.g. <c>s8r20</c>, or <c>8k-3.5</c> with the komi.</param>

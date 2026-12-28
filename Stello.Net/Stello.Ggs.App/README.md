@@ -1,7 +1,7 @@
 # Stello GGS
 
 Stello GGS lets Stello play Othello on the **Generic Game Server** (GGS, <https://skatgame.net/mburo/ggs/>, server
-`skatgame.net`, port `5000`, Othello service `/os`). The window shows Stello's games and a console with everything
+`skatgame.net`, port `5000`, Othello service `/os`). The window shows Stello's games, and a console with everything
 sent to and received from the server. You can type any GGS command in the console.
 
 Projects:
@@ -12,23 +12,42 @@ Projects:
 | `Stello.Ggs.App` | This WPF app (`StelloGGS.exe`, Windows) |
 | `Stello.Ggs.Tests` | xUnit tests, including replays of sessions captured on skatgame.net (`Data/capture-*.txt`) |
 
+## The window
+
+The menu at the left opens the pages. The colours are always dark, whatever Windows uses.
+
+| Page | What it is for |
+|---|---|
+| **Games** | The match Stello is playing. It opens by itself when a match starts. The number is the running match |
+| **Lobby** | Ask for a game, answer requests, resume adjourned games. The number is how many requests wait for an answer |
+| **Players** | The opponents Stello knows, and challenging them |
+| **Results** | Earlier matches and the rating graph |
+| **Chat** | Messages. The number is how many you haven't seen |
+| **Console** | The server traffic. A red dot means an error you haven't seen |
+| **My bots** | FlipSight, which comes later |
+
+- **The dot at *GGS*** is green when Stello is logged in, yellow while it connects, and grey otherwise.
+- **Connect**, which becomes **Disconnect**, and **Settings** are at the bottom of the menu.
+- **The status bar** shows the latest error or note from the console for 10 seconds; click it to open the console.
+  Otherwise it shows the match, or how far book learning has come.
+
 ## Getting started
 
 1. **Account.** Pick a login (at most 8 characters) and a password. GGS creates an unregistered account the first time
    you log in; if the login is taken, the password won't match and the login fails. Unregistered accounts can play
    everything **unrated** (`/os` answers `ERR you are not registered` to `rated +` at login, which is harmless). See
    [Registering the account](#registering-the-account) for rated games.
-2. **Settings…**: enter the login and password. The password is stored encrypted for your Windows user. Set the
+2. **Settings**: enter the login and password. The password is stored encrypted for your Windows user. Set the
    threads and the hash size.
 3. **Connect.** Stello logs in, sets up the Othello service (`trust +`, `client -`, `rated ±`, `request ±`,
    `open N`) and waits.
 4. **Playing:**
-   - With **Accept games automatically** on, Stello accepts every request addressed to it that fits the rules in
+   - With **Accept games automatically** on (in *Lobby*), Stello accepts every request addressed to it that fits the rules in
      Settings: 8×8 only, never anti, the chosen synchro, komi and random-start types, Stello's clock between the
      minimum and maximum, and optionally only equal clocks. It declines the rest and, if you choose, tells the
      challenger why.
-   - With it off, requests are only listed; use **Accept** / **Decline**.
-   - **Seek** asks for a game, either with a named player or, if the opponent field is empty, globally. Type is e.g.
+   - With it off, requests are only listed in **Lobby**; use **Accept** / **Decline**.
+   - **Seek** in *Lobby* asks for a game, either with a named player or, if the opponent field is empty, globally. Type is e.g.
      `8`, `s8` (synchro), `8k` (komi) or `s8r20` (synchro, random start with 20 discs); see
      [Game types](#game-types). Clock is
      `initial/increment/extension`, e.g. `05:00//02:00`. Seek and **Accept** refuse other board sizes and anti games
@@ -39,10 +58,10 @@ Projects:
      request automatically because the game is unrated*. It also says so if the same request would fit as a rated game.
      This works for Seek and for `tell /os ask …` typed in the console. If the answer depends on something only the
      server knows (e.g. ratings), Stello shows the formula instead.
-   - The **Players** tab lists the opponents Stello knows, who is online and what they accept, before you ask. See
+   - The **Players** page lists the opponents Stello knows, who is online and what they accept, before you ask. See
      [Finding an opponent](#finding-an-opponent).
-5. **Move now** makes Stello play the best move found so far.
-6. **Adjourn…** and **Resign…** above the boards end the match Stello is playing. Both ask first. See
+5. **Move now** in *Games* makes Stello play the best move found so far.
+6. **Adjourn…** and **Resign…** next to it end the match Stello is playing. Both ask first. See
    [Adjourned games](#adjourned-games).
 
 Stello plays one match at a time. While a match runs it sets `open 0`, so no new requests arrive. In synchro matches
@@ -69,7 +88,7 @@ in Settings or in the challenge window for a short version of this section.
 - **Unrated:** no rating changes. Everyone can play, also with an unregistered login.
 
 Games from the normal start position (`8`, `s8`, `8k`) share one rating, and random-start games (`s8r…`, `8kr…`) share
-another. These are the columns *Rating 8* and *Rating 8r* in the Players tab.
+another. These are the columns *Rating 8* and *Rating 8r* on the Players page.
 
 ### Standard (`8`)
 
@@ -110,10 +129,10 @@ A match can stop before it is finished: a player presses **Adjourn…** (`break`
 - **A tournament match** can't be adjourned.
 - **A synchro match** is one match, so both games are adjourned, or resigned, together.
 
-**Adjourned games** under *Match requests* lists Stello's adjourned matches. **Resume** asks the opponent to continue;
+**Adjourned games** in *Lobby* lists Stello's adjourned matches. **Resume** asks the opponent to continue;
 they must be online, open for games and accept. The button is off while Stello plays or learns.
 
-When an opponent asks to continue a match, the request waits in *Match requests* for **Accept** or **Decline**, also
+When an opponent asks to continue a match, the request waits in *Lobby* for **Accept** or **Decline**, also
 when games are accepted automatically. With Settings → **Continue adjourned games automatically**, Stello accepts
 these requests, and asks to continue its adjourned games when it connects and after each match. Once you have adjourned
 a match yourself, it stops asking until it connects again.
@@ -128,7 +147,7 @@ a match yourself, it stops asking until it connects again.
 
 ## Finding an opponent
 
-The **Players** tab lists every opponent Stello has seen online on GGS or in its top list, highest `8` rating first.
+The **Players** page lists every opponent Stello has seen online on GGS or in its top list, highest `8` rating first.
 The list is saved, so it is there before you connect. Opponents are never removed from it.
 
 GGS is asked for as little as possible:
@@ -136,7 +155,7 @@ GGS is asked for as little as possible:
 | When | Stello asks | And fetches the data of |
 |---|---|---|
 | You connect, or Stello reconnects | who is online, and the top 40 by `8` rating | new opponents |
-| You open the tab | who is online | new opponents |
+| You open the page | who is online | new opponents |
 | **Refresh** | who is online, and the top 40 | everyone online, and new opponents |
 | **Challenge…** | | that opponent, just before the window opens |
 | **Details…** | the latest rated matches | that opponent, while the window opens |
@@ -144,7 +163,7 @@ GGS is asked for as little as possible:
 The *data* is the formula, ratings, stored games and description (**Challenge…** leaves out the description). Stello's own
 is fetched each time too. The top 40 also finds opponents who are offline now, among them engines. The list is not updated by itself in between.
 
-- **New opponents** have a yellow background until you tick **Verified**, your own mark for having seen them. **Mark all
+- **New opponents** have a dark yellow background until you tick **Verified**, your own mark for having seen them. **Mark all
   as verified** ticks every opponent shown, so with a filter on it leaves the hidden ones alone.
 - **Status** is *open*, *playing*, *closed* (online, but takes no requests), *offline*, or `–` when Stello isn't
   connected. **Only online** hides those who are offline; while Stello isn't connected it hides nobody.
@@ -171,7 +190,7 @@ is fetched each time too. The top 40 also finds opponents who are offline now, a
 stay open, also for several players at once. **Challenge…** and **Chat** work as elsewhere in the app.
 
 - **Recent rated games:** the player's latest rated matches (GGS keeps 32) and the rating graph, from the player's side.
-- **Against Stello:** the matches between the two, from the *Results* tab.
+- **Against Stello:** the matches between the two, from the *Results* page.
 - **Profile:** everything GGS and its Othello service say about the player. It is not saved.
 
 GGS is asked when the window opens and when you press **Refresh**. After 5 seconds the window shows what has arrived.
@@ -188,7 +207,7 @@ always apply as well.
 
 ## Results
 
-The **Results** tab lists every match Stello has played with the current login, newest first. The numbers above count the
+The **Results** page lists every match Stello has played with the current login, newest first. The numbers above count the
 matches shown: choose a rating type (`8` or `8r`) or **Only rated** to limit them. *Score* is the share of points, where
 a draw is half a point.
 
@@ -199,13 +218,14 @@ a draw is half a point.
   the initial time first. That player can't win the game any more: a win or a draw counts as the smallest loss.
 - **broken off** matches ended without a result and aren't counted. A rated match that is adjourned is not listed until
   it is finished.
+- **Games folder** opens the folder with the saved games (GGF).
 - **Earlier matches** are taken from `games.txt` the first time, without ratings and without how they ended. When Stello
   connects, it also adds rated matches it has missed; GGS keeps the latest 32.
 
 ## Chat
 
-The **Chat** tab shows GGS's public channel `.chat` and your private conversations, also from earlier sessions. The
-number in the tab's title is the number of messages you haven't seen.
+The **Chat** page shows GGS's public channel `.chat` and your private conversations, also from earlier sessions. The
+number in the menu is the number of messages you haven't seen.
 
 - **Write** in the box at the bottom and press Enter. To write to somebody new, enter the login at the bottom left and
   press **New**.
@@ -236,14 +256,14 @@ server's login news still says "give your name & email to an admin (type: group 
 
 ## Files
 
-Everything lives in `%AppData%\Stello GGS`:
+Everything lives in `%AppData%\Stello GGS` (**Data folder** in *Console* opens it):
 
 | Path | Content |
 |---|---|
 | `ggs-settings.json` | Settings (the password DPAPI-encrypted) |
-| `players.json` | The opponents in the Players tab, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
-| `results.jsonl` | The matches in the Results tab, one line per match |
-| `chat-<login>.jsonl` | The conversations in the Chat tab, one line per message |
+| `players.json` | The opponents on the Players page, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
+| `results.jsonl` | The matches on the Results page, one line per match |
+| `chat-<login>.jsonl` | The conversations on the Chat page, one line per message |
 | `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
 | `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |
 | `games.txt` | One line per game: date, id, type, players, Black's result, moves |
@@ -254,7 +274,7 @@ Everything lives in `%AppData%\Stello GGS`:
 When **Learn finished games** is on, every complete game from the standard start position (8×8, not anti, not
 random) is learned **as soon as its match ends**. Until the updated book is in use, Stello takes no new games: it
 tells GGS `open 0`, does not resume adjourned games, declines requests that still reach it, and refuses Accept and Seek.
-The status line shows how far learning has come. Typing commands in the console still works.
+The status bar shows how far learning has come. Typing commands in the console still works.
 
 Learning works like the desktop app's *Book → Evaluate Book*, with the searches made the way the master book was made
 (the book tool's `recalc`):

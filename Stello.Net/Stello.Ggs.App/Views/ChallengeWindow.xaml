@@ -3,16 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels"
         Title="{Binding Title, Mode=OneWay}" Width="480" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource WindowBackground}" Foreground="{StaticResource Ink}">
     <Window.Resources>
-        <Style TargetType="TextBox">
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Margin" Value="0,3,6,3" />
         </Style>
     </Window.Resources>
     <StackPanel Margin="12">
-        <TextBlock Text="{Binding Description, Mode=OneWay}" TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,4" />
+        <TextBlock Text="{Binding Description, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,4" />
         <TextBlock Text="{Binding Accepts, Mode=OneWay}" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <TextBlock Text="{Binding Warning, Mode=OneWay}" TextWrapping="Wrap" Foreground="#B45309" Margin="0,0,0,8"
+        <TextBlock Text="{Binding Warning, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource Warning}" Margin="0,0,0,8"
                    Visibility="{Binding HasWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <Grid>
             <Grid.ColumnDefinitions>
@@ -28,7 +29,7 @@
             <ComboBox Grid.Column="1" Grid.ColumnSpan="3" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" DisplayMemberPath="Text" Margin="0,3,6,3"
                       ToolTip="{Binding Kind.Description, Mode=OneWay}">
                 <ComboBox.ItemContainerStyle>
-                    <Style TargetType="ComboBoxItem">
+                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
                         <Setter Property="IsEnabled" Value="{Binding IsAccepted}" />
                         <Setter Property="ToolTip" Value="{Binding Description}" />
                         <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
@@ -45,9 +46,9 @@
                       IsEnabled="{Binding CanChooseColor}" Margin="0,3,6,3"
                       ToolTip="{x:Static vm:GameTypeHelp.Color}" ToolTipService.ShowOnDisabled="True" />
 
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="Initial (mm:ss)" Foreground="Gray" Margin="0,8,0,0" />
-            <TextBlock Grid.Row="3" Grid.Column="2" Text="Per move" Foreground="Gray" Margin="0,8,0,0" />
-            <TextBlock Grid.Row="3" Grid.Column="3" Text="Extension" Foreground="Gray" Margin="0,8,0,0"
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="Initial (mm:ss)" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+            <TextBlock Grid.Row="3" Grid.Column="2" Text="Per move" Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+            <TextBlock Grid.Row="3" Grid.Column="3" Text="Extension" Foreground="{StaticResource Muted}" Margin="0,8,0,0"
                        ToolTip="Extra time to finish the game after the initial time has run out (at the cost of a minimal loss)" />
             <TextBlock Grid.Row="4" Text="Stello's clock" VerticalAlignment="Center" Margin="0,0,12,0" />
             <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Initial, UpdateSourceTrigger=PropertyChanged}" />
@@ -66,10 +67,10 @@
         <TextBlock Text="{Binding Verdict, Mode=OneWay}" TextWrapping="Wrap" MinHeight="48" Margin="0,8,0,0">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="#2E7D32" />
+                    <Setter Property="Foreground" Value="{StaticResource Good}" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsRefused}" Value="True">
-                            <Setter Property="Foreground" Value="#C62828" />
+                            <Setter Property="Foreground" Value="{StaticResource Error}" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>

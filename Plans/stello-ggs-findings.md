@@ -325,7 +325,30 @@ A window about one player, opened from Players and Results.
 Of kuroobi's other features, the user chose to leave out pondering, auto match, a search log channel, an evaluation
 graph, watching and analysing games, a game viewer and tournaments for now.
 
+## Dark window with a menu (2026-12-28)
+
+The window now looks like kuroobi's: dark, with a menu at the left. The tabs, the toolbar, the request list at the side
+and the console at the bottom became seven pages. What Stello sends to GGS is unchanged.
+
+- **Theme.** .NET's own dark theme (`Fluent.Dark.xaml`) is merged in `App.xaml`, which also sets `ThemeMode` to dark and
+  so gives dark title bars. `Themes/Dark.xaml` adds the app's named colours. It also gives the theme's selection colours
+  fixed values, because they otherwise follow the Windows accent colour. Views use names, not colours of their own.
+- **The theme's controls are larger.** Settings had become 945 pixels high. It is now more compact, and scrolls when the
+  screen is too low.
+- **Questions have their own window** (`QuestionWindow`), because Windows message boxes are always light. Enter and
+  Escape both answer no.
+- **The menu is a view model without WPF** (`NavigationViewModel`), so its numbers, dots and page changes are tested.
+- **WPF can be looked at on Linux.** The app runs under Wine with a virtual screen, a fake connection that plays back the
+  captured sessions, and pictures taken with `RenderTargetBitmap`. This showed cut-off columns, uneven rows and text
+  that sat too high in the tables. Wine lacks Microsoft's fonts, so tick marks and exact text sizes still have to be
+  checked on Windows.
+- **Tests.** `Stello.Ggs.Tests` 253/253 on Linux with the real engine (246 before). `Stello.Ggs.App` builds with 0
+  warnings.
+
 ## Next
+
+- On Windows, go through all pages and open Settings, a challenge and a player's details: everything is dark and readable.
+  *Connect* turns the dot at GGS green. With automatic acceptance off, a request shows a number at *Lobby*.
 
 - On Windows, try the new parts: **Resign…** and **Adjourn…** in an unrated game against `ant` (*Results* shows how they
   ended); a message to a second login in *Chat*, which is still there after a restart; double-click `ant` in Players.

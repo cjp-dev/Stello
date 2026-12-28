@@ -66,7 +66,7 @@ public sealed record ResultRow(GgsMatchResult Match)
 /// <summary>A number over the list.</summary>
 public sealed record ResultFigure(string Label, string Value);
 
-/// <summary>The Results tab: how Stello has done, its rating over time, and every match.</summary>
+/// <summary>The Results page: how Stello has done, its rating over time, and every match.</summary>
 /// <param name="ratings">Stello's current ratings, or null while they are not known.</param>
 public sealed partial class ResultsViewModel(Func<GgsResultStore> store, Func<string> login, Func<IReadOnlyDictionary<string, GgsRating>?> ratings) : ObservableObject
 {

@@ -1663,7 +1663,7 @@ public sealed class GgsBot : IAsyncDisposable
     {
         foreach (GgsStoredGame game in stored.Games.Where(g => _adjourned.All(a => a.Id != g.Id)))
         {
-            Note($"Adjourned: {game.Type} against {game.Opponent(_settings.Login)}. It can be resumed under Adjourned games.");
+            Note($"Adjourned: {game.Type} against {game.Opponent(_settings.Login)}. It can be resumed under Adjourned games in Lobby.");
         }
 
         _adjourned = stored.Games;
@@ -1710,7 +1710,7 @@ public sealed class GgsBot : IAsyncDisposable
         _requests[request.Id] = request;
         if (request.IsStored && request.Challenger.Name != me && !_settings.ResumeAutomatically)
         {
-            Note($"{request.Challenger.Name} asks to continue an adjourned game ({request.Type}). Press Accept under Match requests to continue it.");
+            Note($"{request.Challenger.Name} asks to continue an adjourned game ({request.Type}). Press Accept in Lobby to continue it.");
         }
 
         ConsiderRequest(request);

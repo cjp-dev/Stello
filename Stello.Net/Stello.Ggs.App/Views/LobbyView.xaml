@@ -1,0 +1,135 @@
+<UserControl x:Class="Stello.Ggs.App.Views.LobbyView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
+            <DockPanel>
+                <CheckBox DockPanel.Dock="Right" Content="Accept games automatically" IsChecked="{Binding AutoAccept}" VerticalAlignment="Center"
+                          ToolTip="Stello accepts requests that fit the rules in Settings and declines the rest" />
+                <TextBlock Text="Lobby" Style="{StaticResource PageTitle}" />
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="16,16,16,0">
+            <StackPanel>
+                <TextBlock Text="Ask for a game" Style="{StaticResource PanelTitle}" />
+                <WrapPanel Margin="0,6,0,0">
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Type" Foreground="{StaticResource Muted}" Margin="0,0,0,3" />
+                        <TextBox Text="{Binding SeekType, UpdateSourceTrigger=PropertyChanged}" Width="90" ToolTip="Game type: 8, s8 (synchro), 8k (komi), s8r20 (random)" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Clock" Foreground="{StaticResource Muted}" Margin="0,0,0,3" />
+                        <TextBox Text="{Binding SeekClock, UpdateSourceTrigger=PropertyChanged}" Width="150" ToolTip="Clock: initial/increment/extension, e.g. 05:00//02:00" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Opponent (empty: anyone)" Foreground="{StaticResource Muted}" Margin="0,0,0,3" />
+                        <TextBox Text="{Binding SeekOpponent, UpdateSourceTrigger=PropertyChanged}" Width="180" ToolTip="Opponent's login; empty for a global request" />
+                    </StackPanel>
+                    <Button Content="Seek" Command="{Binding SeekCommand}" VerticalAlignment="Bottom" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid Margin="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="16" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Style="{StaticResource Panel}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Requests" Style="{StaticResource PanelTitle}" Margin="0,0,0,6" />
+                    <Grid>
+                        <TextBlock Text="Nobody is asking for a game." Foreground="{StaticResource Muted}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Requests.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="RequestList" ItemsSource="{Binding Requests}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Content="Accept" Margin="8,0,0,0"
+                                                        Visibility="{Binding CanAnswer, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                        Command="{Binding DataContext.AcceptCommand, ElementName=RequestList}" CommandParameter="{Binding}" />
+                                                <Button Grid.Column="2" Margin="8,0,0,0"
+                                                        Command="{Binding DataContext.DeclineCommand, ElementName=RequestList}" CommandParameter="{Binding}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                            <Setter Property="Content" Value="Decline" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsOurs}" Value="True">
+                                                                    <Setter Property="Content" Value="Cancel" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Row="2" Style="{StaticResource Panel}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding Match.RefreshAdjournedCommand}" />
+                        <TextBlock Text="Adjourned games" Style="{StaticResource PanelTitle}"
+                                   ToolTip="Rated games that were stopped before the end. Both players must be online to resume one, and the opponent has to accept." />
+                    </DockPanel>
+                    <Grid>
+                        <TextBlock Text="None. GGS keeps rated games that were stopped before the end." Foreground="{StaticResource Muted}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Match.HasAdjourned}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="AdjournedList" ItemsSource="{Binding Match.Adjourned}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Resume" Margin="8,0,0,0"
+                                                        Command="{Binding DataContext.Match.ResumeCommand, ElementName=AdjournedList}" CommandParameter="{Binding}" />
+                                                <TextBlock Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

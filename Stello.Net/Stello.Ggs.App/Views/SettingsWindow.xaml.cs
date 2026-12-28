@@ -30,7 +30,7 @@ public partial class SettingsWindow : Window
         string? error = _form.Validate();
         if (error is not null)
         {
-            MessageBox.Show(this, error, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            QuestionWindow.Tell(this, Title, error);
             return;
         }
 

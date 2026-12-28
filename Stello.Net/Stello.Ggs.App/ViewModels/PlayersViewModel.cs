@@ -67,7 +67,7 @@ public sealed partial class PlayerRow(
         : "–";
 }
 
-/// <summary>The Players tab: the known opponents, who is online, what they accept, and challenging them.</summary>
+/// <summary>The Players page: the known opponents, who is online, what they accept, and challenging them.</summary>
 /// <param name="store">The saved opponents, shown until there is a bot. The bot uses the same store.</param>
 public sealed partial class PlayersViewModel(Func<GgsBot?> bot, GgsPlayerStore store, Func<GgsSettings> settings, Action saveSettings) : ObservableObject
 {

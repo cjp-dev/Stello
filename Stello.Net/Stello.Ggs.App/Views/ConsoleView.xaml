@@ -1,0 +1,53 @@
+<UserControl x:Class="Stello.Ggs.App.Views.ConsoleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ggs="clr-namespace:Stello.Ggs;assembly=Stello.Ggs">
+    <!-- Everything sent and received, and the bot's notes; commands are sent to GGS as typed. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <CheckBox Content="Only /os messages" IsChecked="{Binding OnlyOthelloService}" VerticalAlignment="Center" />
+                    <Button Content="Clear" Command="{Binding ClearConsoleCommand}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <Button Content="Data folder" Command="{Binding OpenDataFolderCommand}" Margin="8,0,0,0" VerticalAlignment="Center"
+                            ToolTip="Open the data folder (logs, learned book, settings)" />
+                </StackPanel>
+                <TextBlock Text="Console" Style="{StaticResource PageTitle}" />
+            </DockPanel>
+        </Border>
+        <DockPanel DockPanel.Dock="Bottom" Margin="16,8,16,16">
+            <Button DockPanel.Dock="Right" Content="Send" Command="{Binding SendCommand}" Margin="8,0,0,0" />
+            <TextBox x:Name="CommandBox" Text="{Binding CommandText, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas"
+                     ToolTip="A GGS command, e.g. tell /os who 8, tell /os match, tell /os help, finger, who. Enter sends; Up/Down for history."
+                     PreviewKeyDown="OnCommandKeyDown" />
+        </DockPanel>
+        <ListBox x:Name="Lines" ItemsSource="{Binding ConsoleLines}" FontFamily="Consolas" FontSize="12" Margin="12,8,12,0"
+                 ItemContainerStyle="{StaticResource DenseItem}" Background="Transparent" BorderThickness="0"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Time}" Foreground="{StaticResource Muted}" Margin="0,0,6,0" />
+                        <TextBlock x:Name="Mark" Text="&lt;&lt;" Width="18" Foreground="{StaticResource Muted}" />
+                        <TextBlock x:Name="Line" Text="{Binding Text}" />
+                    </StackPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static ggs:GgsTrafficKind.Sent}">
+                            <Setter TargetName="Mark" Property="Text" Value="&gt;&gt;" />
+                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource Accent}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static ggs:GgsTrafficKind.Note}">
+                            <Setter TargetName="Mark" Property="Text" Value="--" />
+                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource Good}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static ggs:GgsTrafficKind.Error}">
+                            <Setter TargetName="Mark" Property="Text" Value="!!" />
+                            <Setter TargetName="Line" Property="Foreground" Value="{StaticResource Error}" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

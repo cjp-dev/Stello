@@ -45,7 +45,7 @@ public sealed partial class ConversationItem(string name) : ObservableObject
     public string Draft { get; set; } = "";
 }
 
-/// <summary>The Chat tab: the public channel and private conversations, also from earlier sessions.</summary>
+/// <summary>The Chat page: the public channel and private conversations, also from earlier sessions.</summary>
 /// <param name="store">The conversations of the current login. The bot uses the same store.</param>
 public sealed partial class ChatViewModel(Func<GgsBot?> bot, Func<GgsChatStore> store, Func<GgsSettings> settings) : ObservableObject
 {
@@ -73,17 +73,18 @@ public sealed partial class ChatViewModel(Func<GgsBot?> bot, Func<GgsChatStore> 
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     public partial string NewLogin { get; set; } = "";
 
+    /// <summary>Messages the user hasn't seen, in all conversations.</summary>
     [ObservableProperty]
-    public partial string Header { get; private set; } = "Chat";
+    public partial int Unread { get; private set; }
 
-    /// <summary>The tab is open, so the messages of the selected conversation are being read.</summary>
+    /// <summary>The page is open, so the messages of the selected conversation are being read.</summary>
     [ObservableProperty]
     public partial bool IsShown { get; set; }
 
     /// <summary>Messages were added at the end (the view scrolls to them).</summary>
     public event Action? MessagesAdded;
 
-    /// <summary>A conversation was opened from another place in the app: the view shows the tab.</summary>
+    /// <summary>A conversation was opened from another place in the app: the page is shown.</summary>
     public event Action? Opened;
 
     [RelayCommand(CanExecute = nameof(CanSend))]
@@ -218,8 +219,7 @@ public sealed partial class ChatViewModel(Func<GgsBot?> bot, Func<GgsChatStore> 
             conversation.Unread = current.Unread(conversation.Name);
         }
 
-        int unread = Conversations.Sum(c => c.Unread);
-        Header = unread == 0 ? "Chat" : $"Chat ({unread})";
+        Unread = Conversations.Sum(c => c.Unread);
     }
 
     private void ShowHint()

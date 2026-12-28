@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace Stello.Ggs.App.ViewModels;
 
 /// <summary>The window about one player: status, matches against Stello, the latest rated matches and the profile.</summary>
-/// <param name="players">The Players tab, which knows the player and can challenge them.</param>
+/// <param name="players">The Players page, which knows the player and can challenge them.</param>
 /// <param name="results">Stello's matches with the current login.</param>
 /// <param name="openChat">Shows the conversation with a player.</param>
 public sealed partial class PlayerDetailsViewModel(

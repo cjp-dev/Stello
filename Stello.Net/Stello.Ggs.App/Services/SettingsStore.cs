@@ -14,16 +14,16 @@ public static class AppPaths
 
     public static string SettingsFile => Path.Combine(DataFolder, "ggs-settings.json");
 
-    /// <summary>The opponents shown in the Players tab.</summary>
+    /// <summary>The opponents shown on the Players page.</summary>
     public static string PlayersFile => Path.Combine(DataFolder, GgsPlayerStore.FileName);
 
-    /// <summary>The matches shown in the Results tab.</summary>
+    /// <summary>The matches shown on the Results page.</summary>
     public static string ResultsFile => Path.Combine(DataFolder, GgsResultStore.FileName);
 
     /// <summary>One line per game, older than the results.</summary>
     public static string GamesList => Path.Combine(DataFolder, GgsArchive.ListFile);
 
-    /// <summary>The conversations of a login, shown in the Chat tab.</summary>
+    /// <summary>The conversations of a login, shown on the Chat page.</summary>
     public static string ChatFile(string login) => Path.Combine(DataFolder, GgsChatStore.FileName(login));
 
     /// <summary>The book shipped with the program (the desktop app's book).</summary>

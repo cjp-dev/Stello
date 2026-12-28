@@ -247,13 +247,13 @@ public sealed class ChatTests : IDisposable
         h.Connection.Deliver("\nbee: hi");
         h.Connection.Deliver("\n.chat cat: anyone?");
         Assert.Equal([".chat (1)", "bee (1)", "ant (1)"], chat.Conversations.Select(c => c.Title));
-        Assert.Equal("Chat (3)", chat.Header);
+        Assert.Equal(3, chat.Unread);
         Assert.Equal("anyone?", Assert.Single(chat.Messages).Text);
 
         chat.IsShown = true;
-        Assert.Equal("Chat (2)", chat.Header);
+        Assert.Equal(2, chat.Unread);
         chat.Selected = chat.Conversations.Single(c => c.Name == "ant");
-        Assert.Equal("Chat (1)", chat.Header);
+        Assert.Equal(1, chat.Unread);
         h.Connection.Deliver("\nant: still there?");
         Assert.Equal(["hello", "still there?"], chat.Messages.Select(m => m.Text));
         Assert.Equal([".chat", "ant", "bee (1)"], chat.Conversations.Select(c => c.Title));

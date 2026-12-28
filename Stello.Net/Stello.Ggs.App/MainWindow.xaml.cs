@@ -21,7 +21,6 @@ public partial class MainWindow : Window
         viewModel.Match.Confirm = Confirm;
         viewModel.ShowDetails = ShowDetails;
         viewModel.Chat.Opened += () => Activate();
-        viewModel.ConsoleLineAdded += ScrollConsoleToEnd;
     }
 
     private SavedSettings? EditSettings(SavedSettings current)
@@ -55,38 +54,11 @@ public partial class MainWindow : Window
     }
 
     private bool Confirm(string title, string question) =>
-        MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        QuestionWindow.Ask(this, title, question, title);
 
-    private void ScrollConsoleToEnd()
+    private void OnNoticeClick(object sender, MouseButtonEventArgs e)
     {
-        if (ConsoleList.Items.Count > 0)
-        {
-            ConsoleList.ScrollIntoView(ConsoleList.Items[^1]);
-        }
-    }
-
-    private void OnCommandKeyDown(object sender, KeyEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case Key.Enter:
-                if (_viewModel.SendCommand.CanExecute(null))
-                {
-                    _viewModel.SendCommand.Execute(null);
-                }
-
-                e.Handled = true;
-                break;
-            case Key.Up:
-                _viewModel.BrowseHistory(-1);
-                CommandBox.CaretIndex = CommandBox.Text.Length;
-                e.Handled = true;
-                break;
-            case Key.Down:
-                _viewModel.BrowseHistory(+1);
-                CommandBox.CaretIndex = CommandBox.Text.Length;
-                e.Handled = true;
-                break;
-        }
+        _viewModel.Notice.Clear();
+        _viewModel.Navigation.Current = AppPage.Console;
     }
 }

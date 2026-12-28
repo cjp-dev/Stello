@@ -14,13 +14,13 @@ public sealed class RatingChart : FrameworkElement
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     // A colour belongs to a type, also when the other type is not shown.
-    private static readonly Dictionary<string, Brush> Colors = new() { ["8"] = Frozen("#257DE0"), ["8r"] = Frozen("#F47230") };
+    private static readonly Dictionary<string, Brush> Colors = new() { ["8"] = Frozen("#338CED"), ["8r"] = Frozen("#E76624") };
 
     private static readonly Dictionary<string, string> Names = new() { ["8"] = "8 (normal start)", ["8r"] = "8r (random start)" };
 
-    private static readonly Brush Ink = Frozen("#191919"), Muted = Frozen("#666666"), Surface = Brushes.White;
+    private static readonly Brush Ink = Frozen("#ECEEF0"), Muted = Frozen("#9AA1AB"), Surface = Frozen("#1F2328");
 
-    private static readonly Pen Grid = FrozenPen("#E6E6E6", 1), Crosshair = FrozenPen("#9C9C9C", 1), Ring = FrozenPen("#FFFFFF", 2), Border = FrozenPen("#C8C8C8", 1);
+    private static readonly Pen Grid = FrozenPen("#343A42", 1), Crosshair = FrozenPen("#7A828C", 1), Ring = FrozenPen("#1F2328", 2), Border = FrozenPen("#4A525C", 1);
 
     private static readonly Typeface Face = new("Segoe UI"), Strong = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 

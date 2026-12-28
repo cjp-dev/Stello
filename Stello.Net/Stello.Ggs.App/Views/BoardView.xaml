@@ -48,18 +48,18 @@
                         <Border Background="{StaticResource BoardGreen}" BorderBrush="{StaticResource BoardLine}"
                                 BorderThickness="0.5" ToolTip="{Binding Name}">
                             <Grid>
-                                <Ellipse x:Name="Disc" Margin="4" Visibility="Collapsed" Stroke="#222" StrokeThickness="0.5" />
-                                <Ellipse x:Name="LastMove" Width="6" Height="6" Fill="Red" Visibility="Collapsed" />
+                                <Ellipse x:Name="Disc" Margin="4" Visibility="Collapsed" Stroke="{StaticResource BlackDisc}" StrokeThickness="0.5" />
+                                <Ellipse x:Name="LastMove" Width="6" Height="6" Fill="{StaticResource Error}" Visibility="Collapsed" />
                             </Grid>
                         </Border>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding Disc}" Value="{x:Static engine:Player.Black}">
                                 <Setter TargetName="Disc" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="Disc" Property="Fill" Value="#111" />
+                                <Setter TargetName="Disc" Property="Fill" Value="{StaticResource BlackDisc}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Disc}" Value="{x:Static engine:Player.White}">
                                 <Setter TargetName="Disc" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="Disc" Property="Fill" Value="#F4F4F4" />
+                                <Setter TargetName="Disc" Property="Fill" Value="{StaticResource WhiteDisc}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsLastMove}" Value="True">
                                 <Setter TargetName="LastMove" Property="Visibility" Value="Visible" />

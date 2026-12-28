@@ -2,7 +2,7 @@ using Stello.Ggs.App.ViewModels;
 
 namespace Stello.Ggs.Tests;
 
-/// <summary>The Players tab and the challenge window without WPF: their view models with the captured players.</summary>
+/// <summary>The Players page and the challenge window without WPF: their view models with the captured players.</summary>
 public class ViewModelTests
 {
     private static async Task<(PlayersViewModel Players, GgsSettings Settings, List<int> Saves)> OpenAsync(BotHarness h, GgsSettings? settings = null)
