@@ -29,7 +29,8 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 
 - **The dot at *GGS*** is green when Stello is logged in, yellow while it connects, and grey otherwise.
 - **Connect**, which becomes **Disconnect**, and **Settings** are at the bottom of the menu.
-- **The status bar** shows the latest error or note from the console for 10 seconds; click it to open the console.
+- **The status bar** shows the latest error or note from the console for 10 seconds; click it to open the console with all
+  lines shown.
   Otherwise it shows Stello's search while a match runs: the time, the positions searched and the speed, for both games
   of a synchro match together. Between matches it shows how far book learning has come. At the right are the share of the
   whole computer's processor time that Stello GGS uses, its memory with the hash tables, and the connection.
@@ -307,6 +308,24 @@ number in the menu is the number of messages you haven't seen.
 
 Messages sent with `tell` in the console are shown here too. Each login has its own conversations, and the latest 1000
 messages of each conversation are kept.
+
+## Console
+
+The **Console** page shows everything sent to GGS (`>>`) and received from it (`<<`), and Stello's own notes (`--`) and
+errors (`!!`). It keeps the latest 20,000 lines; the log file of the session has them all.
+
+- **All / Sent / Received / Notes** chooses what is shown. *Notes* are Stello's notes and errors. **Only /os messages**
+  hides what other parts of GGS send.
+- **Search** (Ctrl+F) shows only the lines with a text, together with the first line of the message they belong to. Esc
+  empties the box.
+- **Scrolling.** The page follows the newest line. Scroll up to read, and it stays where it is until you scroll to the end
+  again.
+- **Copy** copies the selected lines (Shift or Ctrl selects several, and Ctrl+C works too), or all that are shown if none is
+  selected. **Save…** writes the lines that are shown to a text file. Both use the form of the log file.
+- **Commands** lists common GGS commands. Choosing one puts it in the box, with the part to fill in, such as `<player>`,
+  selected. Nothing is sent until you press Enter. Up and Down bring back the commands you sent before.
+
+Passwords are shown and saved as `********`, also in GGS's command for changing one (`passw`).
 
 ## Registering the account
 

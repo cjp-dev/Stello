@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,9 +7,6 @@ using CommunityToolkit.Mvvm.Input;
 using Stello.Ggs.App.Services;
 
 namespace Stello.Ggs.App.ViewModels;
-
-/// <summary>A line in the console.</summary>
-public sealed record ConsoleLine(string Time, GgsTrafficKind Kind, string Text, bool IsService);
 
 /// <summary>A match request in the list, with what Stello can do about it.</summary>
 public sealed record RequestItem(GgsRequestMessage Request, bool IsOurs, bool IsForUs)
@@ -29,12 +25,9 @@ public sealed record RequestItem(GgsRequestMessage Request, bool IsOurs, bool Is
 /// <summary>The Stello GGS window: connection, settings, games, requests and the console.</summary>
 public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
-    private const int MaxConsoleLines = 5000;
-
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _clock;
-    private readonly List<ConsoleLine> _allLines = [];
-    private readonly List<string> _history = [];
+    private readonly Lock _refreshLock = new();
     private readonly List<PlayerDetailsViewModel> _details = [];
     private readonly GgsPlayerStore _players;
     private readonly GgsResultStore _results;
@@ -43,13 +36,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private SavedSettings _saved;
     private GgsSession? _session;
     private (string Login, int HashBits, bool Learn)? _sessionKey;
-    private int _historyIndex;
     private bool _refreshQueued;
 
     public MainViewModel(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
         _saved = SettingsStore.Load();
+        Console = new ConsoleViewModel(() => _session?.Bot, Notice);
+        Console.Failed += error => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error));
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
         Tournaments = new TournamentsViewModel(() => _session?.Bot);
         Navigation = new NavigationViewModel(() => _session?.Bot, Chat, Tournaments);
@@ -101,6 +95,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ResultsViewModel Results { get; }
 
+    public ConsoleViewModel Console { get; }
+
     /// <summary>The menu, and which page is shown.</summary>
     public NavigationViewModel Navigation { get; }
 
@@ -108,8 +104,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public NoticeViewModel Notice { get; } = new();
 
     public ObservableCollection<RequestItem> Requests { get; } = [];
-
-    public ObservableCollection<ConsoleLine> ConsoleLines { get; } = [];
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = "Not connected";
@@ -119,7 +113,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public partial string? ServerText { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(SeekCommand), nameof(SendCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(SeekCommand))]
     [NotifyPropertyChangedFor(nameof(IsOnline))]
     public partial GgsStatus Status { get; set; } = GgsStatus.Disconnected;
 
@@ -136,20 +130,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public partial string SeekOpponent { get; set; } = "";
 
     [ObservableProperty]
-    public partial string CommandText { get; set; } = "";
-
-    [ObservableProperty]
-    public partial bool OnlyOthelloService { get; set; }
-
-    [ObservableProperty]
     public partial string MatchText { get; set; } = "No match";
 
     /// <summary>Why Stello takes no new games at the moment, or null.</summary>
     [ObservableProperty]
     public partial string? HoldText { get; private set; }
-
-    /// <summary>Raised after a console line was added (the view scrolls to it).</summary>
-    public event Action? ConsoleLineAdded;
 
     /// <summary>Asks the view to open the settings dialog; returns the edited settings or null.</summary>
     public Func<SavedSettings, SavedSettings?>? EditSettings { get; set; }
@@ -266,46 +251,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsOnline))]
-    private void Send()
-    {
-        string line = CommandText.Trim();
-        if (line.Length == 0)
-        {
-            return;
-        }
-
-        _session?.Bot.SendCommand(line);
-        _history.Remove(line);
-        _history.Add(line);
-        _historyIndex = _history.Count;
-        CommandText = "";
-    }
-
-    /// <summary>Up/Down in the command box.</summary>
-    public void BrowseHistory(int direction)
-    {
-        if (_history.Count == 0)
-        {
-            return;
-        }
-
-        _historyIndex = Math.Clamp(_historyIndex + direction, 0, _history.Count);
-        CommandText = _historyIndex < _history.Count ? _history[_historyIndex] : "";
-    }
-
     [RelayCommand]
     private void OpenGamesFolder() => OpenFolder(Path.Combine(AppPaths.DataFolder, "games"));
 
     [RelayCommand]
     private void OpenDataFolder() => OpenFolder(AppPaths.DataFolder);
-
-    [RelayCommand]
-    private void ClearConsole()
-    {
-        _allLines.Clear();
-        ConsoleLines.Clear();
-    }
 
     partial void OnAutoAcceptChanged(bool value)
     {
@@ -314,19 +264,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _session?.Bot.UpdateSettings(_saved.Ggs);
     }
 
-    partial void OnOnlyOthelloServiceChanged(bool value)
-    {
-        ConsoleLines.Clear();
-        foreach (ConsoleLine line in _allLines.Where(Visible))
-        {
-            ConsoleLines.Add(line);
-        }
-
-        ConsoleLineAdded?.Invoke();
-    }
-
     partial void OnStatusChanged(GgsStatus value)
     {
+        Console.IsOnline = IsOnline;
         DisconnectCommand.NotifyCanExecuteChanged();
         if (value == GgsStatus.Ready)
         {
@@ -448,7 +388,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void QueueRefresh()
     {
-        lock (_history)
+        lock (_refreshLock)
         {
             if (_refreshQueued)
             {
@@ -460,7 +400,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         _dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            lock (_history)
+            lock (_refreshLock)
             {
                 _refreshQueued = false;
             }
@@ -485,7 +425,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         SeekCommand.NotifyCanExecuteChanged();
         ConnectCommand.NotifyCanExecuteChanged();
         DisconnectCommand.NotifyCanExecuteChanged();
-        SendCommand.NotifyCanExecuteChanged();
 
         _ = Players.UpdateAsync();
         Match.Update();
@@ -526,9 +465,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void AddLine(GgsTraffic traffic)
     {
-        string time = traffic.Time.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        var line = new ConsoleLine(time, traffic.Kind, traffic.Text, traffic.Text.StartsWith("/os:", StringComparison.Ordinal));
-        _allLines.Add(line);
+        Console.Add(traffic);
         if (traffic.Kind is GgsTrafficKind.Note or GgsTrafficKind.Error)
         {
             Notice.Show(traffic.Text, traffic.Kind == GgsTrafficKind.Error, DateTime.UtcNow);
@@ -538,24 +475,5 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             Navigation.ErrorAdded();
         }
-
-        if (_allLines.Count > MaxConsoleLines)
-        {
-            _allLines.RemoveRange(0, _allLines.Count - MaxConsoleLines);
-        }
-
-        if (Visible(line))
-        {
-            ConsoleLines.Add(line);
-            while (ConsoleLines.Count > MaxConsoleLines)
-            {
-                ConsoleLines.RemoveAt(0);
-            }
-
-            ConsoleLineAdded?.Invoke();
-        }
     }
-
-    private bool Visible(ConsoleLine line) =>
-        !OnlyOthelloService || line.Kind != GgsTrafficKind.Received || line.IsService;
 }

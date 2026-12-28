@@ -421,8 +421,25 @@ A page for the tournaments of GGS's director program `/td`, joining them, and ac
 - **Not tried yet:** taking part on skatgame.net, which needs the registered login.
 - The grey text on the selected line in *Games* and *Tournaments* was hard to read and is now white.
 
+## Console (2026-12-28)
+
+Filter, search, copy, save and a list of common commands on the *Console* page, after kuroobi's.
+
+- **One row per line.** A message was one row before, however long. A list of 90 players couldn't be scrolled to its end, and
+  a search or a copy could only take the whole list. Scrolling by pixels instead made the page lose the newest line, because
+  WPF only estimates the height of rows it hasn't drawn.
+- **Search** shows the first line of a message with the lines found in it, because a line of a table says little alone.
+- **Following** the newest line stops while the user has scrolled up; before, every new line moved the page.
+- **`ConsoleViewModel`** took this over from `MainViewModel`, so it can be tested without Windows. The log, *Copy* and *Save*
+  share one form (`GgsTraffic.LogLine`).
+- **`passw`**, the command that changes the password, was written to the console and the log as typed. It is masked now.
+- **The commands** come from GGS's own help texts (`help cmds` for GGS and `/os`) and the source of `/td`.
+- **Tests.** `Stello.Ggs.Tests` 339/339 (324 before); `Stello.Ggs.App` builds with 0 warnings. Screenshots under Wine of the page, the search, the smallest window and the list of commands. There, following,
+  scrolling up, copying to the clipboard and choosing a command were tried too. The window for *Save…* was not.
+
 ## Next
 
+- On Windows, open *Console*: try **Commands**, a search, **Copy** and **Save…**.
 - On Windows, open *Tournaments*: look at a finished tournament if there is one, and point at **Join** to see why it is
   disabled.
 - With a registered login: join a real tournament. Check the countdown, that every round starts by itself, that no other

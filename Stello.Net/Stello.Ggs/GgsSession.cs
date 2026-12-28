@@ -246,17 +246,9 @@ public sealed class GgsSession : IAsyncDisposable
         {
             if (_log is not null)
             {
-                string prefix = traffic.Kind switch
-                {
-                    GgsTrafficKind.Received => "<<",
-                    GgsTrafficKind.Sent => ">>",
-                    GgsTrafficKind.Error => "!!",
-                    _ => "--",
-                };
-                string time = traffic.Time.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
                 foreach (string line in traffic.Text.Split('\n'))
                 {
-                    _log.WriteLine($"{time} {prefix} {line}");
+                    _log.WriteLine(traffic.LogLine(line));
                 }
             }
         }

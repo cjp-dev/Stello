@@ -39,6 +39,8 @@
     <Compile Include="..\Stello.Ggs.App\ViewModels\GamesViewModel.cs" Link="App\GamesViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\NavigationViewModel.cs" Link="App\NavigationViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\NoticeViewModel.cs" Link="App\NoticeViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\ConsoleViewModel.cs" Link="App\ConsoleViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\ConsoleCommands.cs" Link="App\ConsoleCommands.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GameTypeHelp.cs" Link="App\GameTypeHelp.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\SearchText.cs" Link="App\SearchText.cs" />
   </ItemGroup>

@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Win32;
 using Stello.Ggs.App.Services;
 using Stello.Ggs.App.ViewModels;
 using Stello.Ggs.App.Views;
@@ -20,6 +22,8 @@ public partial class MainWindow : Window
         viewModel.Players.EditChallenge = EditChallenge;
         viewModel.Match.Confirm = Confirm;
         viewModel.ShowDetails = ShowDetails;
+        viewModel.Console.SetClipboard = SetClipboard;
+        viewModel.Console.ChooseFile = ChooseFile;
         viewModel.Chat.Opened += () => Activate();
     }
 
@@ -56,9 +60,30 @@ public partial class MainWindow : Window
     private bool Confirm(string title, string question) =>
         QuestionWindow.Ask(this, title, question, title);
 
+    private static string? SetClipboard(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+            return null;
+        }
+        catch (ExternalException ex)
+        {
+            // Another program has the clipboard open.
+            return ex.Message;
+        }
+    }
+
+    private string? ChooseFile(string name)
+    {
+        var dialog = new SaveFileDialog { FileName = name, DefaultExt = ".txt", Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*" };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
     private void OnNoticeClick(object sender, MouseButtonEventArgs e)
     {
         _viewModel.Notice.Clear();
+        _viewModel.Console.ShowAll();
         _viewModel.Navigation.Current = AppPage.Console;
     }
 }

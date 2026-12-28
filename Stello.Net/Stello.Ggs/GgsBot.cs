@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Stello.Engine;
 
@@ -23,7 +24,22 @@ public enum GgsTrafficKind
 }
 
 /// <summary>A line for the console: what GGS sent, what Stello sent, or a note from the bot.</summary>
-public sealed record GgsTraffic(DateTime Time, GgsTrafficKind Kind, string Text);
+public sealed record GgsTraffic(DateTime Time, GgsTrafficKind Kind, string Text)
+{
+    /// <summary>A line of the text as written to the log, with the local time and where it came from.</summary>
+    public string LogLine(string line)
+    {
+        string mark = Kind switch
+        {
+            GgsTrafficKind.Received => "<<",
+            GgsTrafficKind.Sent => ">>",
+            GgsTrafficKind.Error => "!!",
+            _ => "--",
+        };
+        string time = Time.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        return $"{time} {mark} {line}";
+    }
+}
 
 /// <summary>How much <see cref="GgsBot.RefreshPlayers"/> asks for. Opponents without saved data are always asked about.</summary>
 public enum GgsPlayersRefresh
@@ -43,7 +59,7 @@ public enum GgsPlayersRefresh
 /// plays every game Stello is in (both games of a synchro match at once) and reports finished games. Follows the
 /// behaviour of Edax's GGS client (ggs.c) and the GGS server source. Thread-safe; events are raised on worker threads.
 /// </summary>
-public sealed class GgsBot : IAsyncDisposable
+public sealed partial class GgsBot : IAsyncDisposable
 {
     private static readonly TimeSpan[] ReconnectDelays =
         [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
@@ -1100,7 +1116,8 @@ public sealed class GgsBot : IAsyncDisposable
 
         _outbox.Writer.TryWrite(line);
         bool secret = _passwordSent && line == _settings.Password && Status == GgsStatus.LoggingIn;
-        RaiseTraffic(GgsTrafficKind.Sent, secret ? "********" : line);
+        // "passw <new> <old>", typed in the console, changes the password.
+        RaiseTraffic(GgsTrafficKind.Sent, secret ? "********" : PasswordCommandRegex().Replace(line, "$1 ********"));
     }
 
     private void Note(string text, GgsTrafficKind kind = GgsTrafficKind.Note) => RaiseTraffic(kind, text);
@@ -2475,5 +2492,7 @@ public sealed class GgsBot : IAsyncDisposable
     }
 
     private IGgsEngine Engine(int slot) => _engines[slot] ??= _engineFactory(slot);
-}
 
+    [GeneratedRegex(@"^\s*((?::\s*)?passw)\s+\S.*$", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex PasswordCommandRegex();
+}
