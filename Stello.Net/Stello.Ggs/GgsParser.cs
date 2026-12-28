@@ -119,6 +119,22 @@ public static partial class GgsParser
                 : null;
         }
 
+        if (body.StartsWith("history ", StringComparison.Ordinal))
+        {
+            return Words(body) is [_, _, var login]
+                ? new GgsHistoryMessage(login, [.. message.Lines.Select(l => HistoryRegex().Match(l)).Where(m => m.Success).Select(ParseHistory).OfType<GgsHistoryGame>()])
+                : null;
+        }
+
+        if (body.StartsWith("rating_update ", StringComparison.Ordinal))
+        {
+            return new GgsRatingUpdateMessage(Words(body)[1], message.Lines
+                .Select(l => RatingUpdateRegex().Match(l))
+                .Where(m => m.Success)
+                .GroupBy(m => m.Groups[1].Value)
+                .ToDictionary(g => g.Key, g => (Rating(g.First().Groups[2], g.First().Groups[3]), Rating(g.First().Groups[4], g.First().Groups[5]))));
+        }
+
         if (body.StartsWith("dform ERR", StringComparison.Ordinal))
         {
             return new GgsErrorMessage(body);
@@ -183,7 +199,15 @@ public static partial class GgsParser
     // "24 Dec 2026 14:03:10" on the server's own clock.
     private static DateTime? ParseDate(string text) =>
         DateTime.TryParseExact(string.Join(' ', Words(text)), "d MMM yyyy HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
-            ? date
+            ? GgsTime.FromServer(date)
+            : null;
+
+    private static GgsHistoryGame? ParseHistory(Match m) =>
+        ParseDate(m.Groups[2].Value) is { } time
+            && TryParseDouble(m.Groups[3].Value, out double r1)
+            && TryParseDouble(m.Groups[5].Value, out double r2)
+            && TryParseDouble(m.Groups[7].Value, out double result)
+            ? new GgsHistoryGame(m.Groups[1].Value, time, new GgsPlayer(m.Groups[4].Value, r1), new GgsPlayer(m.Groups[6].Value, r2), result, m.Groups[8].Value)
             : null;
 
     // + match .9 2544 lynx 2505 kitty s8r20 R            - match .9 2544 lynx 2505 kitty s8r20 R +30.00 [.archived]
@@ -406,6 +430,14 @@ public static partial class GgsParser
     // .123456   24 Dec 2026 14:03:10 ant      stello   s8:l
     [GeneratedRegex(@"^(\.\S+)\s+(\d+ \w{3} \d{4} \d\d:\d\d:\d\d)\s+(\S+)\s+(\S+)\s+([^\s:]+)")]
     private static partial Regex StoredRegex();
+
+    // .93715   22 Dec 2026 06:15:14 2474 Forest   2360 piglet     +5.0 s8r16
+    [GeneratedRegex(@"^(\.\S+)\s+(\d+ \w{3} \d{4} \d\d:\d\d:\d\d)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+([^\s:]+)")]
+    private static partial Regex HistoryRegex();
+
+    // stello   1720.00 @ 350.00   +25.12 -> 1745.12 @ 301.50
+    [GeneratedRegex(@"^(\S+)\s+(\S+)\s*@\s*(\S+)\s+\S+\s*->\s*(\S+)\s*@\s*(\S+)")]
+    private static partial Regex RatingUpdateRegex();
 
     // ant+     + 1471.7@141.1 ->  +175.2  -235.3  -645.8 @279.5 .12 .15        (our own line has no "-> …" part)
     [GeneratedRegex(@"^(\S+)\s+([-+x])\s+(-?\d+(?:\.\d+)?)@\s*(\d+(?:\.\d+)?)(?:\s*->.*?@\s*[\d.]+)?(.*)$")]

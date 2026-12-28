@@ -289,6 +289,27 @@ messages between two unregistered logins (`Data/capture-chat.txt`); nothing was 
 - **Tests.** `Stello.Ggs.Tests` 229/229 on Linux with the real engine (211 before). `Stello.Ggs.App` builds with 0
   warnings. The tab has not been seen on Windows.
 
+## Results and rating graph (2026-12-28)
+
+A Results tab with the matches of the current login, a few totals and a rating graph.
+
+- **What the bot reports.** `GgsBot.MatchFinished` gives one result per match from Stello's side. How a game ended isn't
+  in the server's messages: the source has the words *resigned* and *timeout* switched off. Stello works it out from the
+  `timeout` and `fatal-timeout` messages, whether the board is finished, and whether the result is exactly 64.
+- **New ratings** come from `rating_update`, which GGS sends just before the match ends. It can't be seen with an
+  unregistered login, so the parser and its test follow the source.
+- **`history` has the rating before each match**, not after. The graph uses the rating before the next match of the same
+  type, and the current rating after the last one.
+- **`history` is not strictly by date**, so it is sorted. Its dates are US Central time and are converted, summer time
+  included. The adjourned games in the main window now also show local time.
+- **Results are kept per login**, because each login has its own rating. `games.txt` is imported once per login. Its
+  lines don't say whether a match was rated.
+- **A lost connection** in an unrated match gives *broken off*, since GGS ends the match without Stello hearing of it.
+- **The graph's geometry** is a class without WPF (`RatingPlot`). It was drawn as SVG with the captured histories of
+  three players to check the layout. The WPF control itself has only been compiled.
+- **Tests.** `Stello.Ggs.Tests` 240/240 on Linux with the real engine (229 before). `Stello.Ggs.App` builds with 0
+  warnings.
+
 ## Next
 
 - On Windows, connect and check that the list fills in yellow; press **Mark all as verified** and restart: the list is

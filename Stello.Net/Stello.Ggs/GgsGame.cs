@@ -83,6 +83,11 @@ internal sealed class GgsGame(string id, int slot)
 
     public double? BlackResult { get; set; }
 
+    /// <summary>Who used the extension time first, and who also ran out of that.</summary>
+    public string? Extension { get; set; }
+
+    public string? OutOfTime { get; set; }
+
     /// <summary>When the clocks of the last join/update arrived (the display counts down from there).</summary>
     public DateTime ClocksReceivedUtc { get; set; }
 

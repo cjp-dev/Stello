@@ -8,6 +8,9 @@ namespace Stello.Ggs;
 /// </summary>
 public sealed class GgsArchive(string folder)
 {
+    /// <summary>The list with one line per game.</summary>
+    public const string ListFile = "games.txt";
+
     public string Folder { get; } = folder;
 
     public string GamesFolder => Path.Combine(Folder, "games");
@@ -22,7 +25,7 @@ public sealed class GgsArchive(string folder)
             string name = $"{game.StartedUtc:yyyyMMdd-HHmmss}_{Sanitize(game.Id)}_{Sanitize(game.Black.Name)}-{Sanitize(game.White.Name)}.ggf";
             path = Path.Combine(GamesFolder, name);
             File.WriteAllText(path, GgfWriter.Write(game) + Environment.NewLine);
-            File.AppendAllText(Path.Combine(Folder, "games.txt"), Transcript(game) + Environment.NewLine);
+            File.AppendAllText(Path.Combine(Folder, ListFile), Transcript(game) + Environment.NewLine);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

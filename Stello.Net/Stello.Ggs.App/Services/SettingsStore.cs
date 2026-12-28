@@ -17,6 +17,12 @@ public static class AppPaths
     /// <summary>The opponents shown in the Players tab.</summary>
     public static string PlayersFile => Path.Combine(DataFolder, GgsPlayerStore.FileName);
 
+    /// <summary>The matches shown in the Results tab.</summary>
+    public static string ResultsFile => Path.Combine(DataFolder, GgsResultStore.FileName);
+
+    /// <summary>One line per game, older than the results.</summary>
+    public static string GamesList => Path.Combine(DataFolder, GgsArchive.ListFile);
+
     /// <summary>The conversations of a login, shown in the Chat tab.</summary>
     public static string ChatFile(string login) => Path.Combine(DataFolder, GgsChatStore.FileName(login));
 

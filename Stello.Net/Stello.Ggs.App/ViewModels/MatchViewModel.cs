@@ -7,7 +7,7 @@ namespace Stello.Ggs.App.ViewModels;
 /// <summary>An adjourned game in the list.</summary>
 public sealed record AdjournedItem(GgsStoredGame Game, string Login)
 {
-    public string Text => $"{Game.Opponent(Login)}  {Game.Type}" + (Game.Date is { } date ? $"  {date:g}" : "");
+    public string Text => $"{Game.Opponent(Login)}  {Game.Type}" + (Game.Time is { } time ? $"  {time.ToLocalTime():g}" : "");
 }
 
 /// <summary>Ending the running match, and the adjourned games that can be resumed.</summary>

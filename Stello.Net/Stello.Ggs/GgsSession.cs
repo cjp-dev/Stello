@@ -18,6 +18,9 @@ public sealed class GgsSession : IAsyncDisposable
     private readonly StreamWriter? _log;
     private readonly Lock _logLock = new();
 
+    // The GGF files of the match that is ending, by game (the bot reports a match right after its games).
+    private readonly Dictionary<string, string> _savedFiles = [];
+
     /// <param name="dataFolder">The folder for the learned book, the games and the logs.</param>
     /// <param name="shippedBookPath">The program's opening book, used until Stello has learned its own copy.</param>
     /// <param name="connectionFactory">Null for TCP connections to GGS.</param>
@@ -27,6 +30,7 @@ public sealed class GgsSession : IAsyncDisposable
     /// are learned only if this is given.
     /// </param>
     /// <param name="players">The known opponents; null keeps them in memory only.</param>
+    /// <param name="results">The matches played; null keeps them in memory only.</param>
     /// <param name="chat">The conversations of the login in <paramref name="settings"/>; null keeps them in memory only.</param>
     public GgsSession(
         GgsSettings settings,
@@ -36,8 +40,10 @@ public sealed class GgsSession : IAsyncDisposable
         Func<int, IGgsEngine>? engineFactory = null,
         Func<SearchLimits>? learningLimits = null,
         GgsPlayerStore? players = null,
-        GgsChatStore? chat = null)
+        GgsChatStore? chat = null,
+        GgsResultStore? results = null)
     {
+        Results = results ?? new GgsResultStore();
         DataFolder = dataFolder;
         Directory.CreateDirectory(dataFolder);
         Books = new GgsBookHolder(LoadBook(Path.Combine(dataFolder, LearnedBookFile), shippedBookPath, out string bookNote));
@@ -64,6 +70,8 @@ public sealed class GgsSession : IAsyncDisposable
             chat: chat);
         Bot.Traffic += OnTraffic;
         Bot.GameFinished += OnGameFinished;
+        Bot.MatchFinished += OnMatchFinished;
+        Bot.HistoryReceived += OnHistoryReceived;
 
         if (settings.LearnFromGames && Books.Book is not null && (engineFactory is null || learningLimits is not null))
         {
@@ -110,6 +118,8 @@ public sealed class GgsSession : IAsyncDisposable
     public GgsBot Bot { get; }
 
     public GgsBookHolder Books { get; }
+
+    public GgsResultStore Results { get; }
 
     public string DataFolder { get; }
 
@@ -173,6 +183,11 @@ public sealed class GgsSession : IAsyncDisposable
         if (settings.SaveGames)
         {
             (string? path, string? error) = _archive.Save(game);
+            if (error is null)
+            {
+                _savedFiles[game.Id] = Path.GetFileName(path!);
+            }
+
             Note(error is null ? $"Saved {path}." : $"Could not save game {game.Id}: {error}", error is null ? GgsTrafficKind.Note : GgsTrafficKind.Error);
         }
 
@@ -200,6 +215,25 @@ public sealed class GgsSession : IAsyncDisposable
         {
             // Nothing (more) to learn: take games again.
             Bot.SetLearningStatus(null);
+        }
+    }
+
+    private void OnMatchFinished(GgsMatchResult result, IReadOnlyList<GgsGameRecord> games)
+    {
+        if (games.Count == result.Games.Count)
+        {
+            result = result with { Games = [.. result.Games.Select((g, i) => g with { File = _savedFiles.GetValueOrDefault(games[i].Id) })] };
+        }
+
+        _savedFiles.Clear();
+        Results.Add(result);
+    }
+
+    private void OnHistoryReceived(GgsHistoryMessage history)
+    {
+        if (history.Login == Bot.Login && Results.AddMissing(history) is > 0 and var added)
+        {
+            Note($"Added {added} rated {(added == 1 ? "match" : "matches")} from the server's history to the results.");
         }
     }
 

@@ -32,13 +32,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private const int MaxConsoleLines = 5000;
     private const int GamesTab = 0;
     private const int PlayersTab = 1;
-    private const int ChatTab = 2;
+    private const int ChatTab = 3;
 
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _clock;
     private readonly List<ConsoleLine> _allLines = [];
     private readonly List<string> _history = [];
     private readonly GgsPlayerStore _players;
+    private readonly GgsResultStore _results;
     private GgsChatStore _chat = new();
     private string _chatLogin = "";
     private SavedSettings _saved;
@@ -59,6 +60,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _players.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
         Players = new PlayersViewModel(() => _session?.Bot, _players, () => _saved.Ggs, SaveSettings);
         Match = new MatchViewModel(() => _session?.Bot);
+        _results = GgsResultStore.Load(AppPaths.ResultsFile, out string? resultsProblem);
+        _results.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
+        Results = new ResultsViewModel(() => _results, () => _session?.Bot.Login ?? _saved.Ggs.Login, () => _session?.Bot.OwnRatings);
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
         Chat.Opened += () => SelectedTab = ChatTab;
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
@@ -70,9 +74,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, problem));
         }
 
+        if (resultsProblem is not null)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, resultsProblem));
+        }
+
         _ = Players.UpdateAsync();
-        LoadChat();
-        Chat.Update();
+        LoadLogin();
     }
 
     public ObservableCollection<GameViewModel> Games { get; } = [];
@@ -82,6 +90,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public MatchViewModel Match { get; }
 
     public ChatViewModel Chat { get; }
+
+    public ResultsViewModel Results { get; }
 
     [ObservableProperty]
     public partial int SelectedTab { get; set; }
@@ -151,8 +161,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         if (_session is null)
         {
-            LoadChat();
-            _session = new GgsSession(settings, AppPaths.DataFolder, AppPaths.ShippedBookFile, players: _players, chat: _chat);
+            LoadLogin();
+            _session = new GgsSession(settings, AppPaths.DataFolder, AppPaths.ShippedBookFile, players: _players, chat: _chat, results: _results);
             _sessionKey = key;
             _session.Traffic += t => _dispatcher.BeginInvoke(() => AddLine(t));
             _session.Bot.StateChanged += QueueRefresh;
@@ -343,17 +353,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note, "The login, hash size and learning settings apply from the next Connect."));
         }
 
-        LoadChat();
-        Chat.Update();
+        LoadLogin();
         return true;
     }
 
-    /// <summary>Each login has its own conversations; a running session keeps the login it connected with.</summary>
-    private void LoadChat()
+    /// <summary>Each login has its own conversations and results; a running session keeps the login it connected with.</summary>
+    private void LoadLogin()
     {
         string login = _saved.Ggs.Login;
         if (login == _chatLogin || Status != GgsStatus.Disconnected)
         {
+            Chat.Update();
+            Results.Update();
             return;
         }
 
@@ -365,6 +376,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, problem));
         }
+
+        if (_results.Import(AppPaths.GamesList, login) is > 0 and var imported)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note, $"Added {imported} earlier {(imported == 1 ? "match" : "matches")} from games.txt to the results."));
+        }
+
+        Chat.Update();
+        Results.Update();
     }
 
     private void SaveSettings()
@@ -441,6 +460,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _ = Players.UpdateAsync();
         Match.Update();
         Chat.Update();
+        Results.Update();
 
         GgsMatchMessage? match = bot?.CurrentMatch;
         if (match is not null && match.Id != _shownMatch)

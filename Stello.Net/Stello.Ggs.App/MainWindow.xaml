@@ -142,6 +142,9 @@
                     <TabItem Header="Players" Padding="12,3">
                         <views:PlayersView DataContext="{Binding Players}" />
                     </TabItem>
+                    <TabItem Header="Results" Padding="12,3">
+                        <views:ResultsView DataContext="{Binding Results}" />
+                    </TabItem>
                     <TabItem Header="{Binding Chat.Header}" Padding="12,3">
                         <views:ChatView DataContext="{Binding Chat}" />
                     </TabItem>

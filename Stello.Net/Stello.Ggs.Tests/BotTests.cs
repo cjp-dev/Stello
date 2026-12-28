@@ -35,7 +35,7 @@ public class BotTests
         Assert.Equal(GgsStatus.Ready, h.Bot.Status);
         Assert.Equal(
             ["stello", "********", "vt100 -", "bell -t -tc -tg -n -nc -ng -ni -nn", "verbose -news -faq -help -ack", "chann + .chat",
-             "tell /os trust +", "tell /os client -", "tell /os rated +", "tell /os request -", "tell /os open 3", "tell /os stored"],
+             "tell /os trust +", "tell /os client -", "tell /os rated +", "tell /os request -", "tell /os open 3", "tell /os stored", "tell /os history"],
             h.TakeSent());
         await WaitFor(() => h.Connection.Sent.Contains("secret"));
     }

@@ -38,7 +38,7 @@ public class AdjournTests
         string[] lines = [.. Stored.Split('\n')];
         var stored = (GgsStoredMessage)GgsParser.Parse(new GgsMessage(lines[0], [.. lines[1..].Select(l => l[1..])]))!;
         Assert.Equal("stello", stored.Login);
-        Assert.Equal(new GgsStoredGame(".123456", new DateTime(2026, 12, 3, 9, 3, 10), "ant", "stello", "s8"), stored.Games[0]);
+        Assert.Equal(new GgsStoredGame(".123456", new DateTime(2026, 12, 3, 15, 3, 10), "ant", "stello", "s8"), stored.Games[0]);
         Assert.Equal(("OO7", "8k-3.5"), (stored.Games[1].Opponent("stello"), stored.Games[1].Type));
         Assert.Null(GgsParser.Parse(new GgsMessage("/os: stored ERR not found: x", [])));
     }

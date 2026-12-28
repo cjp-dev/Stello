@@ -174,6 +174,22 @@ Stello sends the formula at login and when you change it. As long as you have ne
 the server is left alone. If you clear it, Stello sends `dform F`, which refuses nothing. The accept rules in Settings
 always apply as well.
 
+## Results
+
+The **Results** tab lists every match Stello has played with the current login, newest first. The numbers above count the
+matches shown: choose a rating type (`8` or `8r`) or **Only rated** to limit them. *Score* is the share of points, where
+a draw is half a point.
+
+- **The graph** shows the rating after each rated match, with a line for each rating type. Point at it to see the match
+  and the ratings at that time. Without rated matches there is no graph.
+- **Result** is in discs from Stello's side; for a synchro match it is the average of the two games.
+- **How it ended:** played out, resigned, agreed, or out of time. *Used the extension* names the player who ran out of
+  the initial time first. That player can't win the game any more: a win or a draw counts as the smallest loss.
+- **broken off** matches ended without a result and aren't counted. A rated match that is adjourned is not listed until
+  it is finished.
+- **Earlier matches** are taken from `games.txt` the first time, without ratings and without how they ended. When Stello
+  connects, it also adds rated matches it has missed; GGS keeps the latest 32.
+
 ## Chat
 
 The **Chat** tab shows GGS's public channel `.chat` and your private conversations, also from earlier sessions. The
@@ -214,6 +230,7 @@ Everything lives in `%AppData%\Stello GGS`:
 |---|---|
 | `ggs-settings.json` | Settings (the password DPAPI-encrypted) |
 | `players.json` | The opponents in the Players tab, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
+| `results.jsonl` | The matches in the Results tab, one line per match |
 | `chat-<login>.jsonl` | The conversations in the Chat tab, one line per message |
 | `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
 | `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |

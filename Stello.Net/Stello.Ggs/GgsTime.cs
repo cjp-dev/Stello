@@ -49,6 +49,19 @@ public static class GgsTime
         return true;
     }
 
+    // At 10:24 UTC on 28 December 2026 the server said 04:24 CST.
+    private static readonly TimeZoneInfo? ServerZone = TimeZoneInfo.TryFindSystemTimeZoneById("America/Chicago", out TimeZoneInfo? zone) ? zone : null;
+
+    /// <summary>A date from <c>stored</c> or <c>history</c>, which the server writes in its own time zone (US Central), as UTC.</summary>
+    public static DateTime FromServer(DateTime date)
+    {
+        date = DateTime.SpecifyKind(date, DateTimeKind.Unspecified);
+        // The hour that is skipped in spring does not occur in the server's dates, but don't fail on it.
+        return ServerZone is null || ServerZone.IsInvalidTime(date)
+            ? DateTime.SpecifyKind(date.AddHours(6), DateTimeKind.Utc)
+            : TimeZoneInfo.ConvertTimeToUtc(date, ServerZone);
+    }
+
     /// <summary><c>MM:SS</c>, or <c>HH:MM:SS</c> from one hour, as the server prints a clock setting.</summary>
     public static string Format(TimeSpan time)
     {

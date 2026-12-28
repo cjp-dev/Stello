@@ -136,14 +136,26 @@ public sealed record GgsGameEndMessage(string GameId, string FirstName, string S
 public sealed record GgsTimeoutMessage(string GameId, string Login, bool Fatal);
 
 /// <summary>An adjourned game: <c>.123456   24 Dec 2026 14:03:10 ant      stello   s8:l</c>.</summary>
-/// <param name="Date">When it was adjourned, on the server's clock.</param>
-public sealed record GgsStoredGame(string Id, DateTime? Date, string First, string Second, string Type)
+/// <param name="Time">When it was adjourned (UTC).</param>
+public sealed record GgsStoredGame(string Id, DateTime? Time, string First, string Second, string Type)
 {
     public string Opponent(string login) => First == login ? Second : First;
 }
 
 /// <summary><c>/os: stored 2 stello</c>: a player's adjourned games.</summary>
 public sealed record GgsStoredMessage(string Login, IReadOnlyList<GgsStoredGame> Games);
+
+/// <summary>A rated match: <c>.93715   22 Dec 2026 06:15:14 2474 Forest   2360 piglet     +5.0 s8r16</c>.</summary>
+/// <param name="Time">When it ended (UTC).</param>
+/// <param name="First">The players with their ratings before the match.</param>
+/// <param name="Result">The result for the first player; for a synchro match the average.</param>
+public sealed record GgsHistoryGame(string Id, DateTime Time, GgsPlayer First, GgsPlayer Second, double Result, string Type);
+
+/// <summary><c>/os: history 32 ant</c>: a player's latest rated matches, at most 32, not strictly by date.</summary>
+public sealed record GgsHistoryMessage(string Login, IReadOnlyList<GgsHistoryGame> Games);
+
+/// <summary><c>/os: rating_update .9</c>: both players' ratings before and after a rated match, sent just before its end.</summary>
+public sealed record GgsRatingUpdateMessage(string MatchId, IReadOnlyDictionary<string, (GgsRating Before, GgsRating After)> Players);
 
 /// <summary><c>/os: finger ant+</c>: the parts of a player's Othello settings Stello uses.</summary>
 /// <param name="Stored">The player's stored games (with anyone), or null when not shown.</param>

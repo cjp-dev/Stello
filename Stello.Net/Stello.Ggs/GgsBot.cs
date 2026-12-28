@@ -84,6 +84,10 @@ public sealed class GgsBot : IAsyncDisposable
     // The clock settings of the request the current match came from, by player (a join at move 0 shows running clocks).
     private Dictionary<string, GgsClock>? _matchClocks;
     private (string Id, long Ticks)? _pendingAccept;
+    private GgsRatingUpdateMessage? _ratingUpdate;
+
+    // Events to raise when the lock is released.
+    private readonly List<Action> _afterLock = [];
 
     // The adjourned games, and whether the user adjourned one in this session: it is then not continued automatically.
     private IReadOnlyList<GgsStoredGame> _adjourned = [];
@@ -147,6 +151,12 @@ public sealed class GgsBot : IAsyncDisposable
 
     /// <summary>A game Stello played has ended (raised once per game; both games of a synchro match).</summary>
     public event Action<GgsGameRecord>? GameFinished;
+
+    /// <summary>A match has ended, after <see cref="GameFinished"/> for its games. Not raised for one that GGS keeps as adjourned.</summary>
+    public event Action<GgsMatchResult, IReadOnlyList<GgsGameRecord>>? MatchFinished;
+
+    /// <summary>The server's list of a player's latest rated matches arrived (Stello's own after every login).</summary>
+    public event Action<GgsHistoryMessage>? HistoryReceived;
 
     /// <summary>A match with Stello started (true) or ended (false).</summary>
     public event Action<bool>? PlayingChanged;
@@ -222,6 +232,18 @@ public sealed class GgsBot : IAsyncDisposable
             {
                 IEnumerable<GgsPlayerInfo> others = _players.Players.Where(p => p.Login != _settings.Login).Select(PlayerInfo);
                 return OwnInfo is { } own ? [own, .. others] : [.. others];
+            }
+        }
+    }
+
+    /// <summary>Stello's own ratings, or null until they have arrived.</summary>
+    public IReadOnlyDictionary<string, GgsRating>? OwnRatings
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return Own is { Fetched: not null } own ? own.Ratings : null;
             }
         }
     }
@@ -783,6 +805,7 @@ public sealed class GgsBot : IAsyncDisposable
     private void OnClosed(IGgsConnection connection, Exception? failure)
     {
         bool reconnect, wasPlaying;
+        Action[] afterLock;
         lock (_lock)
         {
             if (_connection != connection)
@@ -791,6 +814,13 @@ public sealed class GgsBot : IAsyncDisposable
             }
 
             wasPlaying = _match is not null;
+            if (_match is { Rated: false } lost)
+            {
+                // GGS ends an unrated match when a player leaves; Stello no longer hears about it.
+                AddResult(lost with { Started = false, LeftBy = _settings.Login }, [.. MatchGames(lost.Id)], []);
+            }
+
+            afterLock = TakeAfterLock();
             _connection = null;
             _outbox?.Writer.TryComplete();
             _outbox = null;
@@ -833,6 +863,11 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         _ = CloseConnectionAsync(connection);
+        foreach (Action raise in afterLock)
+        {
+            raise();
+        }
+
         if (wasPlaying)
         {
             PlayingChanged?.Invoke(false);
@@ -879,6 +914,7 @@ public sealed class GgsBot : IAsyncDisposable
         RaiseTraffic(GgsTrafficKind.Received, message.ToString());
         var finished = new List<GgsGameRecord>();
         bool changed, wasPlaying, playing;
+        Action[] afterLock;
         lock (_lock)
         {
             if (_connection != connection)
@@ -894,11 +930,17 @@ public sealed class GgsBot : IAsyncDisposable
             }
 
             playing = _match is not null;
+            afterLock = TakeAfterLock();
         }
 
         foreach (GgsGameRecord record in finished)
         {
             GameFinished?.Invoke(record);
+        }
+
+        foreach (Action raise in afterLock)
+        {
+            raise();
         }
 
         if (playing != wasPlaying)
@@ -910,6 +952,13 @@ public sealed class GgsBot : IAsyncDisposable
         {
             RaiseStateChanged();
         }
+    }
+
+    private Action[] TakeAfterLock()
+    {
+        Action[] actions = [.. _afterLock];
+        _afterLock.Clear();
+        return actions;
     }
 
     private bool Handle(GgsMessage message, List<GgsGameRecord> finished)
@@ -971,6 +1020,17 @@ public sealed class GgsBot : IAsyncDisposable
             case GgsStoredMessage stored when stored.Login == _settings.Login:
                 HandleStored(stored);
                 return true;
+
+            case GgsHistoryMessage history:
+                _afterLock.Add(() => HistoryReceived?.Invoke(history));
+                return true;
+
+            case GgsRatingUpdateMessage update:
+                _ratingUpdate = update;
+                return false;
+
+            case GgsTimeoutMessage timeout:
+                return HandleTimeout(timeout);
 
             case GgsWhoMessage who when _awaitingWho:
                 HandleWho(who);
@@ -1035,6 +1095,7 @@ public sealed class GgsBot : IAsyncDisposable
         SendServiceSetup();
         _adjournedByHand = false;
         Enqueue("tell /os stored");
+        Enqueue("tell /os history");
         _keepAlive?.Dispose();
         _keepAlive = _time.CreateTimer(_ => KeepAlive(), null, _settings.KeepAliveInterval, _settings.KeepAliveInterval);
     }
@@ -1419,7 +1480,8 @@ public sealed class GgsBot : IAsyncDisposable
             return true;
         }
 
-        foreach (GgsGame game in _games.Values.Where(g => GgsParser.MatchIdOf(g.Id) == match.Id).OrderBy(g => g.Id, StringComparer.Ordinal).ToList())
+        List<GgsGame> games = [.. MatchGames(match.Id)];
+        foreach (GgsGame game in games)
         {
             if (game.BlackResult is null && match.Result is double result && !match.Type.Synchro)
             {
@@ -1432,6 +1494,7 @@ public sealed class GgsBot : IAsyncDisposable
             _games.Remove(game.Id);
         }
 
+        AddResult(match, games, [.. finished]);
         if (_match?.Id == match.Id)
         {
             _match = null;
@@ -1456,6 +1519,67 @@ public sealed class GgsBot : IAsyncDisposable
         }
 
         return true;
+    }
+
+    private IEnumerable<GgsGame> MatchGames(string matchId) =>
+        _games.Values.Where(g => GgsParser.MatchIdOf(g.Id) == matchId).OrderBy(g => g.Id, StringComparer.Ordinal);
+
+    private void AddResult(GgsMatchMessage match, List<GgsGame> games, IReadOnlyList<GgsGameRecord> records)
+    {
+        string me = _settings.Login;
+        // The ratings before the match, if Stello saw it start.
+        GgsMatchMessage start = _match?.Id == match.Id ? _match : match;
+        (GgsRating Before, GgsRating After)? mine = null, theirs = null;
+        if (match.Rated && _ratingUpdate is { } update && update.MatchId == match.Id)
+        {
+            mine = update.Players.TryGetValue(me, out (GgsRating, GgsRating) own) ? own : null;
+            theirs = update.Players.TryGetValue(match.Opponent(me).Name, out (GgsRating, GgsRating) other) ? other : null;
+        }
+
+        _ratingUpdate = null;
+        if (match is { Rated: true, Result: null, LeftBy: not null })
+        {
+            // Adjourned: it has no result until it is finished.
+            return;
+        }
+
+        GgsPlayer own1 = start.First.Name == me ? start.First : start.Second;
+        double? komi = match.Type.Komi ? games.FirstOrDefault()?.Komi : null;
+        var result = new GgsMatchResult(
+            _time.GetUtcNow().UtcDateTime,
+            me,
+            match.Opponent(me).Name,
+            match.Type + (komi is double k ? k.ToString("+0.##;-0.##;+0", CultureInfo.InvariantCulture) : ""),
+            match.Result is double r ? (match.First.Name == me ? r : -r) : null)
+        {
+            Rated = match.Rated,
+            ArchiveId = match.ArchiveId,
+            Rating = mine?.Before.Rating ?? own1.Rating,
+            OpponentRating = theirs?.Before.Rating ?? start.Opponent(me).Rating,
+            NewRating = mine?.After.Rating,
+            Games = [.. games.Select(g => GgsMatchResult.From(g, me))],
+        };
+        _afterLock.Add(() => MatchFinished?.Invoke(result, records));
+    }
+
+    private bool HandleTimeout(GgsTimeoutMessage timeout)
+    {
+        if (!_games.TryGetValue(timeout.GameId, out GgsGame? game))
+        {
+            return false;
+        }
+
+        if (timeout.Fatal)
+        {
+            game.OutOfTime = timeout.Login;
+        }
+        else if (game.Extension is null)
+        {
+            game.Extension = timeout.Login;
+            Note($"{timeout.Login} uses the extension time in {timeout.GameId} and can't win this game any more.");
+        }
+
+        return false;
     }
 
     private void HandleStored(GgsStoredMessage stored)
