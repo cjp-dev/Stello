@@ -376,16 +376,14 @@ and the console at the bottom became seven pages. What Stello sends to GGS is un
 
 - On Windows, play `8` and `s8` against `ant`: the best move on the board, the graphs, and the status bar with a sensible
   memory figure. Afterwards, click the finished match in the list.
-
 - On Windows, go through all pages and open Settings, a challenge and a player's details: everything is dark and readable.
   *Connect* turns the dot at GGS green. With automatic acceptance off, a request shows a number at *Lobby*.
-
 - On Windows, try the new parts: **Resign…** and **Adjourn…** in an unrated game against `ant` (*Results* shows how they
   ended); a message to a second login in *Chat*, which is still there after a restart; double-click `ant` in Players.
 - With a registered login: adjourn and resume a rated game, and check `rating_update` and the rating graph.
 - On Windows, connect and check that the list fills in yellow; press **Mark all as verified** and restart: the list is
   there without colour. Connect again: the console shows `finger` only for Stello and new opponents.
-- On Windows, try the Players tab, a challenge to a player who accepts unrated games (`ant`), and *From my rules*.
+- On Windows, try the Players page, a challenge to a player who accepts unrated games (`ant`), and *From my rules*.
 - Run on Windows: `dotnet build Stello.Net/Stello.Ggs.App -c Release`, start `StelloGGS.exe`, log in with the bot
   account, and play `8`, `s8`, `8k` and `s8r20` games against a second login or a human. Check the clocks, the GGF
   files, and that the learned book grows.
