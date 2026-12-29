@@ -2,13 +2,13 @@
 
 [Back to the index](README.md)
 
-This chapter describes the endgame solver of Stello 6.0 (`Stello.Cpp/src/endgame/`). It began as Stello 2.0's solver ported to Rust node for node ([chapter 25](25-phases-0-4-the-engine-in-rust.md)), gained thread scaling and C++20 acceleration in Stello 3.0–5.0 ([chapter 28](28-stello-4-0-the-engine-in-cpp.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md)), and received unified TT / incremental ordering / selective-presearch aspiration in Stello 6.0 ([Plans/making-stello-6-0-findings.md](../Plans/making-stello-6-0-findings.md)). The solver of earlier versions is described in the [Stello 1 documentation](stello-1/08-endgame-solver.md).
+This chapter describes the endgame solver of Stello 7.0 (`Stello.Cpp/src/endgame/`). It began as Stello 2.0's solver ported to Rust node for node ([evolution 10](stello-evolution/10-phases-0-4-the-engine-in-rust.md)), gained thread scaling and C++20 acceleration in Stello 3.0–5.0 ([evolution 13](stello-evolution/13-stello-4-0-the-engine-in-cpp.md), [evolution 14](stello-evolution/14-stello-5-0-speed-threads-search-and-book.md)), received unified TT / incremental ordering / selective-presearch aspiration in Stello 6.0 ([evolution 15](stello-evolution/15-stello-6-0-bugs-speed-threads-search-eval-and-book.md)), and was further streamlined in Stello 7.0 (unifying `end_simple` into `end_local`, enabling selective `LocalTable` writes at `<= 9` empties, requiring/publishing `SEL_EXACT` TT entries below `14` empties, adding `SP04` deferred 1-ply reply scoring, and XMM-vectorized `last4`–`last2` paths; [evolution 16](stello-evolution/16-stello-7-0-speed-search-eval-ggs-book-and-matches.md)). The solver of earlier versions is described in the [Stello 1 documentation](stello-1/08-endgame-solver.md).
 
 ## In short
 
-Near the end of the game the engine stops guessing. The **endgame solver** searches every line to the end of the game and computes the true result with perfect play by both sides, as a final disc difference. In timed modes (`TimePerMove` and `TimePerGame`), if the position has 16 or more empty squares, Stello first runs three fast selective endgame passes (`74 % -> 88 % -> 98 %` confidence via `try_end_probcut`, using lowered selective floors `SEL_END_MPC_MIN_EMPTIES = 14` and `SEL_END_LOCAL_EMPTIES = 9` strictly when `end_mpc_stage > 0` and never writing to `LocalTable`) before exact solving. In `Solve` mode (exact 100 % proof), from `SOLVE_MPC_MIN_EMPTIES = 20` upward, depth-adaptive selective pre-search stages (`<=22: {1}`, `23–25: {1, 2}`, `26–29: {1, 2, 3}`, `>=30: {1, 2, 3, 4}`) warm the unified TT and produce an estimate `mpc_est` that seeds narrow `±2` even-parity aspiration (clamped by root stability bounds and fallen back to WLD if bounded retries fail).
+Near the end of the game the engine stops guessing. The **endgame solver** searches every line to the end of the game and computes the true result with perfect play by both sides, as a final disc difference. In timed modes (`TimePerMove` and `TimePerGame`), if the position has 16 or more empty squares, Stello first runs three fast selective endgame passes (`74 % -> 88 % -> 98 %` confidence via `try_end_probcut`, using lowered selective floors `SEL_END_MPC_MIN_EMPTIES = 14` and `SEL_END_LOCAL_EMPTIES = 9` strictly when `end_mpc_stage > 0`, writing exact results to `LocalTable` only at `<= 9` empties) before exact solving. In `Solve` mode (exact 100 % proof), from `SOLVE_MPC_MIN_EMPTIES = 20` upward, depth-adaptive selective pre-search stages (`<=22: {1}`, `23–25: {1, 2}`, `26–29: {1, 2, 3}`, `>=30: {1, 2, 3, 4}`) warm the unified TT and produce an estimate `mpc_est` that seeds narrow `±2` even-parity aspiration (clamped by root stability bounds, with up to 4 retries and a final bounded `ScoreKind::Exact` pass).
 
-The solver is adapted from Egaroucid, through Stello's C# port of it ([chapter 18](18-the-egaroucid-port.md)). It is a chain of routines, one for each range of empty squares. The last 13 empty squares are searched by Egaroucid's code, adapted to Stello's bitboards: a small local table, Edax-style `11–13`-empty move ordering (`LEGAL_AND_POTENTIAL`, corner-weighted replies, empty-count parity weight, and opponent stability check), a cutoff from stable discs, AVX2/AVX-512 bitboard acceleration (`Portable`, `V3`, `V4`) or WASM 128-bit upper rays, and special code for the last 4 squares. Above 13 empty squares (`end_window` / `end_deep`), Stello uses its unified transposition table (`ENDGAME_TT_TAG`), enhanced transposition cutoffs, and incremental `PatternState` move ordering (`disc_score_after_move` at `14–15`e NWS and `16+`e depth-1 NWS). On `clang-release` (`hash-bits=19`), Stello 6.0 solves `FFO #40–49` in **`9.227 s`** (`653.2M` nodes) on 1 thread, **`1.640 s`** on 8 threads, and **`1.439 s`** on 16 threads; and `FFO #50–59` in **`214.219 s`** (`13.69B` nodes) on 1 thread, **`33.086 s`** on 8 threads, and **`27.125 s`** on 16 threads ([Threads in the solver](#threads-in-the-solver), [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)).
+The solver is adapted from Egaroucid, through Stello's C# port of it ([evolution 03](stello-evolution/03-the-egaroucid-port.md)). It is a chain of routines, one for each range of empty squares. The last 13 empty squares are searched by `end_local` (`7–13` empties exact, `7–9` selective — `end_simple` was removed in Stello 7.0), using a small local table, Edax-fast ordering (`edax_fast_value`: corner-weighted replies, mover corner stability `edax_corner_stability(child_opponent)`, potential mobility, square priority, and empty-count parity weight), a cutoff from stable discs, AVX2/AVX-512 bitboard acceleration (`Portable`, `V3`, `V4`) or WASM 128-bit upper rays, and special code for the last 4 squares (including XMM-vectorized `last4`–`last2` fast paths on V3/V4). Above 13 empty squares (`end_window` / `end_deep`), Stello uses its unified transposition table (`ENDGAME_TT_TAG = 2`), enhanced transposition cutoffs, `SP04` deferred 1-ply reply scoring in `16–31`e `end_deep`, and incremental `PatternState` move ordering. On `clang-release` (`32 MiB`, `hb=19`, large pages on), **Stello 7.0** solves `FFO #40–49` in **`7.59–7.73 s`** (`553.6M` N, `1t`), **`1.41–1.43 s`** (`8t`), **`1.18–1.23 s`** (`16t`); `FFO #50–59` in **`190.31 s`** (`12.891B` N, `1t`), **`28.38 s`** (`8t`), **`24.66 s`** (`16t`); combined **`#40–59`: `197.90 s` (`1t`, `67.94M` nps) / `29.81 s` (`8t`, `485.51M` nps) / `25.89 s` (`16t`, `616.07M` nps)** ([Release notes](16-release-notes.md)).
 
 ## Data structures
 
@@ -19,9 +19,8 @@ The solver is part of `Kernel<Tier>` (`Portable`, `V3`, `V4`) in [endgame/search
 | `ENDGAME_DISTANCE` (`engine_impl.hpp`) | 7 | The solver takes over when the next midgame iteration would end with 7 or fewer empty squares |
 | `SOLVE_ORDERING_LOOKS` | 6 | In solve mode, midgame iterations 0 to 5 warm the unified TT and order the root moves first |
 | `SOLVE_MPC_MIN_EMPTIES` | 20 | `Solve` mode runs depth-adaptive selective pre-search stages from 20 empty squares upward |
-| `END_LOCAL_EMPTIES` | 13 | `end_local` and the layers below it search exact (`end_mpc_stage == 0`) positions with 13 or fewer empty squares |
-| `SEL_END_LOCAL_EMPTIES` | 9 | Selective passes (`end_mpc_stage > 0`) stay in `end_deep` down to 10 empties (`end_local` at `<= 9`) |
-| `END_SIMPLE_EMPTIES` | 10 | `end_simple` from 10 empty squares down |
+| `END_LOCAL_EMPTIES` | 13 | `end_local` handles `7–13` empties (exact, `end_mpc_stage == 0`); `end_simple` was removed in Stello 7.0 |
+| `SEL_END_LOCAL_EMPTIES` | 9 | Selective passes (`end_mpc_stage > 0`) stay in `end_deep` down to 10 empties and allow exact `LocalTable` writes at `<= 9` empties |
 | `END_FAST_EMPTIES` | 6 | `end_fast` (null window) or `solve_shallow` (with a window) from 6 empty squares down |
 | `END_ETC_MIN_EMPTIES` | 12 | Enhanced transposition cutoff from 12 empty squares |
 | `END_MPC_STAGES`, `END_MPC_MIN_EMPTIES` | 6, 16 | Timed selective-endgame confidence stages (`kSelectiveStages = {1, 2, 4}`) at 16+ empty squares (`try_end_probcut`) |
@@ -34,14 +33,14 @@ The solver uses these tables:
 
 | Table | File | Contents |
 |---|---|---|
-| Endgame transposition table | [search/table.hpp](../Stello.Cpp/src/search/table.hpp) | Same seqlocked 64-byte slot table as in [chapter 07](07-transposition-table.md), inlined across TUs. Stores `depth = end_mpc_stage` (1–6) during selective passes and `depth = empties` (≥ 7) during exact passes |
+| Endgame transposition table | [search/table.hpp](../Stello.Cpp/src/search/table.hpp) | **Unified lockless 4-way Hyatt-XOR table** ([chapter 07](07-transposition-table.md), `ENDGAME_TT_TAG = 2`). Always stores `depth = empties` and `selectivity = sub_sel`, where `sub_sel = (empties < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel` (`< 14e` always requires and publishes `SEL_EXACT`) |
 | `LocalTable` | [endgame/local.hpp](../Stello.Cpp/src/endgame/local.hpp) | 7 rows of 1,024 slots, one row for each number of empty squares from 6 to 12. Each slot (`LocalEntry`) holds a position (`own`, `opponent`) and a `lower` and an `upper` bound. A new result simply replaces the old one |
-| Stable edges | [endgame/stable.cpp](../Stello.Cpp/src/endgame/stable.cpp) | For every pair of 8-bit edge lines (`own`, `opponent`), the discs no later move can flip, as a row and as a column: 2 × 65,536 `.bss` entries with a lock-free `acquire` guard (`noexcept`, initialized by `stable::init`) |
+| Stable edges | [endgame/stable.cpp](../Stello.Cpp/src/endgame/stable.cpp) | Single `std::array<uint8_t, 256U * 256U>` (`65,536` bytes / 64 KiB `g_edge_table`) with a lock-free `acquire` guard (`noexcept`, initialized by `stable::init`) |
 | `FLIP_NEIGHBOURS` | [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp) | For each square, the neighbours through which a move there can flip something. A square with no opponent disc there is skipped without computing the flips |
-| `RAYS` | `endgame/bits.hpp`, `bits_avx2.hpp` | For each square and each of the 8 directions, the squares from the next one to the edge, for `flips` (vectorized across AVX2 256-bit registers on `Kernel<true>` and 128-bit upper rays on WebAssembly `-msimd128`) |
-| `QUADRANT_BIT` | endgame/bits.rs | The quadrant of each square as one bit (a1–d4, e1–h4, a5–d8, e5–h8), for parity |
-| `STABILITY_THRESHOLD_NWS`, `STABILITY_THRESHOLD` | endgame/bits.rs | By the number of discs on the board: how high α (null window) or β (with a window) must be before the stable-disc cutoff is tried |
-| `LAST_LINES`, `LAST_FLIP_COUNTS` | [endgame/last.rs](../Stello.Rust/stello-core/src/endgame/last.rs) | For each square, the masks of its column and diagonals; for each place on a line of 8 squares and each set of own discs on it (8 × 256), how many discs a move there flips. `last1` counts its flips with them (below) |
+| `RAYS` | `endgame/bits.hpp`, `bits_avx2.hpp`, `bits_avx512.hpp` | Ray masks for `flips` across `Portable`, WASM `-msimd128`, `V3` AVX2, and `V4` 256-bit EVEX zero-ZMM (`Kernel<CpuTier>`) |
+| `QUADRANT_BIT` | `endgame/bits.hpp` | The quadrant of each square as one bit (a1–d4, e1–h4, a5–d8, e5–h8), for parity |
+| `STABILITY_THRESHOLD_NWS`, `STABILITY_THRESHOLD` | `endgame/bits.hpp` | By the number of discs on the board: how high α (null window) or β (with a window) must be before the stable-disc cutoff is tried |
+| `PORTABLE_LAST_LINES`, `PORTABLE_CF`, `simul_last_flip_bmi2` | [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp), [bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp), [last_impl.hpp](../Stello.Cpp/src/endgame/last_impl.hpp) | Simultaneous `P` and `O` last-square flip count lookups (`uint16_t` `(2*O_flips << 8) | (2*P_flips)`) used by `last1` |
 
 `EndMove` holds a move during a search: its `square`, its `flips`, its ordering `value`, and `replies`, the opponent's legal moves after it. `replies` is computed once for ordering and handed down to the child, so the child does not generate its moves again. `LEGAL_UNDEFINED` (the four centre squares, which can never be legal moves) marks "not computed yet".
 
@@ -49,11 +48,11 @@ The solver uses these tables:
 
 Egaroucid numbers the squares the other way round: in its bitboards, bit 63 is a1; in Stello's, bit 0 is a1 ([chapter 02](02-board-and-squares.md)). Reversing the 64 bits maps square $i$ to $63 - i$, which turns the board **half a turn** (a1 ↔ h8, h1 ↔ a8).
 
-Othello is the same after a half turn, and so is every table in the solver: the flip neighbours, the quadrants, the corners, the stable edges and the masks of the legal-move and potential-mobility code. So the adapted code works directly on Stello's bitboards, and the move numbers it returns are Stello's. Nothing is converted. The parity test checks that the solver's `flips` and `legal_moves` give the same results as Stello's own move generation (C# [Bitboards.cs](../Stello.Net/Stello.Engine/Bitboards.cs) and Rust [bits.rs](../Stello.Rust/stello-core/src/bits.rs)). The midgame search uses the same `flips` ([chapter 03](03-rules-and-move-generation.md)).
+Othello is the same after a half turn, and so is every table in the solver: the flip neighbours, the quadrants, the corners, the stable edges and the masks of the legal-move and potential-mobility code. So the adapted code works directly on Stello's bitboards, and the move numbers it returns are Stello's. Nothing is converted. The parity tests check that `flips` and `legal_moves` give identical results across C# (`Bitboards.cs`) and all C++20 tiers (`Portable`, `V3`, `V4`; [chapter 03](03-rules-and-move-generation.md)).
 
 ### The flips of a move
 
-`flips` in [endgame/bits.rs](../Stello.Rust/stello-core/src/endgame/bits.rs) computes the discs a move flips with the 8 ray masks of the square (`RAYS`), without loops along a ray. On each ray it finds the first square, seen from the move, that is not an opponent disc; if that square is an own disc, the opponent discs before it are flipped:
+`flips` in [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp) (plus `bits_avx2.hpp` / `bits_avx512.hpp`, [chapter 03](03-rules-and-move-generation.md)) computes the discs a move flips with the 8 ray masks (`RAYS`) without loops along a ray:
 
 - **The 4 rays towards higher squares:** the first such square is the lowest set bit of `ray & !opponent`, isolated with `x & -x`.
 - **The 4 rays towards lower squares:** it is the highest set bit, `1 << 63 >> lzcnt(x | 1)`, without a branch. If every square of the ray is an opponent disc, the `| 1` gives a1, which is then either not on the ray or an opponent disc, so the test for an own disc fails. That test is turned into a mask of all ones or all zeros instead of a branch.
@@ -66,7 +65,7 @@ The solver is the second half of the search, in `Kernel::iterate` ([search/engin
 
 - **In timed modes (`TimePerMove`, `TimePerGame`),** the iterative deepening loop ([chapter 06](06-midgame-search.md)) runs its midgame iterations as long as the iteration ends with more than 7 empty squares (`ENDGAME_DISTANCE`). At 16 or more empty squares (`END_MPC_MIN_EMPTIES`), `iterate()` then runs three full-window `[-64, +64]` selective endgame passes (`kSelectiveStages = {1, 2, 4}`, confidence 74 % → 88 % → 98 % via `try_end_probcut` down to `SEL_END_MPC_MIN_EMPTIES = 14`, staying in `end_deep` down to `10` empties) within the midgame soft budget before handing over to exact `WLD -> Exact`.
 - **With a game clock (`TimePerGame`),** `estimate_wld_ms` checks whether exact WLD can finish within the solver's time share (`time::for_solver`, up to half the remaining clock capped at 4× the midgame hard limit, chapter 09). If not, it returns the last selective pass's disc-maximizing `Heuristic` move instead of spending half the clock on an unsolvable WLD search. With a time per move it keeps the budget of the midgame search.
-- **In fixed-depth and solve modes (`FixedDepth`, `Solve`):** `FixedDepth` (and `Solve` with `selective = false`) skips selective endgame (`end_mpc_stage = 0`) and runs WLD → Exact straight after midgame warm-up (`SOLVE_ORDERING_LOOKS = 6` in `Solve`). In selective `Solve` from `SOLVE_MPC_MIN_EMPTIES = 20`, depth-adaptive selective pre-search stages (`<=22: {1}`, `23–25: {1, 2}`, `26–29: {1, 2, 3}`, `>=30: {1, 2, 3, 4}`) warm the unified TT and compute an estimate `mpc_est`. `Solve` then computes root stability bounds (`[root_stab_lo, root_stab_hi]`), starts a `±2` even-parity aspiration window `[est - 2, est + 2]` around `mpc_est` with bounded retries (falling back to WLD after `+8` window-shift retries, `130`-unit failure span, or if `est` clips out of bounds), and uses `RootMoveBounds` to skip pruned root moves across passes while promoting proven positive lower bounds via `apply_solve_best` (`ScoreKind::WinLossDraw` on interruption). `Solve` stays 100 % exact (`LocalTable` writes are strictly guarded with `s.end_mpc_stage == 0`).
+- **In fixed-depth and solve modes (`FixedDepth`, `Solve`):** `FixedDepth` (and `Solve` with `selective = false`) skips selective endgame (`end_mpc_stage = 0`) and runs WLD → Exact straight after midgame warm-up (`SOLVE_ORDERING_LOOKS = 6` in `Solve`). In selective `Solve` from `SOLVE_MPC_MIN_EMPTIES = 20`, depth-adaptive selective pre-search stages (`<=22: {1}`, `23–25: {1, 2}`, `26–29: {1, 2, 3}`, `>=30: {1, 2, 3, 4}`) warm the unified TT and compute an estimate `mpc_est`. `Solve` then computes root stability bounds (`[root_stab_lo, root_stab_hi]`), starts a `±2` even-parity aspiration window `[est - 2, est + 2]` around `mpc_est` with up to `4` retries (`step = (retry == 0) ? 8 : 130`), and finishes with a single bounded `ScoreKind::Exact` pass over `(dom_lo - 1, dom_hi + 1)` (it never falls back to WLD). In timed modes, `root_stab_lo/hi` clamping applies unconditionally, Stage-4-seeded Pass-2 `Exact` `±2` aspiration runs when `has_stage4_est`, fail-lows guard against scrambling root move order, and `beta` is clamped to `min(65, root_hi + 1)`. Across passes, `iterate` also checks a two-entry `SEL_EXACT` root TT witness shortcut for instant exact reuse (bypassed for `FixedDepth` and `only_moves`), `solve_root` stores root `SEL_EXACT` entries guarded by `max_skipped_hi`, and completed root scout fail-high witnesses are preserved if wide PVS unwinds on `Abort::Stop`. During selective passes, `LocalTable` allows exact writes at `empties <= SEL_END_LOCAL_EMPTIES` (`9`) since ProbCut stops below `14e`.
 
 ### Final score
 
@@ -80,7 +79,7 @@ This is the standard tournament rule, and it is how the FFO test values are coun
 
 ```mermaid
 flowchart TD
-    Start["Midgame iterations done<br/>(or the 4 ordering iterations in solve mode)"] --> WLD["Pass 1: solve_root with the window (−1, 1)"]
+    Start["Midgame iterations done<br/>(or the 6 ordering iterations in solve mode)"] --> WLD["Pass 1: solve_root with the window (−1, 1)"]
     WLD --> Draw{"Result = 0?"}
     Draw -- "yes" --> DrawDone["Exact: a draw"]
     Draw -- "no" --> Time{"Time for another pass?"}
@@ -116,24 +115,23 @@ flowchart TD
     Window -- "other children" --> NW
     PV -- "yes" --> Shallow["solve_shallow, solve_last2, solve_last"]
     NW -- "14 or more" --> Deep["end_deep"]
-    NW -- "5 to 13" --> Local["end_local (11 to 13)"]
+    NW -- "7 to 13" --> Local["end_local (7 to 13 exact,<br/>7 to 9 selective)"]
+    NW -- "5 or 6" --> Fast["end_fast (5 and 6)"]
     NW -- "4 or fewer" --> Shallow
-    Deep -- "children at 13" --> Local
-    Local -- "children at 10" --> Simple["end_simple (7 to 10)"]
-    Simple -- "children at 6" --> Fast["end_fast (5 and 6)"]
+    Deep -- "children at 13 (or 9 selective)" --> Local
+    Local -- "children at 6" --> Fast
     Fast -- "children at 4" --> Last["last4, last3, last2, last1"]
 ```
 
-Each routine searches its children one empty square lower and hands a position to the next layer as soon as it falls into that layer's range: `end_deep` calls `end_local` at 13, `end_local` calls `end_simple` at 10, and `end_simple` calls `end_fast` at 6. A null-window search with 4 or fewer empty squares at once is only possible at the root; it uses `solve_shallow`.
+Each routine searches its children one empty square lower and hands a position to the next layer as soon as it falls into that layer's range: `end_deep` calls `end_local` at 13 (exact) or 9 (selective), and `end_local` calls `end_fast` directly at 6 (`end_simple` was removed in Stello 7.0). A null-window search with 4 or fewer empty squares at once is only possible at the root; it uses `solve_shallow`.
 
 | Routine | Empty squares | Window | Table | Stable discs | Move ordering |
 |---|---|---|---|---|---|
 | `end_window` | 7 or more | (α, β), PVS | endgame table, ETC from 12 | on β | hash move, then mobility, potential mobility and the pattern evaluation after 0–2 plies |
-| `end_deep` | 14 or more | null | endgame table, ETC | on α | hash move searched first, then mobility and the pattern evaluation after 0–1 ply |
-| `end_local` | 11 to 13 | null | local table | on α | the opponent's mobility |
-| `end_simple` | 7 to 10 | null | local table | on α | parity and the opponent's mobility |
+| `end_deep` | 14 or more (10+ selective) | null | endgame table, ETC | on α | hash move searched first, then mobility and pattern evaluation (`SP04` deferred 1-ply scoring in `16–31e`) |
+| `end_local` | 7 to 13 (7 to 9 selective) | null | local table (incl. `<= 9e` selective writes) | on α | `edax_fast_value` (replies, mover corner stability, potential mobility, square value, parity) |
 | `end_fast` | 5 and 6 | null | none | on α | moves on lone empty squares first; no sorting |
-| `last4` … `last1` | 4 to 1 | null | none | none | lone empty squares first |
+| `last4` … `last1` | 4 to 1 | null | none | none | lone empty squares first (XMM fast paths on V3/V4) |
 | `solve_shallow` | 6 or fewer | (α, β) | none | none | squares in odd quadrants first |
 
 ### Above 13 empty squares
@@ -162,22 +160,21 @@ In `end_deep`:
 
 $$(38 - W) \cdot 17 + (64 - v) \cdot (7 + 25\,d)$$
 
-$v$ comes from incremental evaluation via `disc_score_after_move<Tier>` in `14–15`e `end_deep` (`depth = 0`) and `16+`e `ordering_value(depth == 1)` (building `PatternState` once at the parent node and updating only the flipped squares per child), or `ordering_value` for `depth >= 2` (`end_window`, `d = min(floor(e / 8), 2)`). `swap_next_best` picks the best remaining move before each search; equal values keep their order.
+$v$ comes from incremental evaluation via `disc_score_after_move<Tier>` in `14–15`e `end_deep` (`depth = 0`) and `16+`e `ordering_value(depth == 1)` (building `PatternState` once at the parent node and updating only the flipped squares per child), or `ordering_value` for `depth >= 2` (`end_window`, `d = min(floor(e / 8), 2)`). In nonselective `16–31`e `end_deep` (`depth == 1`, `!hash_move_searched`, `>= 2` undone moves), **Stello 7.0 `SP04` deferred 1-ply reply scoring** aborts remaining replies once `17 * weighted_replies + 32 * v >= best_full_penalty`, marking `deferred_mask`, and rescores marked siblings from scratch only if move 0 fails to cut. `swap_next_best` picks the best remaining move before each search; equal values keep their order.
 
-### 7 to 13 empty squares
+### 7 to 13 empty squares (`end_local`)
 
-These two null-window layers, `end_local` (`11–13`e) and `end_simple` (`7–10`e), share the core structure of Egaroucid's `endsearch_nws.hpp` and helpers (`LocalTable` bounds + opponent reply generation + 1-reply immediate search + mobility/parity ranking), with zero pattern evaluation or main TT access.
+In Stello 7.0, `end_simple` was removed and unified into `end_local`, which now handles the entire `7–13` empty range (exact) or `7–9` empty range (selective), dispatching directly to `end_fast` at `6` empties (`child_is_fast = (next_empties <= END_FAST_EMPTIES)`), with zero pattern evaluation or main TT access.
 
-Both start with the node count, the stable-disc cutoff, the legal moves and the wipe-out test, as above. Then, with more than one move, they go through the moves once:
+It starts with the node count, the stable-disc cutoff, the legal moves, a `LocalTable` pre-probe even when `count == 1`, and the wipe-out test. With more than one move, it goes through the moves once:
 
 1. **Look up the child in the local table** (the row for one empty square fewer). A stored lower bound above α decides the node at once. A stored upper bound at or below α means the move fails low: it is marked as done.
-2. **Count the opponent's replies** $R$ and potential mobility (`legal_and_potential` in `end_local` with corners weighted twice, `moves_corners_twice`).
+2. **Count the opponent's replies** $R$ and potential mobility (`legal_and_potential`, corners weighted twice).
 3. **A move with at most one reply is searched at once.** It is cheap, and it often decides the node.
-4. Otherwise the move gets its ordering value:
-   - `end_local`: Edax-style `edax_fast_value` combining corner stability (`stable_score == 0` guard in `endgame::bits`), square priority table, opponent replies + corner bonus, potential mobility, and empty-count parity weight (`parity_w = (empties < 12) ? 8 : 4`);
-   - `end_simple`: $(38 - R) \cdot 18$, plus 17 if the move is in a quadrant with an odd number of empty squares (parity, below).
+4. Otherwise the move gets its unified **`edax_fast_value`** ordering score (with `parity_w = (empties < 12) ? 8 : 4`):
+   `(36 - weighted_replies) * (1 << 15) + edax_corner_stability(child_opponent) * (1 << 11) + (36 - pot_mob) * (1 << 5) + EDAX_SQUARE_VALUE[square] + parity_bonus` (using the **mover's** post-move corner stability).
 
-Then the remaining moves are searched, best value first, until one scores above α. The moves already decided in the first pass are left out of this sort (Stello 3.1; before, they stayed in it, and swapping them could change the order of the rest). After each search, the local table slot of the child gets the result as a bound of the move's value: a lower bound if it is above α, otherwise an upper bound. Because the bounds are true facts about the position, the local table is never cleared during a game (only by `clear_hash`).
+Then the remaining moves are searched, best value first, until one scores above α. The moves already decided in the first pass are left out of this sort. After each search, when `allow_local_write = (s.end_mpc_stage == 0) || (empties <= SEL_END_LOCAL_EMPTIES)` (`<= 9` empties), the local table slot of the child gets the result as a bound. Because exact bounds are true facts about the position, the local table is never cleared during a game (only by `clear_hash`).
 
 **Parity.** In a region with an odd number of empty squares, the player who moves there first can usually also make the last move there, which is an advantage at the end. Squares in odd quadrants are therefore tried earlier.
 
@@ -189,14 +186,15 @@ Then the remaining moves are searched, best value first, until one scores above 
 
 These routines have no move lists. Each one gets the empty squares as square numbers and tries them in a fixed order:
 
-- **`last4`** puts the lone empty squares first. **`last3`** puts a square that has no empty neighbour among the 4 empty squares first.
+- **`last4`** puts the lone empty squares first. **`last3`** puts a square that has no empty neighbour among the true **3-empty** mask (`empties3 = (1ULL << p0) | (1ULL << p1) | (1ULL << p2)`) first.
+- On `V3` and `V4`, **`last4_fast_xmm` / `last3_fast_xmm` / `last2_fast_xmm`** run XMM `[own, opp]` vectorized paths and batch node/eval flushing through `LastStats`.
 - A square is only tried if `FLIP_NEIGHBOURS` shows an opponent disc next to it in a direction that can flip.
 - A pass is handled inside the routine: the roles swap, the sign of the score flips, and α becomes $-\alpha - 1$. If neither side can move, the score is computed with the empty squares given to the winner.
-- **`last1`** does not play the last move. It only counts the discs the move would flip, $f$, and computes the score from the side to move's discs $n$: $2 \cdot (n + f + 1) - 64$. If the side to move cannot play there, it counts the opponent's flips instead. `last_flip_count` counts them without computing the flips: every square but the last one is taken, so the row, the column and the two diagonals through the square are each read into one byte (a column with one multiplication), and `LAST_FLIP_COUNTS` gives the count for each line, as Edax's `count_last_flip` does.
+- **`last1`** does not play the last move. It computes both `P` and `O` flip counts simultaneously in one `uint16_t` `(2*O_flips << 8) | (2*P_flips)` lookup via `simul_last_flip_portable` (`PORTABLE_LAST_LINES`, `PORTABLE_CF`) or 3-lookup `simul_last_flip_bmi2`.
 
 ### Principal-variation nodes with 6 or fewer
 
-With a window, the last 6 empty squares are searched by `solve_shallow`, `solve_last2` and `solve_last` in [endgame/search.rs](../Stello.Rust/stello-core/src/endgame/search.rs). They are Stello's own and do plain alpha-beta without any table. `solve_shallow` tries the empty squares directly in two groups: first the squares in quadrants with an odd number of empty squares, then the others; a square that flips nothing is skipped. `solve_last2` tries the two last squares directly, and `solve_last` plays the last square for whichever side can.
+With a window, the last 6 empty squares are searched by `solve_shallow`, `solve_last2` and `solve_last` in [endgame/search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp). They are Stello's own and do plain alpha-beta without any table. `solve_shallow` tries the empty squares directly in two groups: first the squares in quadrants with an odd number of empty squares, then the others; a square that flips nothing is skipped. `solve_last2` tries the two last squares directly, and `solve_last` plays the last square for whichever side can.
 
 ![A position with six empty squares, Black to move. The board is divided into four quadrants: a1–d4 has one empty square (a1), e1–h4 two (g1, h1), a5–d8 three (a6, b6, b8) and e5–h8 none. The squares in the odd quadrants are tried first: a1, a6, b6, b8, then g1 and h1.](images/parity-quadrants.svg)
 
@@ -205,19 +203,20 @@ In this position `solve_shallow` tries a1, (a6), b6, (b8), g1 and h1; a6 and b8 
 ### Stopping, progress and Move Now
 
 - **Every 1,024 counted nodes** the solver calls `check_abort` through the shared `Searcher::count_node` path. Recursive nodes and explicit passes use the same counter, including ordering and last-square searches. If at least 100 ms have passed since the last progress report, it first sends one (a "heartbeat") with the root move being searched and the best move so far. Then it checks the stop signals (`StopSignal`) and the time.
-- **Stop** (cancel) ends the search with `SearchError::Cancelled` and no result; the C# wrapper turns it into `OperationCanceledException` ([chapter 09](09-time-control.md)). **Move Now** or the hard time limit unwinds the search with `Abort::Stop` (an `Err` passed up with `?`), which `Searcher::run` catches; it returns the best move found so far, and a score only as far as it is proven. If that happens in pass 1, the result is the midgame move, a win found so far (`WinLossDraw`; one winning move proves the win), or a move found to draw, as a `Heuristic` 0 (a later move could still win); a loss found so far is not kept (a later move could still be better), so with no midgame result before the solve (8 empty squares or fewer) the result is the first ordered move with kind `None` and no score. In pass 2 it is the result of pass 1 with its move: the scores found so far in pass 2 are only bounds until every root move is searched (3.1; before, a stopped pass reported them as `Exact`, see [the 3.1 findings](../Plans/making-stello-3-1-findings.md#phase-1-real-bugs)).
-- **In the web app** the engine is the Rust code compiled to WebAssembly, in a Web Worker ([engine-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js)) that cannot receive messages while it searches ([chapter 14](14-app-integration.md)). The page sets a signal in a `SharedArrayBuffer` instead, and the engine's stop signal in [stello-wasm/src/lib.rs](../Stello.Rust/stello-wasm/src/lib.rs) (`HostSignal`) reads it with `Atomics.load` at each of these checks, so Stop and Move Now answer within about a millisecond even during a long solve ([findings](../Plans/making-stello-3-findings.md#gate-p3-release-aot-publish-in-headless-chromium-served-with-coopcoep-and-brotli)). Its `ProgressPoster` forwards a report to the page at most every 100 ms, unless the depth or the best move changed.
+- **Stop** (cancel) ends the search with `SearchError::Cancelled` and no result; the C# wrapper turns it into `OperationCanceledException` ([chapter 09](09-time-control.md)). **Move Now** or the hard time limit unwinds the search via **`throw Abort`** (`STELLO_ABORT_EXCEPTIONS=ON`, default C++20 builds), which `Kernel::run` catches; it returns the best move found so far, and a score only as far as it is proven. If that happens in pass 1, the result is the midgame move, a win found so far (`WinLossDraw`; one winning move proves the win), or a move found to draw, as a `Heuristic` 0 (a later move could still win); a loss found so far is not kept (a later move could still be better), so with no midgame result before the solve (8 empty squares or fewer) the result is the first ordered move with kind `None` and no score. In pass 2 it is the result of pass 1 with its move: the scores found so far in pass 2 are only bounds until every root move is searched (3.1; before, a stopped pass reported them as `Exact`, see [the 3.1 findings](../Plans/making-stello-3-1-findings.md#phase-1-real-bugs)).
+- **In the web app** the engine is the **C++20 code compiled to WebAssembly via Emscripten**, in a Web Worker ([engine-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js)) that cannot receive messages while it searches ([chapter 14](14-app-integration.md)). The page sets a signal in a `SharedArrayBuffer` instead, and `HostStopSignal` in [wasm_exports.cpp](../Stello.Cpp/src/wasm/wasm_exports.cpp) reads it with `Atomics.load` at each check, so Stop and Move Now answer within about a millisecond even during a long solve. Its `ProgressPoster` forwards a report to the page at most every 100 ms, unless the depth or the best move changed.
 
 ## Threads in the solver
 
-With more than 1 thread the solver splits its nodes over the threads with YBWC, as the midgame search does ([chapter 06](06-midgame-search.md#ybwc)). The machinery is the same `Searcher::split`; only the nodes that split and the way a child is searched are the solver's own.
+With more than 1 thread the solver splits its nodes over the threads with YBWC, as the midgame search does ([chapter 06](06-midgame-search.md#ybwc)). The machinery is the same dynamic `SplitNode` / `WaveSplitNode` Helpful Master pool; only the nodes that split and the way a child is searched are the solver's own.
 
-- **The tables.** All threads share the endgame transposition table ([chapter 07](07-transposition-table.md#sharing-the-table-between-threads)). Each thread has its own local table for 6 to 12 empty squares, in its `ThreadState`, so the many small nodes near the end never touch shared memory. `clear_hash` clears the local tables of all threads.
-- **Where nodes split.** Both `solve_root` (`empties > YBWC_END_MIN_EMPTIES`), `end_window` ([search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp#L262)) and `end_deep` split after the first searched child whenever children have **14 or more empty squares** (`YBWC_END_MIN_EMPTIES = 14`, lowered from 16 in Stello 5.0 after `FFO #40–49` improved by 5 % and 500 random 14–24-empty endgames by 9–10 %, [chapter 29](29-stello-5-0-speed-threads-search-and-book.md)). In `end_deep`, the stored hash move counts as the first child whether or not it raised the best score; ETC cutoffs/fail-lows do not count. Attaching the active `split_point` lets any helper fail-high interrupt local siblings immediately (brother cut), while waiting threads emit progress heartbeats via `maybe_report_heartbeat()`.
+- **The tables.** All threads share the unified endgame transposition table ([chapter 07](07-transposition-table.md#sharing-the-table-between-threads)). Each thread has its own local table for 6 to 12 empty squares, in its `ThreadState`, so the many small nodes near the end never touch shared memory. `clear_hash` clears the local tables of all threads.
+- **Where nodes split.** Both `solve_root` (`empties > YBWC_END_MIN_EMPTIES`), `end_window` ([search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp#L349)) and `end_deep` ([search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp#L687)) split after the first searched child whenever children have **14 or more empty squares** (`YBWC_END_MIN_EMPTIES = 14`, lowered from 16 in Stello 5.0, [evolution 14](stello-evolution/14-stello-5-0-speed-threads-search-and-book.md)). In `end_deep`, the stored hash move counts as the first child whether or not it raised the best score; ETC cutoffs/fail-lows do not count. Attaching the active split point lets any helper fail-high interrupt local siblings immediately (brother cut), while waiting threads emit progress heartbeats via `maybe_report_heartbeat()`.
 - **No Lazy SMP in exact solve.** Midgame helpers stop before the solver starts, leaving all workers free for YBWC (pure YBWC with 0 Lazy SMP helpers beat 1–3 solve helpers across 4–16 threads on `FFO #40–49`).
-- **Stello 6.0 final `solve-bench` (`clang-release`, `hash-bits=19`, 100 % exact moves and scores):**
-  - `FFO #40–49` (`Passes=3`): **`9.227 s`** (`653.2M` nodes, `70.79M` nps) on 1 thread vs `16.664 s` (`1,070.5M` nodes) for Stello 5.0; **`1.640 s`** (`704.5M` nodes, `429.63M` nps) on 8 threads vs `3.114 s` for Stello 5.0; **`1.439 s`** (`747.2M` nodes, `519.12M` nps) on 16 threads.
-  - `FFO #50–59`: **`214.219 s`** (`13.69B` nodes, `63.90M` nps) on 1 thread vs `559.648 s` (`30.51B` nodes) for Stello 5.0; **`33.086 s`** (`15.00B` nodes, `453.22M` nps) on 8 threads vs `105.095 s` (`37.58B` nodes) for Stello 5.0; **`27.125 s`** (`15.85B` nodes, `584.48M` nps) on 16 threads.
+- **Stello 7.0 final `solve-bench` (`clang-release`, `32 MiB`, `hb=19`, large pages on, 100 % exact moves and scores):**
+  - `FFO #40–49`: **`7.59–7.73 s`** (`553.6M` N, `1t`), **`1.41–1.43 s`** (`8t`), **`1.18–1.23 s`** (`16t`).
+  - `FFO #50–59`: **`190.31 s`** (`12.891B` N, `1t`), **`28.38 s`** (`8t`), **`24.66 s`** (`16t`).
+  - Combined `#40–59`: **`197.90 s`** (`1t`, `67.94M` nps), **`29.81 s`** (`8t`, `485.51M` nps, `6.64×`), **`25.89 s`** (`16t`, `616.07M` nps, `7.64×`). (See [Release notes](16-release-notes.md#equal-hash-ffo-4059-solver-comparison-0-wrong-scores-across-48-runs) for the 8-engine comparison.)
 
 FFO #40–49 in solve mode, through the C# wrapper, every score and move correct (phase 7, [findings](../Plans/making-stello-3-findings.md#numbers-through-the-wrapper-machine-idle)); Egaroucid's own C++ solver (hash bits 21) on the same machine for comparison:
 
@@ -228,7 +227,7 @@ FFO #40–49 in solve mode, through the C# wrapper, every score and move correct
 | 8 | 7.8 s | 3.29× | 23.5 s | 2.76 s | 4.15× |
 | 16 | 6.45 s | 3.97× | 23.7 s | 2.36 s | 4.86× |
 
-Egaroucid gains more from threads; part of the gap may be that it also splits at the root ([chapter 26](26-phases-5-9-threads.md#what-comes-next)). The C# port of Egaroucid is single-threaded.
+Egaroucid gains more from threads; part of the gap may be that it also splits at the root ([evolution 11](stello-evolution/11-phases-5-9-threads.md#what-comes-next)). The C# port of Egaroucid is single-threaded.
 
 The final measurement of 3.0, position by position (3 November 2026, one pass each, results [1 thread](../Plans/benchmark-results/v3final-solve-bench-40-49-t1.json), [8](../Plans/benchmark-results/v3final-solve-bench-40-49-t8.json), [24](../Plans/benchmark-results/v3final-solve-bench-40-49-t24.json)):
 
@@ -251,17 +250,9 @@ The threads search more nodes than 1 thread (FFO #49: 382 M with 1, 599 M with 8
 
 ## Worked examples
 
-### Ordering at 7 to 10 empty squares
+### Ordering at 7 to 13 empty squares (`end_local`)
 
-In `end_simple`, a null-window node with 9 empty squares and three moves:
-
-| Move | Quadrant | Opponent's replies after it | $R$ | Value |
-|---|---|---|---:|---:|
-| A | odd | 3, one of them on a corner | 4 | $17 + (38 - 4) \cdot 18 = 629$ |
-| B | even | 3, no corner | 3 | $0 + (38 - 3) \cdot 18 = 630$ |
-| C | odd | 1 | 1 | searched at once |
-
-C is searched while the moves are being ordered; if it scores above α, the node is done. Otherwise B is searched before A: one reply fewer (18 points) is worth slightly more than parity (17 points).
+In Stello 7.0, `end_local` replaces the old `end_simple` formula with **`edax_fast_value`** across all `7–13` empties: `(36 - weighted_replies) * (1 << 15) + edax_corner_stability(child_opponent) * (1 << 11) + (36 - pot_mob) * (1 << 5) + EDAX_SQUARE_VALUE[square] + parity_bonus` (with `parity_w = (empties < 12) ? 8 : 4`). Any move leaving at most one reply is still searched immediately without sorting.
 
 ### Ordering above 13 empty squares
 
@@ -297,21 +288,21 @@ A null-window search at 14 empty squares (50 discs) with α = 30. The threshold 
 | **Total** | | | | **1.10 G** | **26.1 s** |
 
 - All scores and moves are correct (#43 has two best moves, c7 and g3). That is about 42 M nodes per second; Egaroucid's own solver, in the C# port, takes 25.6 s.
-- The nodes, moves and scores are exactly those of Stello 2.0's C# solver, which took 46.8 s ([result](../Plans/benchmark-results/v2-final-solve-bench-40-49.json), [chapter 25](25-phases-0-4-the-engine-in-rust.md)). Since 3.1, `end_deep` stores the move of the best ETC fail-low (above), which changes the move ordering of later visits even on one thread: #43 takes 33,446,615 nodes instead of 33,415,521 and #44 11,515,148 instead of 11,480,338, with the same scores and moves; #40–42 are unchanged.
+- The nodes, moves and scores are exactly those of Stello 2.0's C# solver, which took 46.8 s ([result](../Plans/benchmark-results/v2-final-solve-bench-40-49.json), [evolution 10](stello-evolution/10-phases-0-4-the-engine-in-rust.md)). Since 3.1, `end_deep` stores the move of the best ETC fail-low (above), which changes the move ordering of later visits even on one thread: #43 takes 33,446,615 nodes instead of 33,415,521 and #44 11,515,148 instead of 11,480,338, with the same scores and moves; #40–42 are unchanged.
 - In the web app (the same Rust code in WebAssembly, in Chromium), FFO #40–44 take 2.61 s at 35.4 M nodes per second, FFO #41 (22 empty squares) 0.34 s, and a position from a game with 22 empty squares 0.26 s ([findings](../Plans/making-stello-3-findings.md#gate-p3-release-aot-publish-in-headless-chromium-served-with-coopcoep-and-brotli)).
 
-How the solver was developed, and the ideas that were tried and dropped, are in [chapter 21](21-phase-3-the-endgame-solver.md); how the Rust port was made faster with the same nodes is in [chapter 25](25-phases-0-4-the-engine-in-rust.md).
+How the solver was developed, and the ideas that were tried and dropped, are in [evolution 06](stello-evolution/06-phase-3-the-endgame-solver.md); how the Rust port was made faster with the same nodes is in [evolution 10](stello-evolution/10-phases-0-4-the-engine-in-rust.md).
 
 ## Design notes
 
-- **Win/loss/draw first (with seeded aspiration in selective `Solve`).** Solving unseeded with a full `[-64, +64]` window was slower on FFO #40–49. From `20`+ empties in selective `Solve`, depth-adaptive selective pre-search seeds narrow `±2` even-parity aspiration clamped by root stability bounds (with bounded retries falling back to WLD); on non-selective or `< 20`e solves, WLD runs first directly. Pass 1 (`WinLossDraw`) also gives a playable result early if time runs out.
+- **Win/loss/draw first (with seeded aspiration in selective `Solve`).** Solving unseeded with a full `[-64, +64]` window was slower on FFO #40–49. From `20`+ empties in selective `Solve`, depth-adaptive selective pre-search seeds narrow `±2` even-parity aspiration clamped by root stability bounds (with up to 4 retries and a final bounded `Exact` pass); on non-selective or `< 20`e solves, WLD runs first directly.
 - **The root order matters most.** In solve mode `SOLVE_ORDERING_LOOKS = 6` short midgame iterations warm the unified TT and order root moves first (plus `RootMoveBounds` pruning across passes).
-- **Two kinds of table.** Above 13 empty squares (`10+` in selective mode) the nodes are few and expensive, so the large unified endgame transposition table, ETC, and incremental `PatternState` ordering (`disc_score_after_move` at `14–15`e and `16+`e depth-1 NWS) pay off. Below that (`<= 13`e exact, `<= 9`e selective) the nodes are many and cheap, so the solver uses only the local table and fast Edax-style mobility/corner/parity ordering; `LocalTable` writes are skipped during selective passes (`s.end_mpc_stage == 0`).
-- **No pattern evaluation at 11–13 empty squares.** Using Stello's zero-eval Edax-style `11–13`e ordering (`legal_and_potential`, `moves_corners_twice`, `parity_w`, and `stable_score == 0` corner stability check) preserves high leaf throughput while cutting FFO nodes by `~13 %` vs plain mobility alone.
+- **Two kinds of table.** Above 13 empty squares (`10+` in selective mode) the nodes are few and expensive, so the large unified endgame transposition table, ETC, `SP04` deferred 1-ply reply scoring (`16–31e`), and incremental `PatternState` ordering pay off. Below that (`<= 13`e exact, `<= 9`e selective), `end_local` uses only the local table and fast Edax-style mobility/corner/parity ordering; selective passes allow exact `LocalTable` writes at `empties <= SEL_END_LOCAL_EMPTIES` (`9`).
+- **No pattern evaluation at 7–13 empty squares.** Using Stello's zero-eval `edax_fast_value` ordering preserves high leaf throughput while cutting FFO nodes noticeably.
 - **Fail-soft everywhere.** A null-window search returns the best bound it found, not just α or α + 1. That makes stored bounds tighter and lets subsequent passes start from tight root bounds (`RootMoveBounds`).
-- **Selective endgame stages vs exact `LocalTable`.** Selective passes (`end_mpc_stage > 0`) remain active down to `SEL_END_MPC_MIN_EMPTIES = 14` (probcut) and `SEL_END_LOCAL_EMPTIES = 9` (`end_deep` dispatch) with `LocalTable` writes gated off (`end_mpc_stage == 0`). Because selective TT entries store `depth = stage` (`1..6`) while exact entries store `depth = empties` (`>= 7`), the unified hash table shares move ordering without corrupting exact proofs.
-- **Node and evaluation counts.** Unified recursive/pass node counting runs through the shared abort check; [stello-v3-signatures.txt](../Stello.Net/Stello.Engine.Tests/Data/stello-v3-signatures.txt) pins all 100 midgame signatures and 5 FFO `#40–44` signatures (`95,723,511` nodes total in Phase 5, matching exact scores, moves, depths, and kinds).
-- **Threads split, they do not race.** In the solver every thread works on a different part of the same proof (YBWC, `YBWC_END_MIN_EMPTIES = 14`, `SPLIT_MAX_SLAVES = 4`, `SPLIT_MIN_MOVES_TODO = 2`), instead of Lazy SMP racing, cutting `FFO #50–59` `8t` inflation to `+8.2 %` (`42.04 s`) and reaching `26.17–27.66 s` at `16t`.
+- **Selective endgame stages vs exact TT.** The unified TT always stores `depth = empties` and `selectivity = sub_sel`, where **`sub_sel = (empties < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel`**, so `< 14e` entries always require and publish `SEL_EXACT`, and exact probes at `14+`e never accept selective MPC entries.
+- **Node and evaluation counts.** Unified recursive/pass node counting runs through the shared abort check; [stello-v3-signatures.txt](../Stello.Net/Stello.Engine.Tests/Data/stello-v3-signatures.txt) pins all 100 midgame signatures and 5 FFO `#40–44` signatures (**`90,118,472`** nodes total: `9,256,898 + 11,128,544 + 22,200,429 + 39,622,524 + 7,910,077`).
+- **Threads split, they do not race.** In the solver every thread works on a different part of the same proof (YBWC, `YBWC_END_MIN_EMPTIES = 14`, `SPLIT_MAX_SLAVES = 4`, `SPLIT_MIN_MOVES_TODO = 2`), instead of Lazy SMP racing.
 - **Licence.** The adapted files carry Egaroucid's copyright and are GPL-3.0, as noted in their module comments.
 
 ## Where in the code
@@ -319,47 +310,31 @@ How the solver was developed, and the ideas that were tried and dropped, are in 
 | File | Main members |
 |---|---|
 | [search/engine.hpp](../Stello.Cpp/src/search/engine.hpp), [engine_impl.hpp](../Stello.Cpp/src/search/engine_impl.hpp) | C++20 solver entry (`iterate`, `solve_root`, `solve_iteration`, `estimate_wld_ms`), `YBWC_END_MIN_EMPTIES` (14), `SPLIT_MAX_SLAVES` (4), `SPLIT_MIN_MOVES_TODO` (2), `SOLVE_ORDERING_LOOKS` (6), `SOLVE_MPC_MIN_EMPTIES` (20), `SEL_END_MPC_MIN_EMPTIES` (14), `SEL_END_LOCAL_EMPTIES` (9), `END_MPC_MIN_EMPTIES` (16), `RootMoveBounds` |
-| [endgame/search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp), [last_impl.hpp](../Stello.Cpp/src/endgame/last_impl.hpp) | `end_window`, `end_deep`, `end_local`, `end_simple`, `end_fast`, `solve_shallow`, `try_end_probcut`, `last4`–`last1` |
-| [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp), [bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp), [stable.cpp](../Stello.Cpp/src/endgame/stable.cpp), [local.hpp](../Stello.Cpp/src/endgame/local.hpp) | Scalar, AVX2 (`flips_avx2` / `legal_moves_avx2`), and WASM 128-bit `flips`, lock-free `.bss` stability tables (`stable::of`), and thread-local `LocalTable` |
-| Preserved Rust 3.1: [endgame/search.rs](../Stello.Rust/stello-core/src/endgame/search.rs) | Frozen Rust 3.1 solver (`engine=stello-v3`) |
-| [SearchLimits.cs](../Stello.Net/Stello.Engine/SearchLimits.cs), [search/limits.rs](../Stello.Rust/stello-core/src/search/limits.rs) | `SearchLimits.Solve` (C#), `SearchLimits::SOLVE` (Rust) |
+| [endgame/search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp), [last_impl.hpp](../Stello.Cpp/src/endgame/last_impl.hpp) | `end_window`, `end_deep` (`SP04` deferred 1-ply reply scoring), unified `end_local` (`7–13`e), `end_fast`, `solve_shallow`, `try_end_probcut`, `last4`–`last1` (incl. `last4/3/2_fast_xmm` & `LastStats`) |
+| [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp), [bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp), [bits_avx512.hpp](../Stello.Cpp/src/endgame/bits_avx512.hpp), [stable.cpp](../Stello.Cpp/src/endgame/stable.cpp), [local.hpp](../Stello.Cpp/src/endgame/local.hpp) | Tri-tier `Portable` / WASM `-msimd128` / `V3` AVX2 / `V4` 256-bit EVEX zero-ZMM move/flip generators, 64 KiB `g_edge_table`, `PORTABLE_LAST_LINES`/`PORTABLE_CF`/`simul_last_flip_bmi2`, and thread-local `LocalTable` |
+| [SearchLimits.cs](../Stello.Net/Stello.Engine/SearchLimits.cs), [search/limits.hpp](../Stello.Cpp/src/search/limits.hpp) | `SearchLimits.Solve` (C#), `SearchLimits` (C++) |
 | [SearchEngine.cs](../Stello.Net/Stello.Engine/SearchEngine.cs) | The C# wrapper that the apps and tools call; cancel and Move Now set the engine's signals ([chapter 14](14-app-integration.md)) |
-| [stello-wasm/src/lib.rs](../Stello.Rust/stello-wasm/src/lib.rs), [engine-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js) | The web app's engine: `HostSignal` reads the page's stop signal at every abort check; `ProgressPoster` |
+| [wasm_exports.cpp](../Stello.Cpp/src/wasm/wasm_exports.cpp), [engine-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js) | The web app's C++20 WebAssembly engine: `HostStopSignal` reads the page's stop signal at every abort check; `ProgressPoster` |
+| Preserved: [Stello.Rust/stello-core/src/endgame/search.rs](../Stello.Rust/stello-core/src/endgame/search.rs), [Stello.Engine.V2/Endgame](../Stello.Net/Stello.Engine.V2/Endgame) | Frozen Rust 3.1 (`engine=stello-v3`) and C# 2.0 (`engine=stello-v2`) references |
 | Source: [Egaroucid.Engine/EndSearch.cs](../Stello.Net/Egaroucid.Engine/EndSearch.cs), [Stability.cs](../Stello.Net/Egaroucid.Engine/Stability.cs) | The C# port of Egaroucid's endgame search and stability code that the last 13 empty squares were adapted from |
-| C# 2.0 (frozen): [Endgame/SearchEngine.Endgame.cs](../Stello.Net/Stello.Engine.V2/Endgame/SearchEngine.Endgame.cs), [EndgameBits.cs](../Stello.Net/Stello.Engine.V2/Endgame/EndgameBits.cs), [LocalTable.cs](../Stello.Net/Stello.Engine.V2/Endgame/LocalTable.cs), [StableDiscs.cs](../Stello.Net/Stello.Engine.V2/Endgame/StableDiscs.cs), [SearchEngine.cs](../Stello.Net/Stello.Engine.V2/SearchEngine.cs) | The C# solver the Rust code was ported from, kept in `Stello.Engine.V2` (`engine=stello-v2`) |
 
 ## Tests
 
-The Rust tests (`cargo test` in `Stello.Rust`):
-
-- [tests/search.rs](../Stello.Rust/stello-core/tests/search.rs): the current-engine solves of FFO #40–44 (move, score, kind, depth and nodes, from [stello-v3-signatures.txt](../Stello.Net/Stello.Engine.Tests/Data/stello-v3-signatures.txt)); 120 random endings with 2 to 11 empty squares, where the solver's score and the score after its move agree with a plain minimax to the end; Move Now and cancel from another thread during the solve of FFO #49; Move Now from the progress callback in the exact pass of FFO #40 gives the win/loss/draw result, and after a draw is found in the win/loss/draw pass of FFO #41 gives no solved result, nor after a loss is found in the win/loss/draw pass of a lost 8-empty position (a legal move with kind `None`);
-- [tests/threads.rs](../Stello.Rust/stello-core/tests/threads.rs): FFO #40–44 with 2, 4 and 8 threads give the published exact score and a move with that score; random endings with 14–20 empty squares, solved with 4 threads on one engine without clearing its tables, score as with 1 thread; endings with 19–21 empty squares, where the solver splits, are exact with 3, 8 and 16 threads on small tables, with Multi-ProbCut on and off in the midgame part; with YBWC off the solves are exact too; Move Now and cancel stop a solve of FFO #49 with 8 threads within 200 ms; the hand-over from the midgame to the solver with 4 threads gives the single-threaded win/loss/draw or exact result; and a unit test in [search/engine.rs](../Stello.Rust/stello-core/src/search/engine.rs) has 8 threads solve different positions at the same time on one engine's small tables, with the single-threaded scores;
-- [tests/parity.rs](../Stello.Rust/stello-core/tests/parity.rs): the solver's `flips`, `legal_moves`, `potential_mobility`, `lone_empties`, `parity` and the ordering value at depth 0 equal the C# values written by `Stello.Engine.V2` for 6,214 positions;
-- unit tests: `solve_shallow` gives the exact score and correct bounds on 300 random endings ([endgame/search.rs](../Stello.Rust/stello-core/src/endgame/search.rs)); `last_flip_count` equals the count of `flips` on 20,000 boards × 64 squares ([endgame/last.rs](../Stello.Rust/stello-core/src/endgame/last.rs)); `score_with_empties` and `score_with_odd_empties` give the empty squares to the winner ([endgame/bits.rs](../Stello.Rust/stello-core/src/endgame/bits.rs)); corners and full edges are stable ([endgame/stable.rs](../Stello.Rust/stello-core/src/endgame/stable.rs)).
-
-The C# tests in [EndgameTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameTests.cs) run the Rust solver through the wrapper:
-
-- FFO #40–44: exact score and one of the correct best moves;
-- the 112 test positions from endgame.c ([Data/endgame-c-positions.txt](../Stello.Net/Stello.Engine.Tests/Data/endgame-c-positions.txt), 100 of them with 12 empty squares): the exact scores;
-- 40 random endgames after 52 random plies (about 8 empty squares): the solver's score, and the score after its move, agree with a plain negamax search to the end;
-- 300 random positions after 57–60 random plies (the last few empty squares): the same check for the last layers;
-- 30 random positions with 14 to 18 empty squares: the same exact scores as the frozen Stello 1 engine, to test `end_deep`, the endgame table and ETC;
-- a fixed-depth search near the end switches to the solver and returns the exact score;
-- Move Now during the solve of FFO #49 (26 empty squares) returns a legal move within 100 ms.
-
-[StelloV2Tests.cs](../Stello.Net/Stello.Engine.Tests/StelloV2Tests.cs) checks the recorded FFO #40–44 solves for the frozen C# engine, and [StelloV3BaselineTests.cs](../Stello.Net/Stello.Engine.Tests/StelloV3BaselineTests.cs) checks the same solves for the Rust one against the strict current baseline. [EndgameBitsTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameBitsTests.cs) tests the frozen C# solver's helpers in `Stello.Engine.V2`: its `Flips` and `LegalMoves` equal `Bitboards` on 300 positions, `ScoreWithEmpties` and `ScoreWithOddEmpties` give the empty squares to the winner, and discs found by `StableDiscs.Of` are never flipped in 200 random games played to the end. The Node tests of the web build ([engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs)) verify the current engine's signatures and exact solves, and Move Now stops the solve of FFO #45 at once.
+- **C++20 (`ctest` across 5 presets):** [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) and [threads_tests.cpp](../Stello.Cpp/tests/threads_tests.cpp) verify `stello-v3-signatures.txt` (incl. FFO `#40–44`), Gate EG7 / `SP04` deferred scoring, `SEL_EXACT` `< 14e` TT rules, selective `LocalTable` writes at `<= 9e`, `end_local` unification, `last3` 3-empty mask, XMM fast paths, multi-thread exact solves, and Move Now / cancel handling.
+- **C# ([EndgameTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameTests.cs)):** runs the **C++20 solver** through the wrapper (FFO `#40–44`, 112 `endgame.c` positions, 40 random 8-empty endgames, 300 random `57–60`-ply positions, 30 `14–18`-empty positions, fixed-depth handoff, Move Now on FFO `#49`).
+- **WASM Node:** [engine.test.mjs](../Stello.Cpp/tests/wasm/engine.test.mjs) and [engine-mt.test.mjs](../Stello.Cpp/tests/wasm/engine-mt.test.mjs) verify exact solves and Move Now in both WebAssembly packages (`20/20`).
 
 ## Further reading
 
-- [Chapter 18](18-the-egaroucid-port.md): the C# port of Egaroucid that the solver was adapted from.
-- [Chapter 21](21-phase-3-the-endgame-solver.md): how the solver was developed and measured.
-- [Chapter 25](25-phases-0-4-the-engine-in-rust.md): how the initial Rust port matched 2.0's nodes, before later search changes updated the counters.
+- [Evolution 03](stello-evolution/03-the-egaroucid-port.md): the C# port of Egaroucid that the solver was adapted from.
+- [Evolution 06](stello-evolution/06-phase-3-the-endgame-solver.md): how the solver was developed and measured.
+- [Evolution 10](stello-evolution/10-phases-0-4-the-engine-in-rust.md): how the initial Rust port matched 2.0's nodes, before later search changes updated the counters.
 - [Egaroucid on GitHub](https://github.com/Nyanyan/Egaroucid): `src/engine/endsearch_nws.hpp`, `endsearch_nws_last_generic.hpp`, `stability_cutoff.hpp`, `move_ordering.hpp`.
 - [The FFO endgame test suite – radagast.se](http://radagast.se/othello/ffotest.html): the positions, their correct scores and moves.
 - [Writing an Othello program – Gunnar Andersson](http://radagast.se/othello/howto.html): the "Endgame" section explains why move ordering decides everything.
 - [Enhanced Transposition Cutoff – Chess Programming Wiki](https://www.chessprogramming.org/Enhanced_Transposition_Cutoff).
-- [Young Brothers Wait Concept – Chess Programming Wiki](https://www.chessprogramming.org/Young_Brothers_Wait_Concept), and [chapter 26](26-phases-5-9-threads.md) for how the threads were added to the solver and measured.
-- [Glossary](32-glossary.md) and [References](33-references.md).
+- [Young Brothers Wait Concept – Chess Programming Wiki](https://www.chessprogramming.org/Young_Brothers_Wait_Concept), and [evolution 11](stello-evolution/11-phases-5-9-threads.md) for how the threads were added to the solver and measured.
+- [Glossary](17-glossary.md) and [References](18-references.md).
 
 ---
 

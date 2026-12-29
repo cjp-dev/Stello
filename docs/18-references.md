@@ -1,4 +1,4 @@
-# 33 – References
+# 18 – References
 
 [Back to the index](README.md)
 
@@ -68,7 +68,7 @@ Articles, papers and source code on the internet that explain the techniques use
 
 | Link | What you find there |
 |---|---|
-| [Transposition Table – Chess Programming Wiki](https://www.chessprogramming.org/Transposition_Table) | What is stored, bounds, collisions, and replacement schemes, including the two-tier system Stello uses. |
+| [Transposition Table – Chess Programming Wiki](https://www.chessprogramming.org/Transposition_Table) | What is stored, bounds, collisions, and replacement schemes, including the unified 4-way lockless Hyatt-XOR table Stello uses. |
 | [Writing an Othello program – Gunnar Andersson](http://radagast.se/othello/howto.html) | "Transposition tables", with the tiger-opening example. |
 
 ## 08 Endgame solver
@@ -121,14 +121,24 @@ Articles, papers and source code on the internet that explain the techniques use
 | [Logistello – Michael Buro](https://skatgame.net/mburo/log.html) | Michael Buro's historic championship Othello program and evaluation papers. |
 | [Usability 101: Introduction to Usability – Nielsen Norman Group](https://www.nngroup.com/articles/usability-101-introduction-to-usability/) | Principles of status visibility, match integrity, and user control. |
 
-## 17 Measuring the engine
+## 16 Release notes
+
+| Link | What you find there |
+|---|---|
+| [Edax FM (`edax-fm-reversi`) on GitHub](https://github.com/okuhara/edax-fm-reversi) | Factorization Machine (`4.6`, `42.5 MB` `eval.dat`) Edax fork benchmarked as `engine=edax-fm`. |
+| [Kuroobi on GitHub](https://github.com/t-kubo/kuroobi) | Open-source MIT Rust Othello engine (`0.1.0`, `kuroobi-gtp`) benchmarked as `engine=kuroobi`. |
+| [neural-reversi on GitHub](https://github.com/neural-reversi/neural-reversi) | Open-source GPL-3.0 Rust NNUE Othello engine (`6.4.0`, `cli gtp`) benchmarked as `engine=neural-reversi`. |
+| [Egaroucid 8.0.0 release & benchmarks](https://www.egaroucid.nyanyan.dev/en/technology/benchmarks/8_0_0/) | Hybrid pattern + residual NNUE Egaroucid release (`8.0.0`) benchmarked as `engine=egaroucid8-cpp`. |
+| [Generic Game Server (GGS)](https://skatgame.net/mburo/ggs/) | Michael Buro's online Othello game server supported by `Stello.Ggs` / `Stello.Ggs.App`. |
+
+## Evolution 02: Measuring the engine
 
 | Link | What you find there |
 |---|---|
 | [The FFO endgame test suite – radagast.se](http://radagast.se/othello/ffotest.html) | The positions #40–#59 of `solve-bench`, with their correct scores and moves. |
 | [Edax on GitHub](https://github.com/abulmo/edax-reversi) | `problem/fforum-40-59.obf`, the same positions in Edax's format, one of the two sources of `ffo-40-59.txt`. |
 
-## 18 The Egaroucid port, 19 Stello 1 against Egaroucid
+## Evolution 03–04: The Egaroucid port and Stello 1 against Egaroucid
 
 | Link | What you find there |
 |---|---|
@@ -138,7 +148,7 @@ Articles, papers and source code on the internet that explain the techniques use
 | [Training data – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/train-data/) | Egaroucid's self-play and match data. Stello's `eval-compare` uses it to measure evaluations; it may not be redistributed. As its terms ask: *Stello used Egaroucid's self-play data for training and testing its Othello AI.* |
 | [ProbCut – Chess Programming Wiki](https://www.chessprogramming.org/ProbCut) | Multi-ProbCut, the selective search Egaroucid uses. |
 
-## 20–23 From Stello 1 to Stello 2.0
+## Evolution 05–08: From Stello 1 to Stello 2.0
 
 | Link | What you find there |
 |---|---|
@@ -148,17 +158,17 @@ Articles, papers and source code on the internet that explain the techniques use
 | [Logistello – Michael Buro](https://skatgame.net/mburo/log.html) | The program that brought trained pattern evaluation and Multi-ProbCut to Othello. |
 | [Buro (1995): ProbCut: An Effective Selective Extension of the Alpha-Beta Algorithm (pdf)](https://skatgame.net/mburo/ps/probcut.pdf) | The original ProbCut paper, the basis of the Multi-ProbCut of phase 5. |
 
-## 25 Phases 0–4: the engine in Rust
+## Evolution 10: Phases 0–4: the engine in Rust
 
 | Link | What you find there |
 |---|---|
 | [Rust](https://www.rust-lang.org/) | The language of Stello 3.0's search core. |
-| [rustup](https://rustup.rs/) | The Rust installer, needed to build the apps (chapter 14). |
+| [rustup](https://rustup.rs/) | The Rust installer, needed if rebuilding the preserved Rust engine. |
 | [The Cargo Book](https://doc.rust-lang.org/cargo/) | Rust's build tool: workspaces, profiles (LTO, `panic = "abort"`), targets. |
 | [FFI – the Rustonomicon](https://doc.rust-lang.org/nomicon/ffi.html) | Calling Rust from other languages through the C ABI, as `stello-ffi` does. |
 | [P/Invoke source generation – Microsoft Learn](https://learn.microsoft.com/dotnet/standard/native-interop/pinvoke-source-generation) | `[LibraryImport]`, which `Stello.Engine` uses to call the native library. |
 | [The wasm-bindgen Guide](https://wasm-bindgen.github.io/wasm-bindgen/) | How Rust and JavaScript call each other in WebAssembly; the `--target web` package of `stello-wasm`. |
-| [wasm-bindgen on GitHub](https://github.com/wasm-bindgen/wasm-bindgen) | The source and the prebuilt `wasm-bindgen-cli` releases that the deploy workflow downloads. |
+| [wasm-bindgen on GitHub](https://github.com/wasm-bindgen/wasm-bindgen) | The source and the prebuilt `wasm-bindgen-cli` releases that the deploy workflow previously downloaded. |
 | [WebAssembly](https://webassembly.org/) | The format the browser runs the engine in. |
 | [Web Workers API – MDN](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API) | The browser thread the engine runs in. |
 | [SharedArrayBuffer – MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer) | The shared memory of the stop signal, and why it needs cross-origin isolation. |
@@ -167,7 +177,7 @@ Articles, papers and source code on the internet that explain the techniques use
 | [is_x86_feature_detected – Rust documentation](https://doc.rust-lang.org/std/arch/macro.is_x86_feature_detected.html) | The run-time check behind the choice of the fast path. |
 | [Edax's flip_carry_64.c on GitHub](https://github.com/abulmo/edax-reversi/blob/master/src/flip_carry_64.c) | Per-square flip functions, an idea left for later. |
 
-## 26 Phases 5–9: threads
+## Evolution 11: Phases 5–9: threads
 
 | Link | What you find there |
 |---|---|
@@ -177,7 +187,7 @@ Articles, papers and source code on the internet that explain the techniques use
 | Rainer Feldmann, Burkhard Monien, Peter Mysliwietz, Oliver Vornberger (1989). *Distributed Game-Tree Search.* ICCA Journal, Vol. 12, No. 2, pp. 65–73 | The paper that introduced YBWC to a wider audience. |
 | Rainer Feldmann (1993). *Game Tree Search on Massively Parallel Systems.* PhD thesis, University of Paderborn ([Rainer Feldmann – Chess Programming Wiki](https://www.chessprogramming.org/Rainer_Feldmann)) | YBWC in full, measured on hundreds of processors. |
 | [Shared Hash Table – Chess Programming Wiki](https://www.chessprogramming.org/Shared_Hash_Table) | One hash table for all threads: locks, and Hyatt's lockless XOR check. |
-| [Seqlock – Wikipedia](https://en.wikipedia.org/wiki/Seqlock) | The sequence lock that guards each slot of Stello's tables (chapter 07). |
+| [Seqlock – Wikipedia](https://en.wikipedia.org/wiki/Seqlock) | The sequence lock that guarded each slot of Stello 3.0–5.0's tables (replaced by Hyatt-XOR in Stello 6.0). |
 | [Egaroucid's ai.hpp](https://github.com/Nyanyan/Egaroucid/blob/main/src/engine/ai.hpp), [ybwc.hpp](https://github.com/Nyanyan/Egaroucid/blob/main/src/engine/ybwc.hpp) and [thread_pool.hpp](https://github.com/Nyanyan/Egaroucid/blob/main/src/engine/thread_pool.hpp) on GitHub | The Lazy SMP helpers, the YBWC splits and the thread pool that Stello's threads are modelled on. |
 | [std::thread::scope – Rust documentation](https://doc.rust-lang.org/std/thread/fn.scope.html) | Scoped threads, which may borrow from the caller; the model of the pool's scopes. |
 | [Miri on GitHub](https://github.com/rust-lang/miri) and [ThreadSanitizer – Clang](https://clang.llvm.org/docs/ThreadSanitizer.html) | The two tools that checked the table and the pool for undefined behaviour and data races. |
@@ -185,10 +195,10 @@ Articles, papers and source code on the internet that explain the techniques use
 | [Atomics.wait – MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Atomics/wait) | How a Web Worker waits on shared memory; not allowed on a page's main thread. |
 | [crossOriginIsolated – MDN](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) and [Making your website cross-origin isolated – web.dev](https://web.dev/articles/coop-coep) | Why `SharedArrayBuffer` needs the COOP and COEP headers. |
 | [navigator.hardwareConcurrency – MDN](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/hardwareConcurrency) | The browser's thread count, the web app's Automatic setting. |
-| [build-std – the Cargo Book](https://doc.rust-lang.org/cargo/reference/unstable.html#build-std) | Building the standard library with atomics, which the threaded WebAssembly package needs nightly Rust for. |
+| [build-std – the Cargo Book](https://doc.rust-lang.org/cargo/reference/unstable.html#build-std) | Building the standard library with atomics, which the threaded WebAssembly package needed nightly Rust for. |
 | [wasm-bindgen-rayon on GitHub](https://github.com/RReverser/wasm-bindgen-rayon) | The usual way to run Rust threads on Web Workers; Stello uses its own small pool instead (chapter 14). |
 
-## 28 Stello 4.0: the engine in C++
+## Evolution 13: Stello 4.0: the engine in C++
 
 | Link | What you find there |
 |---|---|
@@ -198,7 +208,7 @@ Articles, papers and source code on the internet that explain the techniques use
 | [WebAssembly Exception Handling – GitHub](https://github.com/WebAssembly/exception-handling) | Native WebAssembly `-fwasm-exceptions` unwinding used by `STELLO_ABORT_EXCEPTIONS=ON` in `stello_wasm`. |
 | [RFC 1951 (DEFLATE)](https://datatracker.ietf.org/doc/html/rfc1951) and [RFC 1952 (GZIP)](https://datatracker.ietf.org/doc/html/rfc1952) | The bitstream and multi-member container formats decoded by `eval/gzip.cpp`. |
 
-## 29 Stello 5.0: speed, threads, search and book
+## Evolution 14: Stello 5.0: speed, threads, search and book
 
 | Link | What you find there |
 |---|---|
@@ -207,14 +217,14 @@ Articles, papers and source code on the internet that explain the techniques use
 | [Technical explanation – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/explanation/) | `egaroucid16` patterns, legal-mobility evaluation, and selective endgame `mpc-end` stages. |
 | [Lincke (2001): Strategies for the Automatic Construction of Opening Books](https://link.springer.com/chapter/10.1007/3-540-45579-5_5) | Drop-Out Expansion ($\omega \cdot \text{ply} + \text{cumulative\_loss}$ priority), implemented in `BookExpander` (`Stello.BookTool expand`). |
 
-## 30 Stello 6.0: bugs, speed, threads, search, evaluation and book
+## Evolution 15: Stello 6.0: bugs, speed, threads, search, evaluation and book
 
 | Link | What you find there |
 |---|---|
 | [Edax `v4.7` – GitHub](https://github.com/abulmo/edax-reversi/releases/tag/v4.7) | Upstream C Edax reference (`engine=edax`), including bitboard `legal_and_potential` and endgame test suites (`fforum-40-59.obf`). |
 | [Edax AVX (`edax-reversi-AVX`) – GitHub](https://github.com/okuhara/edax-reversi-AVX/releases/tag/v4.5.6.1) | Toshihiko Okuhara's AVX2 / AVX-512VL / BMI2 fork (`engine=edax-avx`, built from `v4.5.7`), inspiration for 256-bit EVEX (`zmm = 0`), `LR_MASK`, `g_edge_table`, `VPADDW`, `SIMULLASTFLIP`, and ternary `PatternState`. |
-| [Egaroucid `v7.8.4` – GitHub](https://github.com/Nyanyan/Egaroucid/releases/tag/v7.8.4) | Takuto Yamana's native C++ engine (`engine=egaroucid-cpp`) used for timed Phase 8, FFO `#40–59`, and fixed-level matches. |
-| [FlipMind 1.0.0 Notice – Othello Club](https://othelloclub.com/en/notice_en/46) | Published Level `1, 5, 10` Pair-Disc-sum methodology used for Stello 6.0's non-selective evaluation benchmarks against `Edax 4.7`, `Edax AVX 4.5.7`, and `Egaroucid 7.8.4`. |
+| [Egaroucid `v7.8.4` – GitHub](https://github.com/Nyanyan/Egaroucid/releases/tag/v7.8.4) | Takuto Yamana's native C++ engine (`engine=egaroucid-cpp`) used for timed, FFO `#40–59`, and fixed-level matches. |
+| [FlipMind 1.0.0 Notice – Othello Club](https://othelloclub.com/en/notice_en/46) | Published Level `1, 5, 10` Pair-Disc-sum methodology used for non-selective evaluation benchmarks. |
 | [Hyatt Lockless Hashing – Chess Programming Wiki](https://www.chessprogramming.org/Shared_Hash_Table) | `key_xor ^ data` lockless 4-way 16-byte unified transposition table entries (`table.hpp`). |
 | [Intel AVX-512VL 256-bit EVEX – Intel Intrinsics Guide](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html) | 256-bit EVEX (`_mm256_*` on AVX-512VL/CD/DQ/BW + GFNI) compiled with `-mprefer-vector-width=256` (`/vlen=256`) so `zmm = 0` avoids CPU downclocking. |
 
@@ -228,14 +238,4 @@ Articles, papers and source code on the internet that explain the techniques use
 
 ---
 
-## 31 Stello 7.0: speed, search, evaluation, GGS, book and matches
-
-| Link | What you find there |
-|---|---|
-| [Edax FM (`edax-fm-reversi`) on GitHub](https://github.com/okuhara/edax-fm-reversi) | Factorization Machine (`4.6`, `42.5 MB` `eval.dat`) Edax fork benchmarked as `engine=edax-fm`. |
-| [Kuroobi on GitHub](https://github.com/t-kubo/kuroobi) | Open-source MIT Rust Othello engine (`0.1.0`, `kuroobi-gtp`) benchmarked as `engine=kuroobi`. |
-| [neural-reversi on GitHub](https://github.com/neural-reversi/neural-reversi) | Open-source GPL-3.0 Rust NNUE Othello engine (`6.4.0`, `cli gtp`) benchmarked as `engine=neural-reversi`. |
-| [Egaroucid 8.0.0 release & benchmarks](https://www.egaroucid.nyanyan.dev/en/technology/benchmarks/8_0_0/) | Hybrid pattern + residual NNUE Egaroucid release (`8.0.0`) benchmarked as `engine=egaroucid8-cpp`. |
-| [Generic Game Server (GGS)](https://skatgame.net/mburo/ggs/) | Michael Buro's online Othello game server supported by `Stello.Ggs` / `Stello.Ggs.App`. |
-
-Previous: [32 Glossary](32-glossary.md) · Next: [Index](README.md)
+Previous: [17 Glossary](17-glossary.md) · Next: [Index](README.md)

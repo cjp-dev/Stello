@@ -95,7 +95,7 @@ The app does not always undo one ply at a time: against the computer, Back and F
 | Pass that is not forced | `pass` | Move 1: Black has a legal move and cannot pass. |
 | Move after the end | a wipe-out game followed by `a1` | Move 10: the game is already over. |
 
-Upper and lower case and extra whitespace are accepted. The apps save games as `*.stello` files in this format (and also open `*.txt` move list files). The web app also shows the played moves, two to a row, in its Move History panel (chapter 15).
+Upper and lower case and extra whitespace are accepted. The apps save games as `*.stello` files in this format (and also open `*.txt` move list files); `Stello.Ggs` and `Stello.BookTool learn` also read and archive Generic Game Format (`.ggf`) games (`BookGameReader.cs`). The web app also shows the played moves, two to a row, in its Move History panel (chapter 15).
 
 ## Worked example: a game with a pass
 

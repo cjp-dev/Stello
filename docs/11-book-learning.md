@@ -4,7 +4,7 @@
 
 ## In short
 
-The opening book can grow and improve itself. **Adding a game** stores its moves in the book, with a value that says who won. **Evaluating the book** searches every new leaf (a book move whose position is not in the book), and for each position it also searches the best move that is *not* yet in the book and adds it (**dropout expansion**). **Minimax** then backs the values up through the book and sorts the moves of every position best first, so the book plays its best known move. **Self-play** repeats all of this: the engine plays games against itself with the book, adds them, and evaluates again, until it is stopped. This is a port of the C++ menu items "Flet spil", "Minmaxlib" and "Lær spil".
+The opening book can grow and improve itself. **Adding a game** stores its opening moves in the book (up to `MaxGamePly = 36` and at most `MaxPliesAfterBookExit = 10` new plies past the first book exit), validating the whole line before mutating anything. Since **Stello 7.0**, **evaluating the book** uses a unified **bottom-up deviation-aware learner** shared by `Stello.BookTool learn`, the desktop app, and Stello GGS: it searches unsearched leaves and missing/stale `BookDeviation`s (stored outside the book moves, chapter 10), backs up values bottom-up promoting only deviations that strictly beat the best book move (`BookMinimax.RunAndPromoteBeatingDeviations`), and runs a budgeted wave-parallel **Lincke Drop-Out Expansion** scoped to the learned lines and changed positions. **Self-play** repeats this cycle until stopped.
 
 ## Data structures
 
@@ -32,18 +32,32 @@ The opening book can grow and improve itself. **Adding a game** stores its moves
 
 Origin and effort are saved in the file, so a long learning run can be stopped and continued later.
 
-### `BookLearner`
+### `BookLearningOptions` & `BookLearner`
+
+`BookLearningOptions` controls the unified deviation-aware learner (`BookLearningOptions.Default`):
+
+| Option | Default | Meaning |
+|---|---|---|
+| `MaxGamePly` | `36` | Hard cap on plies added from a game |
+| `MaxPliesAfterBookExit` | `10` | Maximum new plies added after the game first leaves the book |
+| `Omega` | `50` | Lincke DOE ply penalty ($\omega \cdot \text{ply} + \text{cumulative\_loss}$) |
+| `DoeThreshold` | `100` | Maximum cumulative loss (centidiscs) for scoped DOE candidates |
+| `DoeMaxPly` | `30` | Deepest ply eligible for scoped DOE |
+| `MaxDoeExpansions` | `8` | Maximum DOE expansions per learning run |
+| `DoeWaveSize` | `4` | Positions expanded concurrently per deterministic DOE wave |
+| `Budget` | `null` | Optional wall-clock budget (leaves always finish first; remaining time goes to older positions lacking deviations) |
 
 | Member | Contents |
 |---|---|
-| constructor `(book, engine, limits, random, checkpoint)` | The book to change, the engine and the limits for its searches, and a callback to save the book now and then |
-| `AddGame(moves, result)` | Adds a game |
-| `EvaluatePositions(progress, token)` | Searches leaves and adds dropout moves |
-| `EvaluatePositionsInParallel(workers, hashBits, addedOnly, progress, token)` | The same searches on several engines at once, as the book tool's `recalc` (a clean hash table per search); with `addedOnly`, dropout moves only in the positions `AddGame` added. Stello GGS learns its games this way |
-| `CountSearches(addedOnly)` | How many searches that would be |
-| `Minimax()` | Backs up values and sorts |
+| constructor `(book, engine, limits, random, checkpoint)` / `(book, engine, limits, random, options, checkpoint)` | The book to change, engine and search limits, optional `BookLearningOptions`, and checkpoint callback |
+| `AddGame(moves, result)` / `AddGame(moves, result, maxPly, maxPliesAfterBookExit = null)` | Validates all moves up to `maxPly` upfront, then adds new moves (leaves the book unchanged on a later illegal move) |
+| `EvaluatePositions(progress, token)` | Runs the 4-phase deviation-aware learning pipeline on 1 worker |
+| `EvaluatePositionsInParallel(workers, hashBits, budget, progress, token)` | Runs the same 4-phase pipeline across parallel 1-thread worker engines (clean hash table per search) with optional `TimeSpan? budget` |
+| `CountSearches()` | Counts unsearched leaves plus missing/stale deviations (returns `0` on an unchanged `v3` book) |
+| `Minimax()` | Backs up values and sorts (used with `BookMinimax.RunAndPromoteBeatingDeviations`) |
+| `MinimaxAfterStop()` | Backs up after a cancelled run, promoting beating deviations only when no unsearched (`Unknown`) leaf remains |
 | `PlayGame(token)` | One self-play game |
-| `SelfPlay(progress, token, gamePlayed)` | The self-play loop |
+| `SelfPlay(progress, token, gamePlayed)` / `SelfPlay(workers, hashBits, progress, token, gamePlayed)` | Sequential or parallel self-play loop |
 | `PositionsEvaluated`, `GamesPlayed` | Counters, also reported in `BookLearningProgress` |
 
 Two small public types go with it:
@@ -53,54 +67,46 @@ Two small public types go with it:
 
 | Constant | Value | Meaning |
 |---|---|---|
-| `WinValue` | 32 665 | The value of a move in an added game |
-| `MaxGameDepth` | 56 | Moves after ply 56 are not added |
-| `CheckpointInterval` | 10 | Save the book after every 10 searched positions |
+| `WinValue` | `32 665` | The value of a move in an added game |
+| `CheckpointInterval` | `10` | Save the book after every 10 searched positions |
 
 ## Algorithm
 
 ### Adding a game: `AddGame`
 
-`AddGame` walks through the game move by move and adds only the moves the book does not know yet:
+`AddGame` validates every move up to `maxPly` upfront (so an illegal later move leaves the book unchanged), then walks through the game and adds only unknown moves up to `MaxGamePly = 36` and `MaxPliesAfterBookExit = 10`:
 
 ```mermaid
 flowchart TD
-    A["AddGame(moves, result)"] --> First["Play Black's first move"]
-    First --> Ply["Next move (up to ply 56):<br/>play it (throws if illegal)"]
+    A["AddGame(moves, result)"] --> Validate["Validate all moves up to maxPly<br/>(throws before mutating on illegal move)"]
+    Validate --> First["Play Black's first move"]
+    First --> Ply["Next move (up to ply 36,<br/>at most 10 past book exit)"]
     Ply --> Pos["Find the position before the move<br/>(canonical form), or add it"]
     Pos --> Known{"Is the move (in the book's frame)<br/>already one of its book moves?"}
-    Known -- "no" --> Add["Add it with the value for the mover<br/>(+32665, −32665 or 0), origin Unknown"]
+    Known -- "no" --> Add["AddReply with value for mover<br/>(+32665, −32665 or 0), origin Unknown;<br/>clear deviation only if it matches"]
     Known -- "yes" --> More
-    Add --> More{"More moves?"}
+    Add --> More{"More moves within cap?"}
     More -- "yes" --> Ply
 ```
 
 - A pass is stored as a pass move, so the values keep alternating between the two players.
-- Book moves that already exist keep their values: a game only adds new moves.
-- Positions are found by their canonical form, so a game that reaches a known position by another move order, or in another frame, continues there instead of creating a second copy. The move that led there is added to the position it was played in, so the book knows both move orders.
+- Book moves that already exist keep their values: a game only adds new moves. Adding a move via `OpeningBook.AddReply` invalidates a stored deviation only if that exact move was the deviation.
+- Positions are found by their canonical form, so a game that reaches a known position by another move order, or in another frame, continues there instead of creating a second copy.
 
-### Evaluating the book: `EvaluatePositions`
+### Evaluating the book: 4-phase `RunLearning`
 
-`EvaluatePositions` walks every position of the book from the position after d3 (C++ `minmaxlib`), each position once. For each position:
+Both `EvaluatePositions` and `EvaluatePositionsInParallel` execute `RunLearning` (each leaf/deviation search forces `Threads = 1` with a clean hash table per search):
 
-1. For each book move:
-   - if the position after it is in the book: evaluate that position first, and take the negated value of its best move (`BackedUp`);
-   - a move with a search origin: keep its value;
-   - otherwise: **search** the position after the move and store the value, origin and effort.
-2. **Dropout expansion.** If no book move had a search origin when the position was reached, the engine searches the position once more with only the moves that are *not* in the book (`onlyMoves`, chapter 06), and adds the best one as a new book move with its value, origin and effort.
+1. **Phase 1 — Leaves & deviations:** Link known transposition children; search all unsearched leaves (and unsupported proofs) first (always finished even with a `Budget` so no `±32 665` sentinel remains), then missing/stale `BookDeviation`s (when budgeted, `_touchedLines` from added games go first and older positions wait for Phase 4).
+2. **Phase 2 — Bottom-up promotion (`BookMinimax.RunAndPromoteBeatingDeviations`):** Up to 16 post-order rounds promote stored deviations that strictly beat the best backed-up reply at their node before propagating to parents (preventing false shallow promotions from deep blunders), searching replacement deviations for promoted nodes.
+3. **Phase 3 — Scoped wave-parallel Lincke DOE (`SelectDoeWave`):** Up to `MaxDoeExpansions = 8` expansions (`DoeWaveSize = 4`, `Omega = 50`, `DoeThreshold = 100`, `DoeMaxPly = 30`), scoped strictly to `_touchedLines` plus positions whose best value changed, searching sub-wave deviations for newly created children.
+4. **Phase 4 — Budget remainder:** If a `Budget` was set and time remains, spend the remainder filling deviations on older untouched positions.
 
-Step 2 is how the book grows: every position in the book gets at least one searched alternative, so the book knows whether the move it has is really the best one. A position gets its dropout move on the first evaluation; while it has a searched move, no more moves are added. A searched move whose position later gets book moves (from an added game) becomes `BackedUp`, so the position gets a new dropout move.
-
-Each search counts as one evaluated position. After every 10 positions the checkpoint callback saves the book, so hours of work are not lost if the program is closed. Progress is reported after every search, and cancellation stops the current search.
+After every 10 positions the checkpoint callback saves the book. Cancellation preserves completed searches; callers invoke `MinimaxAfterStop()` before saving.
 
 ### Minimax and sorting: `Minimax`
 
-`Minimax` (C++ `minmax_lib` and `sort_lib`):
-
-1. **Back up** the values: every book move whose position is in the book gets −(best value in that position). Each position is backed up once, after all the positions below it, so one pass is enough, also through transpositions (C++ needed ten rounds).
-2. **Sort** the moves of every position by value, best first. The sort is stable, so equal values keep their order.
-
-Because `TryGetMove` plays the first legal reply (chapter 10), the sorted book plays its best known move.
+`BookMinimax.Run` backs up values in one post-order pass and stably sorts moves best first; `BookMinimax.RunAndPromoteBeatingDeviations` adds bottom-up beating-deviation promotion before propagating to parents. Because `TryGetMove` plays the first legal reply (chapter 10), the sorted book plays its best known move.
 
 ### Self-play: `PlayGame` and `SelfPlay`
 
@@ -108,56 +114,47 @@ Self-play alternates between learning and playing, until it is stopped:
 
 ```mermaid
 flowchart TD
-    S["SelfPlay"] --> L1["Learn: EvaluatePositions twice,<br/>Minimax, save"]
+    S["SelfPlay"] --> L1["LearnCycle: EvaluatePositions once<br/>(parallel if workers > 1), Minimax, save"]
     L1 --> Play["PlayGame: the engine plays both sides<br/>with the book, until the endgame is solved<br/>or the game is over"]
     Play --> AddG["AddGame with the result"]
     AddG --> Save["Save; report the game (log)"]
-    Save --> L2["Learn again"]
+    Save --> L2["LearnCycle again"]
     L2 --> Play
 ```
 
-- `PlayGame` uses a `ComputerPlayer` with the book, so each game follows the book as far as it goes and then searches. It stops as soon as a search returns an exact endgame score; the result is taken from that score (for the side that moved), otherwise from the final board.
+- `PlayGame` uses a `ComputerPlayer` with the book (using the configured `Threads` setting), stopping as soon as a search returns an exact endgame score or the game ends.
 - The loop runs until the token is cancelled; `SelfPlay` then throws `OperationCanceledException`.
 
 ### In the app
 
-The desktop app's Book menu has four commands ([chapter 14](14-app-integration.md#threading)); the web app has only Add Game to Book, in its File menu, and keeps the book in the browser's local storage:
+The desktop app's Book menu has four commands ([chapter 14](14-app-integration.md#threading)); the web app has Add Game to Book in its File menu (local storage); **Stello GGS** runs `EvaluatePositionsInParallel` automatically between matches (`GgsLearning.cs`, default 3-minute budget, `60 s`/pos):
 
 | Command | Does |
 |---|---|
-| Add Game to Book… | Needs at least two moves and a confirmation. A finished game uses its result; otherwise the user is asked "Did Black win the game?" |
-| Evaluate Book… | `EvaluatePositions`, then `Minimax` |
-| Self-play… | `SelfPlay` until stopped; each game is appended to `%AppData%\Stello\SELFPLAY` as "played game N: moves" |
+| Add Game to Book… | Needs at least two moves and a confirmation. A finished game uses its result; otherwise desktop asks `"Did Black win the game?"` and web asks `"Who won the game?"` |
+| Evaluate Book… | `LocalEngineHost.Learn` runs `EvaluatePositionsInParallel` (`workers = Max(1, ProcessorCount / 2)`), `MinimaxAfterStop()` on cancel, then `Minimax` |
+| Self-play… | Parallel `SelfPlay` until stopped; each game is appended to `%AppData%\Stello\SELFPLAY` as `"played game N: moves"` |
 | Stop Learning | Cancels the learning |
 
-- Each learned position is searched with the user's setting: fixed depth if that mode is selected, otherwise the "time per move" setting (1–60 s). C++ used 2 minutes per position.
-- Learning runs on a background task with its own `SearchEngine`; the game's commands are disabled meanwhile.
-- The book is saved to `%AppData%\Stello\OPENING` (a temporary file first, then renamed), never over the shipped `Data/OPENING`. On the next start the user's book is loaded first.
-- Evaluate Book and Self-play ask for a confirmation first. At the end the book is saved, the book tracker is reset, and a summary (positions searched, games played, positions in the book) is shown.
+- `LearningLimits()` uses `Settings.HashBits` and `Settings.ThreadsFor(_engine.Threads)` (used by `PlayGame` in `SelfPlay`; `EvaluatePositionsInParallel` forces 1 thread per worker engine).
+- Learning runs on a background task; game commands are disabled meanwhile.
+- The book is saved atomically to `%AppData%\Stello\OPENING`, never over the shipped `Data/OPENING`.
 
-## Worked example: learning on an empty book
+## Conceptual example: minimax and dropout backup
 
-Starting from `OpeningBook.CreateEmpty()`, with `SearchLimits.FixedDepth(4)` and an engine with `hashBits: 12`: the tiger line d3 c5 f6 f5 e6 (in the book's d3 frame) is added as a win for Black, then the book is evaluated and minimaxed.
+The diagram below illustrates the basic minimax backup and unbooked-alternative check on the tiger line `d3 c5 f6 f5 e6` (using the `AddGame` / `EvaluatePositions` / `Minimax` sequence from earlier versions):
 
 ![Three trees. After AddGame the four moves have values ±32665. After EvaluatePositions the leaf e6 and four dropout moves (e3 at the root, e6 after c5, e3 after f6, c6 after f5) are searched and the values are backed up, c5 −62 and e3 −275 at the root. After minimax and sorting, c5 stays first at the root and e6 comes before f6 after c5.](images/book-minimax-example.svg)
 
-- **AddGame** creates 4 book moves with ±32 665.
-- **EvaluatePositions** searches 5 positions: the leaf e6, and one dropout move in each of the four positions (e3 as White's reply to d3, e6 after c5, e3 after f6, c6 after f5). The book now has 8 book moves, and the values are backed up: the game move c5 is worth −62 for White, the new move e3 −275.
-- **Minimax** sorts the moves: the book still answers d3 with c5, the better of the two, and after d3 c5 it plays e6 (+62) instead of the game move f6 (−100).
-
-The values are in 1/100 disc: c5 is worth −0.62 discs for White, e3 −2.75.
-
-Adding the same game in another frame afterwards, `f5 d6 c3 d3 c4` (the tiger after f5), adds no moves: the book still has 8. The test `Learning_WorkedExampleOfChapter12` checks the counts, the values of c5, e3, e6 and f6, and the order of the moves.
+Under **Stello 7.0's Format `v3` learner**, the leaf `e6` is still searched first, while unbooked alternatives (`e3`, `e6`, `c6`) are stored as **`BookDeviation`** records outside the move list: only a deviation that strictly beats the best book move is promoted bottom-up (for example `e6` replacing `f6` after `d3 c5`), avoiding `3.4×` move bloat on moves that lose to the book line. Scoped Lincke DOE then expands only the most promising lines within `DoeThreshold`.
 
 ## Design notes
 
-- **A port of the C++ learning.** The values, dropout expansion, stable sorting and saving every 10 positions work as in C++ `Book.cpp`. The flags became origin and effort (chapter 10).
-- **Positions instead of lines.** The book stores each position once (chapter 10), so evaluation searches a transposed position once, and minimax backs up in one pass instead of ten rounds. C++ did not add the move that led into a known position by another move order; now it is added, so back-up also reaches that move order.
-- **No illegal moves to remove.** C++ removed book moves that were not legal while it evaluated; the files are now checked when they are read, and games when they are added, so the book never holds an illegal move.
-- **Bugs fixed.** C++ stored a solved draw as −32 600 (a loss); C# stores 0. C++ self-play took the result from the last *midgame* value even when the endgame had been solved; C# uses the exact score or the final board.
-- **Usable interactively.** C++ self-play ran forever on the UI thread and the program had to be killed; C# runs in the background and stops on request.
-- **An illegal game throws.** `AddGame` checks every move and throws an `ArgumentException` for an illegal one; the moves before it have then already been added. The app only adds games it has played itself, which are always legal.
-- **Not ported.** `extend_lib` (not reachable from the Windows menus) and `Mergelib.cpp` (merging a black and a white book, not in the C++ build). Offline book maintenance now lives in `Stello.BookTool` (`trim`, `recalc`, `calclib` and Lincke drop-out expansion `expand`, [chapter 12](12-book-tool.md)).
+- **Unified bottom-up deviation-aware learning.** Replaces Stello 6.0's `addedOnly` mode across `Stello.BookTool learn`, desktop learning, and Stello GGS, matching peak recovery with fewer searches/game and far less move bloat ([evolution 16](stello-evolution/16-stello-7-0-speed-search-eval-ggs-book-and-matches.md)).
+- **Positions instead of lines.** Each canonical position is stored once (chapter 10), so transpositions are searched once and backed up exactly.
+- **Upfront validation.** `AddGame` validates every move up to `maxPly` before mutating the book, so an illegal game throws `ArgumentException` and leaves the book completely unchanged.
+- **No illegal moves, fixed draw/self-play bugs.** Files and games are validated on entry; solved draws store `0`; self-play reads exact endgame scores or the final board.
+- **Offline tools.** Bulk maintenance lives in `Stello.BookTool` (`trim`, `recalc`, `calclib`, `expand`, `fill --bridges`, `deviations`, `learn`, `exit-repair`, [chapter 12](12-book-tool.md)).
 
 See [Stello porting documentation.md](../Plans/Stello%20porting%20documentation.md), phases 7 and 10.
 
@@ -165,30 +162,20 @@ See [Stello porting documentation.md](../Plans/Stello%20porting%20documentation.
 
 | File | Main members |
 |---|---|
-| [BookLearner.cs](../Stello.Net/Stello.Engine/BookLearner.cs) | `AddGame`, `EvaluatePositions`, `EvaluateReplies`, `Minimax`, `PlayGame`, `SelfPlay`, `Learn`, `Searched`, `ValueFor` |
-| [BookSearch.cs](../Stello.Net/Stello.Engine/BookSearch.cs) | `PositionValue` (C++ `getvalue`), `Search` (shared with the book tool, chapter 12) |
-| [BookMinimax.cs](../Stello.Net/Stello.Engine/BookMinimax.cs) | `Run`, `BackUp`, `Sort` (shared with the book tool) |
-| [OpeningBook.cs](../Stello.Net/Stello.Engine/OpeningBook.cs) | `CreateEmpty`, `GetOrAddReplies`, `TryGetReplies`, `Canonical`, `Transform` |
-| [BookEntry.cs](../Stello.Net/Stello.Engine/BookEntry.cs) | `BookEntry.Set`, `IsSearched`, `BookEffort.For` |
-| [MainViewModel.cs](../Stello.Net/Stello.App/ViewModels/MainViewModel.cs) | `AddGameToBook`, `EvaluateBook`, `SelfPlay`, `StopLearning`, `LearnAsync` |
-| [LocalEngineHost.cs](../Stello.Net/Stello.App/Services/LocalEngineHost.cs) | `AddGameToBookAsync`, `LearnAsync`, `CreateLearner` |
+| [BookLearner.cs](../Stello.Net/Stello.Engine/BookLearner.cs) | `BookLearningOptions`, `AddGame`, `EvaluatePositions`, `EvaluatePositionsInParallel`, `CountSearches`, `Minimax`, `MinimaxAfterStop`, `PlayGame`, `SelfPlay`, `LearnCycle`, `RunLearning`, `SelectDoeWave`, `ValueFor` |
+| [BookSearch.cs](../Stello.Net/Stello.Engine/BookSearch.cs) | `PositionValue`, `Search` (shared with the book tool, chapter 12) |
+| [BookMinimax.cs](../Stello.Net/Stello.Engine/BookMinimax.cs) | `Run`, `RunAndPromoteBeatingDeviations`, `BackUp`, `BackUpAndPromote`, `Clamp`, `Sort` |
+| [OpeningBook.cs](../Stello.Net/Stello.Engine/OpeningBook.cs) | `CreateEmpty`, `GetOrAddReplies`, `AddReply`, `TryGetReplies`, `TryGetDeviation`, `SetDeviation`, `Canonical`, `Transform` |
+| [BookEntry.cs](../Stello.Net/Stello.Engine/BookEntry.cs) | `BookEntry`, `BookDeviation`, `IsSearchOrigin`, `BookEffort.For` |
+| [MainViewModel.cs](../Stello.Net/Stello.App/ViewModels/MainViewModel.cs) | `AddGameToBook`, `EvaluateBook`, `SelfPlay`, `StopLearning`, `LearnAsync`, `LearningLimits` |
+| [LocalEngineHost.cs](../Stello.Net/Stello.App/Services/LocalEngineHost.cs) | `AddGameToBookAsync`, `LearnAsync`, `Learn` (parallel workers + `MinimaxAfterStop`) |
+| [GgsLearning.cs](../Stello.Net/Stello.Ggs/GgsLearning.cs) | Stello GGS post-game deviation-aware learning caller |
 | [FileBookStore.cs](../Stello.Net/Stello.Net/Services/FileBookStore.cs) | `Save`, `AppendSelfPlayLog` |
-| C++: [Book.cpp](../Stello%20C++/BRAIN/Book.cpp) | `convert_game`, `mmgame`, `calc_lib`, `minmaxlib`, `minmax_lib`, `mmlib`, `sort_lib`, `selfplay`, `splay` |
-| C++: [MainFrm.cpp](../Stello%20C++/MainFrm.cpp) | `OnSpilFletspil`, `OnMinmaxlib`, `OnSelfplay` |
 
 ## Tests
 
-- [BookLearnerTests.cs](../Stello.Net/Stello.Engine.Tests/BookLearnerTests.cs):
-  - a game is stored normalised to d3, and the book then suggests the line for all symmetric move orders;
-  - known, repeated and symmetric games add no moves, also into the master book; a game that transposes into a known position joins it;
-  - a draw gives 0 values; a pass is stored; an illegal game throws;
-  - `EvaluatePositions` searches the leaf and adds dropout moves with origin and effort, a second run searches nothing new, and a transposed position is searched once;
-  - `Minimax` backs up the values and sorts best first, also through a transposition to both move orders;
-  - the worked example above;
-  - `PlayGame` gives a legal game; `SelfPlay` runs until cancelled and saves checkpoints;
-  - origins and efforts survive saving and loading;
-  - `onlyMoves` searches even a single move and must contain a legal move.
-- [MainViewModelTests.cs](../Stello.Net/Stello.Net.Tests/MainViewModelTests.cs): adding a finished and an unfinished game, cancelling the questions, a game that is too short, Evaluate Book, and self-play with Stop Learning.
+- [BookLearnerTests.cs](../Stello.Net/Stello.Engine.Tests/BookLearnerTests.cs): `MaxGamePly`/`MaxPliesAfterBookExit`, unchanged `v3` book = `0` searches, sequential vs parallel text-identical determinism, stopping preserves & saves progress, budgeted games-first priority + Phase 4 remainder, `MinimaxAfterStop`, bottom-up promotion without false shallow promotion, scripted lost-line repair, deviation round-trip & trim, and `AddGame_RejectsPassOnGameOverAndLeavesBookUnchangedOnLaterIllegalMove`.
+- [MainViewModelTests.cs](../Stello.Net/Stello.Net.Tests/MainViewModelTests.cs): adding finished and unfinished games, cancelling dialogs, too-short games, Evaluate Book, and Self-play with Stop Learning.
 
 ## Further reading
 

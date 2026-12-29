@@ -8,28 +8,28 @@ A move is legal when it flips at least one opponent disc: the new disc and anoth
 
 ## Data structures
 
-The rules exist twice, with identical results, because the search runs in Rust and the rest of Stello in C#:
+The rules exist twice, with identical results, because the search runs in C++20 and the rest of Stello in C#:
 
-- **In the Rust engine** (`Stello.Rust/stello-core`), the module `bits` works on raw bitboards and `Board` wraps it for the search. The endgame solver has its own move generator in `endgame::bits` (below and chapter 08); its flips are the ones every part of the Rust engine uses.
+- **In the C++20 engine** (`Stello.Cpp`), `stello::bits` delegates legal-move generation and flips directly to `stello::endgame::bits`, and `Board` wraps them for the search. At runtime, `Kernel<CpuTier>` dispatches across `Portable` (scalar + WASM `-msimd128`), `V3` (AVX2 + BMI2), and `V4` (256-bit EVEX + GFNI, zero-ZMM) implementations.
 - **In C#** (`Stello.Engine`), the internal static class `Bitboards` works on raw bitboards and `Board` wraps it for the apps, the game record, the opening book and the tools.
 
-| Constant (Rust / C#) | Value | Squares |
+| Constant (C# / C++) | Value | Squares |
 |---|---|---|
-| `NOT_COLUMN_A` / `NotColumnA` | `0xFEFE_FEFE_FEFE_FEFE` | all except column a |
-| `NOT_COLUMN_H` / `NotColumnH` | `0x7F7F_7F7F_7F7F_7F7F` | all except column h |
-| `INNER_COLUMNS` / `InnerColumns` | `0x7E7E_7E7E_7E7E_7E7E` | columns b–g |
-| `INNER_ROWS` / `InnerRows` | `0x00FF_FFFF_FFFF_FF00` | rows 2–7 |
-| `INNER` / `Inner` | `INNER_COLUMNS & INNER_ROWS` | b2–g7 |
+| `NotColumnA` / `detail::NOT_COLUMN_A` | `0xFEFE_FEFE_FEFE_FEFE` | all except column a |
+| `NotColumnH` / `detail::NOT_COLUMN_H` | `0x7F7F_7F7F_7F7F_7F7F` | all except column h |
+| `InnerColumns` (C#; literal `0x7e7e...` in C++) | `0x7E7E_7E7E_7E7E_7E7E` | columns b–g |
+| `InnerRows` (C#) | `0x00FF_FFFF_FFFF_FF00` | rows 2–7 |
+| `Inner` (C#) | `InnerColumns & InnerRows` | b2–g7 |
 
-| Function (Rust / C#) | Returns |
+| Function (C++20 / C#) | Returns |
 |---|---|
-| `bits::legal_moves(own, opponent)` / `Bitboards.LegalMoves` | A bitboard of all legal moves for `own` |
-| `bits::flips(own, opponent, square)` / `Bitboards.Flips` | A bitboard of the discs flipped by a move on `square`; 0 if none. The Rust function is `endgame::bits::flips` |
-| `bits::potential_mobility(own, opponent)` / `Bitboards.PotentialMobility` | The number of (empty square, direction) pairs next to an opponent disc. Only the frozen baseline in `Stello.Engine.V1` uses it; the Rust copy exists for the parity tests (the move ordering counts potential mobility with `endgame::bits::potential_mobility`, chapter 05) |
+| `stello::bits::legal_moves(own, opponent)` / `Bitboards.LegalMoves` | A bitboard of all legal moves for `own` (C++ forwards to `endgame::bits::legal_moves`) |
+| `stello::bits::flips(own, opponent, square)` / `Bitboards.Flips` | A bitboard of the discs flipped by a move on `square`; 0 if none |
+| `stello::bits::potential_mobility(own, opponent)` / `Bitboards.PotentialMobility` | Legacy (empty square, direction) count used by `Stello.Engine.V1` and parity tests (search ordering uses `endgame::bits::potential_mobility`, chapter 05) |
 | `Board::legal_moves(player)`, `has_legal_move`, `is_legal` / `Board.LegalMoves`, `HasLegalMove`, `IsLegal` | The same for a `Board` and a `Player` |
 | `Board::flips(player, square)` / `Board.Flips` | 0 if the square is occupied, otherwise the flips |
-| `Board::play(player, square)` / `Board.Play` | The new board; `None` in Rust, an exception in C#, if the move flips nothing |
-| `Board::play_flips(player, square, flips)` | The new board with flips the caller already has; the search's way to play a move |
+| `Board::play(player, square)` / `Board.Play` | The new board; `std::nullopt` (`std::optional<Board>`) in C++, an exception in C#, if the move flips nothing |
+| `Board::play_flips(player, square, flips)` / `play_unchecked` | The new board with flips the caller already has; the search's way to play a move |
 | `Board::is_game_over()` / `Board.IsGameOver` | True when neither player has a legal move |
 
 The directions and their shifts are explained in [chapter 02](02-board-and-squares.md#bits-and-directions).
@@ -66,39 +66,42 @@ This picture shows direction "right" for Black in the start position:
 
 Doing the same to the left finds c4 (d4 is white, left of the black e4), downwards finds e6 and upwards finds d3: together the four legal moves of the start position.
 
-The code for all eight directions, from [bits.rs](../Stello.Rust/stello-core/src/bits.rs) (C#'s [Bitboards.cs](../Stello.Net/Stello.Engine/Bitboards.cs) is the same, line for line):
+C#'s [Bitboards.cs](../Stello.Net/Stello.Engine/Bitboards.cs) implements the 6-step Dumb7Fill directly:
 
-```rust
-pub fn legal_moves(own: u64, opponent: u64) -> u64 {
-    let empty = !(own | opponent);
-    let horizontal = opponent & INNER_COLUMNS;
-    let vertical = opponent & INNER_ROWS;
-    let diagonal = opponent & INNER;
-
-    let moves = scan_left(own, horizontal, 1)
-        | scan_right(own, horizontal, 1)
-        | scan_left(own, vertical, 8)
-        | scan_right(own, vertical, 8)
-        | scan_left(own, diagonal, 7)
-        | scan_right(own, diagonal, 7)
-        | scan_left(own, diagonal, 9)
-        | scan_right(own, diagonal, 9);
-
-    moves & empty
+```csharp
+public static ulong LegalMoves(ulong own, ulong opponent)
+{
+    ulong empty = ~(own | opponent);
+    ulong horizontal = opponent & InnerColumns;
+    ulong vertical = opponent & InnerRows;
+    ulong diagonal = opponent & Inner;
+    ulong moves = ScanLeft(own, horizontal, 1) | ScanRight(own, horizontal, 1)
+        | ScanLeft(own, vertical, 8) | ScanRight(own, vertical, 8)
+        | ScanLeft(own, diagonal, 7) | ScanRight(own, diagonal, 7)
+        | ScanLeft(own, diagonal, 9) | ScanRight(own, diagonal, 9);
+    return moves & empty;
 }
 
-fn scan_left(own: u64, mask: u64, shift: u32) -> u64 {
-    let mut run = mask & (own << shift);
+private static ulong ScanLeft(ulong own, ulong mask, int shift)
+{
+    ulong run = mask & (own << shift);
     run |= mask & (run << shift);
     run |= mask & (run << shift);
     run |= mask & (run << shift);
     run |= mask & (run << shift);
     run |= mask & (run << shift);
-    run << shift
+    return run << shift;
 }
 ```
 
-`scan_right` is the same with `>>`. "Left" in the name means the shift direction (`<<`, towards h8), not the direction on the board. The midgame search and the solver's shallowest nodes (`solve_shallow`, chapter 08) use this function; the rest of the solver uses its own (see the design notes).
+`ScanRight` is the same with `>>`. "Left" in the name means the shift direction (`<<`, towards h8), not the direction on the board.
+
+In the **C++20 engine** (`Stello.Cpp`), there is no 6-step Dumb7Fill. Instead, `stello::bits::legal_moves` calls `endgame::bits::legal_moves`, and `Kernel<CpuTier>` picks the fastest backend at runtime:
+
+- **Portable scalar** ([endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp)): 4-step Kogge-Stone / pair-doubling (`pre = m_o & (m_o << s)`, then two `<< 2s` doublings, following Egaroucid's `calc_legal`).
+- **WASM `-msimd128`** ([endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp)): 128-bit SIMD computing opposite directions simultaneously using a byte-reversed upper lane (`wasm_i8x16_shuffle`), carry-add trick for `±1`, and pair-doubling for `±8, ±7, ±9`.
+- **V3 AVX2** ([endgame/bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp)): `legal_moves_avx2` evaluates all 4 axes × 2 directions in parallel in 256-bit `ymm` (`_mm256_sllv_epi64` / `_mm256_srlv_epi64`), alongside `dual_legal_moves_avx2` and fused `legal_and_potential_avx2`.
+- **V4 256-bit EVEX zero-ZMM** ([endgame/bits_avx512.hpp](../Stello.Cpp/src/endgame/bits_avx512.hpp)): `legal_moves_avx512` and `legal_and_potential_avx512` fuse `or + and` via `_mm256_ternarylogic_epi64(..., 0xf8)` (`vpternlogq`) with `zmm = 0`.
 
 ### Flips: walking the lines
 
@@ -129,37 +132,18 @@ In this example Black plays d6 and flips in three directions; the fourth line is
 
 ![Two boards. Left: Black to play d6; red arrows show the closed lines up to d3, up-right to f4 and right to f6, and a dashed arrow shows the open line up-left over c5 to the empty b4. Right: the board after the move with d4, d5, e5 and e6 flipped.](images/flips-example.svg)
 
-### Flips with ray masks: the engine
+### Flips with ray masks and SIMD: the engine
 
-The Rust engine finds the same discs without walking, in [endgame/bits.rs](../Stello.Rust/stello-core/src/endgame/bits.rs) (from Egaroucid; `bits::flips` calls it). A table `RAYS` holds, for each square and direction, the squares from the next one to the edge of the board. On each ray the first square that is not an opponent disc is the *outflank* square; if it holds an own disc, every square of the ray before it is flipped.
+The C++20 engine finds the same discs without walking, in [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp) (portable scalar & WASM `simd128`), [endgame/bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp) (`V3`), and [endgame/bits_avx512.hpp](../Stello.Cpp/src/endgame/bits_avx512.hpp) (`V4`):
 
-- **Rays towards higher bit numbers** (directions 0–3): the outflank square is the lowest set bit of `ray & !opponent`, isolated with `x & -x`; the flipped discs are `(outflank - 1) & ray`.
-- **Rays towards lower bit numbers** (directions 4–7): the outflank square is the highest set bit, found without a branch as `top = 1 << 63 >> lzcnt(x | 1)`. If every square of the ray holds an opponent disc, the `| 1` makes `top` square a1, which can then only be on the ray as an opponent disc, so nothing is flipped. A mask of all ones or all zeros (from `top & ray & own != 0`) keeps or drops `ray & (-top << 1)`, the squares above `top`.
+- **Portable scalar (`endgame::bits::flips`):** A table `RAYS` holds, for each square and direction, the squares from the next one to the edge of the board. On each ray the first square that is not an opponent disc is the *outflank* square; if it holds an own disc, every square of the ray before it is flipped. Uses `std::countl_zero` and `0ULL - outflank`, with `#pragma clang loop vectorize(disable)` so Clang emits tight scalar code rather than mis-vectorizing via SLP:
+  - **Rays towards higher bit numbers** (directions 0–3): isolate lowest set bit of `ray & ~opponent` with `x & -x`; flipped discs are `(outflank - 1) & ray`.
+  - **Rays towards lower bit numbers** (directions 4–7): highest set bit without a branch as `top = 0x8000000000000000ULL >> std::countl_zero((ray & ~opponent) | 1)`, masked by `0ULL - static_cast<uint64_t>((top & ray & own) != 0)`.
+- **WASM `-msimd128`:** computes the 4 upper rays in two 128-bit pairs (`UPPER_RAYS_128`, `wasm_i64x2_add(..., -1)` blsmsk idiom) and the 4 lower rays scalar.
+- **V3 AVX2 (`flips_avx2` → `flips_avx2_v128_smartclr`):** evaluates all 8 rays in 256-bit `ymm` registers using `LR_MASK[square].lower` / `.upper` (`zmm = 0`).
+- **V4 256-bit EVEX zero-ZMM (`flips_avx512cd`):** uses `_mm256_lzcnt_epi64`, `_mm256_ternarylogic_epi64`, and `_mm256_mask_ternarylogic_epi64` (`zmm = 0`; `flips_avx512_gfni` also exists for tests/microbenchmarks, while `flips_avx512cd` is dispatched as faster on Zen 4).
 
-```rust
-pub fn flips(own: u64, opponent: u64, square: u32) -> u64 {
-    let mut flipped = 0;
-    let not_opponent = !opponent;
-    let rays = &RAYS[square as usize];
-    for &ray in &rays[..4] {
-        let mut outflank = ray & not_opponent;
-        outflank &= outflank.wrapping_neg();
-        if outflank & own != 0 {
-            flipped |= outflank.wrapping_sub(1) & ray;
-        }
-    }
-
-    for &ray in &rays[4..] {
-        let top = 0x8000_0000_0000_0000u64 >> (ray & not_opponent | 1).leading_zeros();
-        let outflanked = 0u64.wrapping_sub((top & ray & own != 0) as u64);
-        flipped |= ray & (top.wrapping_neg() << 1) & outflanked;
-    }
-
-    flipped
-}
-```
-
-No loop walks along a line, and the four downward rays have no branch that the processor could mispredict. Both ways give the same flips on every square of every position the tests try.
+All backends produce the exact same flip bitboard on every square of every position the tests try.
 
 ### Playing a move
 
@@ -171,7 +155,7 @@ flowchart TD
     Empty -- "no" --> Zero["flips = 0"]
     Empty -- "yes" --> Flips["flips = flips(own, opponent, square)"]
     Flips --> Any{"flips = 0?"}
-    Zero --> Throw["Not a legal move:<br/>None (Rust), an exception (C#)"]
+    Zero --> Throw["Not a legal move:<br/>std::nullopt (C++), an exception (C#)"]
     Any -- "yes" --> Throw
     Any -- "no" --> New["Own discs |= flips and the square<br/>Opponent discs &= ~flips"]
     New --> Return["Return the new Board"]
@@ -204,42 +188,28 @@ These are the values in [PerftTests.cs](../Stello.Net/Stello.Engine.Tests/PerftT
 
 ## Design notes
 
-- **Two move generators, tested against each other.** The C++ version had many hand-optimised variants of move generation and move making (for the search, the endgame, the evaluation). The Rust engine has two move generators and one flip function:
-  - `bits::legal_moves`, described in this chapter, used by `Board`, the midgame search and the solver's shallowest nodes (`solve_shallow`, at most 6 empty squares);
-  - `endgame::bits::legal_moves`, used by the rest of the endgame solver, where speed matters most. It follows Egaroucid's `calc_legal`: after the start $r_1$ and one single step, two steps double the run with a precomputed pair mask ($p = m \land (m \ll s)$, then $r \mathrel{|}= p \land (r \ll 2s)$), so four steps instead of six cover a line;
-  - `endgame::bits::flips`, the ray-mask flips above, for every move the engine plays.
-
-  C# has the same pair for the frozen 2.0 search (`Bitboards` in `Stello.Engine`, `EndgameBits` in `Stello.Engine.V2`); the apps and the book only need `Bitboards`. All of them give the same legal moves and flips (see the tests).
-- **All moves at once, flips one move at a time.** Move generation is needed at every node and for mobility in the evaluation, so it is done without branches for all squares together. Flips are only needed for the move being played: a short loop per direction is enough in the apps, and the engine uses the ray masks, which are faster.
-- **Fill technique and Edax lineage.** The six repeated shift-and-mask steps (`ScanLeft`/`ScanRight`) implement the broadword parallel prefix "fill" algorithm (Dumb7Fill) popularized by Richard Delorme's [Edax Reversi](https://github.com/abulmo/edax-reversi) (`board.c`, lines 750–760) and documented on the [Othello page of the Chess Programming Wiki](https://www.chessprogramming.org/Othello). SIMD variants exist; they are candidates for later performance work, not needed for correctness.
-- **Legality through flips.** `Board.Play` refuses an illegal move (C# throws, Rust returns `None`), so callers cannot corrupt a position by mistake. The search, which only plays generated moves, computes the flips itself and plays them with `Board::play_flips` or directly on the two bitboards.
+- **One unified engine generator with tri-tier SIMD dispatch.** Unlike Stello 3.x's split between `bits::legal_moves` and `endgame::bits::legal_moves`, C++20 routes `stello::bits::legal_moves` straight to `endgame::bits::legal_moves`, and `Kernel<CpuTier>` dispatches across `Portable` (scalar / WASM `-msimd128`), `V3` (AVX2 + BMI2), and `V4` (256-bit EVEX + GFNI, zero-ZMM). All tiers and C#'s `Bitboards` produce identical legal moves and flips.
+- **All moves at once, flips one move at a time.** Move generation is needed at every node and for mobility in the evaluation, so it is done without branches for all squares together. Flips are only needed for the move being played: a short loop per direction is enough in the apps, and the engine uses branchless ray masks or parallel SIMD rays.
+- **Fill technique and Edax lineage.** C#'s six repeated shift-and-mask steps (`ScanLeft`/`ScanRight`) implement the broadword parallel prefix "fill" algorithm (Dumb7Fill) popularized by Richard Delorme's [Edax Reversi](https://github.com/abulmo/edax-reversi) (`board.c`, lines 750–760). In Stello 6.0–7.0, WASM `-msimd128`, AVX2 (`V3`), and zero-ZMM EVEX (`V4`) SIMD move and flip generators are implemented and shipped.
+- **Legality through flips.** `Board.Play` refuses an illegal move (C# throws, C++ returns `std::nullopt`), so callers cannot corrupt a position by mistake. The search, which only plays generated moves, computes the flips itself and plays them with `Board::play_flips` or directly on the two bitboards.
 
 ## Where in the code
 
 | File | Main members |
 |---|---|
-| [bits.rs](../Stello.Rust/stello-core/src/bits.rs) | `legal_moves`, `scan_left`, `scan_right`, `flips` (calls the endgame's), `potential_mobility`, the masks |
-| [board.rs](../Stello.Rust/stello-core/src/board.rs) | `Board`: `legal_moves`, `has_legal_move`, `is_legal`, `flips`, `play`, `play_flips`, `play_unchecked`, `is_game_over`; `perft` |
-| [endgame/bits.rs](../Stello.Rust/stello-core/src/endgame/bits.rs) | The solver's `legal_moves` and the engine's `flips` (from Egaroucid), `RAYS` (`create_rays`) |
-| C#: [Bitboards.cs](../Stello.Net/Stello.Engine/Bitboards.cs) | `LegalMoves`, `ScanLeft`, `ScanRight`, `Flips`, `RayLeft`, `RayRight`, `PotentialMobility`, for the apps, the book and the tools |
-| C#: [Board.cs](../Stello.Net/Stello.Engine/Board.cs) | `LegalMoves`, `HasLegalMove`, `IsLegal`, `Flips`, `Play`, `IsGameOver` |
-| C# 2.0 (frozen): [Endgame/EndgameBits.cs](../Stello.Net/Stello.Engine.V2/Endgame/EndgameBits.cs) | The 2.0 solver's `LegalMoves` and `Flips` |
+| [core/bits.hpp](../Stello.Cpp/src/core/bits.hpp), [core/board.hpp](../Stello.Cpp/src/core/board.hpp), [core/board.cpp](../Stello.Cpp/src/core/board.cpp) | `stello::bits` (delegating to `endgame::bits`), `Board` (`legal_moves`, `has_legal_move`, `is_legal`, `flips`, `play`, `play_flips`, `play_unchecked`, `is_game_over`), `perft` |
+| [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp), [endgame/bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp), [endgame/bits_avx512.hpp](../Stello.Cpp/src/endgame/bits_avx512.hpp) | Portable scalar & WASM `simd128` move/flip generators, `V3` AVX2 (`legal_moves_avx2`, `dual_legal_moves_avx2`, `legal_and_potential_avx2`, `flips_avx2_v128_smartclr`), `V4` 256-bit EVEX zero-ZMM (`legal_moves_avx512`, `legal_and_potential_avx512`, `flips_avx512cd`) |
+| [search/kernel.hpp](../Stello.Cpp/src/search/kernel.hpp), [search_portable.cpp](../Stello.Cpp/src/search/search_portable.cpp), [search_v3.cpp](../Stello.Cpp/src/search/search_v3.cpp), [search_v4.cpp](../Stello.Cpp/src/search/search_v4.cpp) | Tri-tier `Kernel<CpuTier>` dispatch connecting move generation and flips into search |
+| C#: [Bitboards.cs](../Stello.Net/Stello.Engine/Bitboards.cs), [Board.cs](../Stello.Net/Stello.Engine/Board.cs) | `LegalMoves` (Dumb7Fill), `Flips`, `PotentialMobility`, `Board.Play`, for the apps, the book and the tools |
+| Preserved: [Stello.Rust/stello-core/src/bits.rs](../Stello.Rust/stello-core/src/bits.rs), [Stello.Engine.V2/Endgame/EndgameBits.cs](../Stello.Net/Stello.Engine.V2/Endgame/EndgameBits.cs) | Preserved Rust 3.1 and frozen C# 2.0 equivalents |
 
 ## Tests
 
-- [BoardTests.cs](../Stello.Net/Stello.Engine.Tests/BoardTests.cs):
-  - the four legal moves of each colour in the start position;
-  - flips in all eight directions at once, and the longest possible line (six discs);
-  - only closed lines are flipped;
-  - no wrap-around at the edges (four cases);
-  - an illegal move throws;
-  - pass, full board and wipe-out.
+- [BoardTests.cs](../Stello.Net/Stello.Engine.Tests/BoardTests.cs): legal moves of the start position, 8-direction flips, longest line, no wrap-around, illegal move throws, pass, full board and wipe-out.
 - [PerftTests.cs](../Stello.Net/Stello.Engine.Tests/PerftTests.cs): perft to depth 8.
-- [EndgameBitsTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameBitsTests.cs): the frozen 2.0 solver's `EndgameBits` give the same legal moves and flips as `Bitboards` in 300 random positions.
-- [tests/parity.rs](../Stello.Rust/stello-core/tests/parity.rs), against fixtures that `Stello.Benchmark parity-data` writes from the C# code ([tests/data](../Stello.Rust/stello-core/tests/data)):
-  - `positions_match_stello_2`: on 6,214 positions from random games, edge cases, positions with a pass and finished games, both Rust move generators and `Board::legal_moves` give C#'s legal moves for both sides; for every legal move (over 30,000) `bits::flips`, `endgame::bits::flips`, `Board::flips` and `Board::play` give C#'s result; every other empty square flips nothing and cannot be played; game over is the same;
-  - `perft_matches_stello_2`: perft 1–8 from the start position, and perft 5 from 14 other positions, as counted by C#.
-- [board.rs](../Stello.Rust/stello-core/src/board.rs) (unit tests): the start position as text, legal and illegal moves.
+- [EndgameBitsTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameBitsTests.cs): frozen 2.0 `EndgameBits` parity with `Bitboards` in 300 random positions.
+- [parity_tests.cpp](../Stello.Cpp/tests/parity_tests.cpp): `board_unit`, `endgame_bits_and_symmetry_unit`, `parity_positions_auto_and_portable`, and `parity_perft` (perft 1–8 and 14 extra positions).
+- [bits_avx2_tests.cpp](../Stello.Cpp/tests/bits_avx2_tests.cpp) & [bits_avx512_tests.cpp](../Stello.Cpp/tests/bits_avx512_tests.cpp): exact parity of `V3` AVX2 and `V4` 256-bit EVEX generators, `stability_and_bit_utils_exact_parity`, and `simul_last_flip_exact_parity`.
 
 ## Further reading
 

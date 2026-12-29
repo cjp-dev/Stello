@@ -1,24 +1,24 @@
-# 18 – The Egaroucid port
+# 03 – The Egaroucid port
 
 [Back to the index](README.md)
 
 ## In short
 
-[Egaroucid](https://github.com/Nyanyan/Egaroucid) is a very strong open-source Othello program by Takuto Yamana. Its engine (version 7.9) has been ported to C# as the project [Egaroucid.Engine](../Stello.Net/Egaroucid.Engine): board, pattern evaluation, midgame search, endgame search, time management and opening book lookup.
+[Egaroucid](https://github.com/Nyanyan/Egaroucid) is a very strong open-source Othello program by Takuto Yamana. Its engine (version 7.9) has been ported to C# as the project [Egaroucid.Engine](../../Stello.Net/Egaroucid.Engine): board, pattern evaluation, midgame search, endgame search, time management and opening book lookup.
 
-- **Why:** to compare Stello with a much stronger engine one part at a time (evaluation, midgame search, endgame), and to play matches between the two. What was learnt became the basis for Stello 2.0, and Stello 2.0's endgame solver is adapted from the port ([chapter 08](08-endgame-solver.md)).
+- **Why:** to compare Stello with a much stronger engine one part at a time (evaluation, midgame search, endgame), and to play matches between the two. What was learnt became the basis for Stello 2.0, and Stello 2.0's endgame solver is adapted from the port ([chapter 08](../08-endgame-solver.md)).
 - **Exact:** on 1 thread the port gives the same evaluations, moves, values, depths and **node counts** as the C++ original. A C++ reference harness and test fixtures prove it.
-- **Where it runs:** in the tools and tests only ([Stello.Benchmark](../Stello.Net/tools/Stello.Benchmark), [Stello.Trainer](../Stello.Net/tools/Stello.Trainer) and [Egaroucid.Engine.Tests](../Stello.Net/Egaroucid.Engine.Tests)). The WPF and web apps use Stello's own engine.
+- **Where it runs:** in the tools and tests only ([Stello.Benchmark](../../Stello.Net/tools/Stello.Benchmark), [Stello.Trainer](../../Stello.Net/tools/Stello.Trainer) and [Egaroucid.Engine.Tests](../../Stello.Net/Egaroucid.Engine.Tests)). The WPF and web apps use Stello's own engine.
 
-The port was built in October 2026, before the work on Stello 2.0 began. This chapter explains how it is built, how it was proven exact, and how to run it. [Chapter 19](19-stello-1-against-egaroucid.md) gives what the comparison with Stello 1 found, [chapter 16](16-the-goal-and-the-plan.md) the plan that came of it, and [chapter 24](24-results-and-what-comes-next.md) how the final Stello 2.0 does against the port. The working documents are [egaroucid-port-plan.md](../Plans/egaroucid-port-plan.md) and [egaroucid-port-findings.md](../Plans/egaroucid-port-findings.md).
+The port was built in October 2026, before the work on Stello 2.0 began. This chapter explains how it is built, how it was proven exact, and how to run it. [Chapter 04](04-stello-1-against-egaroucid.md) gives what the comparison with Stello 1 found, [chapter 01](01-the-goal-and-the-plan.md) the plan that came of it, and [chapter 09](09-results-and-what-comes-next.md) how the final Stello 2.0 does against the port. The working documents are [egaroucid-port-plan.md](../../Plans/egaroucid-port-plan.md) and [egaroucid-port-findings.md](../../Plans/egaroucid-port-findings.md).
 
 ## Licence
 
-- **Stello is GPL-3.0-only** since the port (see [LICENSE](../LICENSE)). Egaroucid is © Takuto Yamana, **GPL-3.0-or-later**, so Stello uses it under GPL version 3.
+- **Stello is GPL-3.0-only** since the port (see [LICENSE](../../LICENSE)). Egaroucid is © Takuto Yamana, **GPL-3.0-or-later**, so Stello uses it under GPL version 3.
 - **Every ported file** starts with `// SPDX-License-Identifier: GPL-3.0-only` and names its C++ original: "Ported from Egaroucid src/engine/…, © Takuto Yamana, GPL-3.0-or-later".
 - **Egaroucid's source and resources are not in git.** The source goes in `Egaroucid-main/` in the repository root, which is git-ignored.
-- **The training data is not in git either.** Its terms allow its use but forbid redistribution. It lives in the git-ignored folder `Traning data/`. It was first used to measure evaluations, and later to train Stello 2.0's ([chapter 20](20-phases-0-2-the-evaluation.md)).
-- The credits are in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) and [the references](33-references.md#18-the-egaroucid-port-19-stello-1-against-egaroucid).
+- **The training data is not in git either.** Its terms allow its use but forbid redistribution. It lives in the git-ignored folder `Traning data/`. It was first used to measure evaluations, and later to train Stello 2.0's ([chapter 05](05-phases-0-2-the-evaluation.md)).
+- The credits are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) and [the references](../18-references.md#evolution-0304-the-egaroucid-port-and-stello-1-against-egaroucid).
 
 The resources the port reads, from `Egaroucid-main/bin/resources`:
 
@@ -31,7 +31,7 @@ The resources the port reads, from `Egaroucid-main/bin/resources`:
 
 ## How Egaroucid finds a move
 
-The driver is `Ai` ([Ai.cs](../Stello.Net/Egaroucid.Engine/Ai.cs)), a port of `ai.hpp`. It follows the C++ chain `ai` → `ai_common` → `tree_search_legal` → `iterative_deepening_search`.
+The driver is `Ai` ([Ai.cs](../../Stello.Net/Egaroucid.Engine/Ai.cs)), a port of `ai.hpp`. It follows the C++ chain `ai` → `ai_common` → `tree_search_legal` → `iterative_deepening_search`.
 
 ```mermaid
 flowchart TD
@@ -60,7 +60,7 @@ flowchart TD
 
 ### Levels
 
-A level from 0 to 60 (`level.hpp`, [Level.cs](../Stello.Net/Egaroucid.Engine/Level.cs)) gives:
+A level from 0 to 60 (`level.hpp`, [Level.cs](../../Stello.Net/Egaroucid.Engine/Level.cs)) gives:
 - a midgame depth and a selectivity;
 - from how many empty squares the level solves the endgame, and at which selectivity.
 
@@ -68,7 +68,7 @@ Level 60 solves the endgame exactly. The parity tests use levels 1, 5, 11, 15 an
 
 ### Multi-ProbCut
 
-Multi-ProbCut ([MultiProbCut.cs](../Stello.Net/Egaroucid.Engine/MultiProbCut.cs)) is Egaroucid's selective search, used from depth 3:
+Multi-ProbCut ([MultiProbCut.cs](../../Stello.Net/Egaroucid.Engine/MultiProbCut.cs)) is Egaroucid's selective search, used from depth 3:
 - A shallow search, at about half the depth (a third in the endgame), predicts the result of the deep one.
 - If the prediction is far enough outside the window, the deep search is skipped.
 - "Far enough" comes from a fitted error: a cubic of the number of discs and both depths, `mpc_error[7][65][61][61]`.
@@ -84,8 +84,8 @@ Multi-ProbCut ([MultiProbCut.cs](../Stello.Net/Egaroucid.Engine/MultiProbCut.cs)
 
 | Empty squares | Search | File |
 |---|---|---|
-| More than 13 | the midgame code with the main transposition table, ETC and Multi-ProbCut | [MidSearch.cs](../Stello.Net/Egaroucid.Engine/MidSearch.cs) |
-| 11–13 | null-window search with a small local table (1,024 slots per number of empty squares); ordering by mobility (corners double) × 40 + the move-ordering evaluation × 12 | [EndSearch.cs](../Stello.Net/Egaroucid.Engine/EndSearch.cs) |
+| More than 13 | the midgame code with the main transposition table, ETC and Multi-ProbCut | [MidSearch.cs](../../Stello.Net/Egaroucid.Engine/MidSearch.cs) |
+| 11–13 | null-window search with a small local table (1,024 slots per number of empty squares); ordering by mobility (corners double) × 40 + the move-ordering evaluation × 12 | [EndSearch.cs](../../Stello.Net/Egaroucid.Engine/EndSearch.cs) |
 | 7–10 | local table; ordering by quadrant parity and mobility | EndSearch.cs |
 | 5–6 | squares alone in their region first, no other ordering | EndSearch.cs |
 | 1–4 | special code (`last4` … `last1`), which checks neighbours before computing flips | EndSearch.cs |
@@ -94,7 +94,7 @@ A stability cutoff runs in every endgame node: if the stable discs already decid
 
 ### The opening book
 
-[Book.cs](../Stello.Net/Egaroucid.Engine/Book.cs) reads `book.egbk3` (`"DICUORAGE"`, version 3, then 25-byte records).
+[Book.cs](../../Stello.Net/Egaroucid.Engine/Book.cs) reads `book.egbk3` (`"DICUORAGE"`, version 3, then 25-byte records).
 - **Each position is stored in its canonical orientation**, the smallest of the 8 symmetries, with its value in discs and the level it was searched at.
 - **Choosing a move** (`get_random`): among the children in the book, the best one, drawn at random if several are equal (accuracy 0). Higher accuracies allow worse moves.
 - **Leaving the book:** with accuracy 0, the moves that are not in the book get a null-window search against the best book value, and a full search if one of them beats it.
@@ -112,26 +112,26 @@ In time mode, selectivity is 100 % up to depth 13 and 74 % beyond. Each iteratio
 
 The C# files follow Egaroucid's names, so the two can be read side by side. The C# namespace is `Stello.Egaroucid`, and every type is internal: only the tests, the benchmark tool and the trainer see them.
 
-| C++ (`src/engine`) | C# ([Egaroucid.Engine](../Stello.Net/Egaroucid.Engine)) | Main types and members |
+| C++ (`src/engine`) | C# ([Egaroucid.Engine](../../Stello.Net/Egaroucid.Engine)) | Main types and members |
 |---|---|---|
-| `ai.hpp`, `time_management.hpp` | [Ai.cs](../Stello.Net/Egaroucid.Engine/Ai.cs) | `Search`, `SearchTimePerMove`, `SearchTimePerGame`, `AiCommon`, `TreeSearchLegal`, `IterativeDeepeningSearch`, `IterativeDeepeningSearchTimeLimit`, `CalcTimeLimitPly` |
-| `bit_generic.hpp` | [Bits.cs](../Stello.Net/Egaroucid.Engine/Bits.cs) | `Bits` |
-| `board.hpp` | [Board.cs](../Stello.Net/Egaroucid.Engine/Board.cs) | `Board` |
-| `book.hpp`, `util.hpp` | [Book.cs](../Stello.Net/Egaroucid.Engine/Book.cs) | `Book`, `BookValue` |
-| `clogsearch.hpp` | [ClogSearch.cs](../Stello.Net/Egaroucid.Engine/ClogSearch.cs) | `ClogSearch.FirstClogSearch` |
-| `common.hpp` | [Common.cs](../Stello.Net/Egaroucid.Engine/Common.cs) | `Common` |
-| — (new) | [EgaroucidResources.cs](../Stello.Net/Egaroucid.Engine/EgaroucidResources.cs) | `EgaroucidResources`: finds and loads the resource files once |
-| `endsearch_common.hpp`, `endsearch_last_generic.hpp`, `endsearch_nws_last_generic.hpp`, `endsearch_nws.hpp`, `stability_cutoff.hpp`, `last_flip_generic.hpp` | [EndSearch.cs](../Stello.Net/Egaroucid.Engine/EndSearch.cs) | `EndSearch` |
-| `evaluate_common.hpp`, `evaluate_generic.hpp` | [Evaluate.cs](../Stello.Net/Egaroucid.Engine/Evaluate.cs), [Patterns.cs](../Stello.Net/Egaroucid.Engine/Patterns.cs) | `Evaluate`, `EvalSearch` (the incremental features); `Coord`, `Patterns` |
-| `flip_generic.hpp`, `mobility_generic.hpp` | [Flip.cs](../Stello.Net/Egaroucid.Engine/Flip.cs) | `Flip`, `Flip.CalcLegal` (`calc_legal`) |
-| `hash.hpp` | [HashTables.cs](../Stello.Net/Egaroucid.Engine/HashTables.cs) | `HashTables` |
-| `level.hpp` | [Level.cs](../Stello.Net/Egaroucid.Engine/Level.cs) | `Level.GetLevel` |
-| `midsearch.hpp`, `midsearch_nws.hpp`, `transposition_cutoff.hpp` | [MidSearch.cs](../Stello.Net/Egaroucid.Engine/MidSearch.cs) | `MidSearch` |
-| `move_ordering.hpp` | [MoveOrdering.cs](../Stello.Net/Egaroucid.Engine/MoveOrdering.cs) | `MoveOrdering` |
-| `multi_probcut.hpp` | [MultiProbCut.cs](../Stello.Net/Egaroucid.Engine/MultiProbCut.cs) | `MultiProbCut` |
-| `search.hpp` | [Search.cs](../Stello.Net/Egaroucid.Engine/Search.cs) | `Search`, `SearchResult`, `SearchingFlag`, `SearchContext` |
-| `stability.hpp` | [Stability.cs](../Stello.Net/Egaroucid.Engine/Stability.cs) | `Stability` |
-| `transposition_table.hpp`, `endsearch_nws.hpp` (the local table) | [TranspositionTable.cs](../Stello.Net/Egaroucid.Engine/TranspositionTable.cs) | `TranspositionTable`, `LocalTranspositionTable` |
+| `ai.hpp`, `time_management.hpp` | [Ai.cs](../../Stello.Net/Egaroucid.Engine/Ai.cs) | `Search`, `SearchTimePerMove`, `SearchTimePerGame`, `AiCommon`, `TreeSearchLegal`, `IterativeDeepeningSearch`, `IterativeDeepeningSearchTimeLimit`, `CalcTimeLimitPly` |
+| `bit_generic.hpp` | [Bits.cs](../../Stello.Net/Egaroucid.Engine/Bits.cs) | `Bits` |
+| `board.hpp` | [Board.cs](../../Stello.Net/Egaroucid.Engine/Board.cs) | `Board` |
+| `book.hpp`, `util.hpp` | [Book.cs](../../Stello.Net/Egaroucid.Engine/Book.cs) | `Book`, `BookValue` |
+| `clogsearch.hpp` | [ClogSearch.cs](../../Stello.Net/Egaroucid.Engine/ClogSearch.cs) | `ClogSearch.FirstClogSearch` |
+| `common.hpp` | [Common.cs](../../Stello.Net/Egaroucid.Engine/Common.cs) | `Common` |
+| — (new) | [EgaroucidResources.cs](../../Stello.Net/Egaroucid.Engine/EgaroucidResources.cs) | `EgaroucidResources`: finds and loads the resource files once |
+| `endsearch_common.hpp`, `endsearch_last_generic.hpp`, `endsearch_nws_last_generic.hpp`, `endsearch_nws.hpp`, `stability_cutoff.hpp`, `last_flip_generic.hpp` | [EndSearch.cs](../../Stello.Net/Egaroucid.Engine/EndSearch.cs) | `EndSearch` |
+| `evaluate_common.hpp`, `evaluate_generic.hpp` | [Evaluate.cs](../../Stello.Net/Egaroucid.Engine/Evaluate.cs), [Patterns.cs](../../Stello.Net/Egaroucid.Engine/Patterns.cs) | `Evaluate`, `EvalSearch` (the incremental features); `Coord`, `Patterns` |
+| `flip_generic.hpp`, `mobility_generic.hpp` | [Flip.cs](../../Stello.Net/Egaroucid.Engine/Flip.cs) | `Flip`, `Flip.CalcLegal` (`calc_legal`) |
+| `hash.hpp` | [HashTables.cs](../../Stello.Net/Egaroucid.Engine/HashTables.cs) | `HashTables` |
+| `level.hpp` | [Level.cs](../../Stello.Net/Egaroucid.Engine/Level.cs) | `Level.GetLevel` |
+| `midsearch.hpp`, `midsearch_nws.hpp`, `transposition_cutoff.hpp` | [MidSearch.cs](../../Stello.Net/Egaroucid.Engine/MidSearch.cs) | `MidSearch` |
+| `move_ordering.hpp` | [MoveOrdering.cs](../../Stello.Net/Egaroucid.Engine/MoveOrdering.cs) | `MoveOrdering` |
+| `multi_probcut.hpp` | [MultiProbCut.cs](../../Stello.Net/Egaroucid.Engine/MultiProbCut.cs) | `MultiProbCut` |
+| `search.hpp` | [Search.cs](../../Stello.Net/Egaroucid.Engine/Search.cs) | `Search`, `SearchResult`, `SearchingFlag`, `SearchContext` |
+| `stability.hpp` | [Stability.cs](../../Stello.Net/Egaroucid.Engine/Stability.cs) | `Stability` |
+| `transposition_table.hpp`, `endsearch_nws.hpp` (the local table) | [TranspositionTable.cs](../../Stello.Net/Egaroucid.Engine/TranspositionTable.cs) | `TranspositionTable`, `LocalTranspositionTable` |
 
 **Not ported:**
 - the multi-threaded search: `ybwc.hpp`, `thread_pool.hpp`, `parallel.hpp` and the parallel clog search (the port's phase 6, postponed and not done);
@@ -146,7 +146,7 @@ The rule was: **the port must give the same result as the C++ code, node for nod
 
 ### The reference harness
 
-[tools/Egaroucid.Reference](../Stello.Net/tools/Egaroucid.Reference) builds the original C++ with plain g++ (about 35 s). See its [README](../Stello.Net/tools/Egaroucid.Reference/README.md).
+[tools/Egaroucid.Reference](../../Stello.Net/tools/Egaroucid.Reference) builds the original C++ with plain g++ (about 35 s). See its [README](../../Stello.Net/tools/Egaroucid.Reference/README.md).
 
 | File | What it does |
 |---|---|
@@ -162,7 +162,7 @@ The driver calls `ai` with `use_multi_thread = false`, and clears the transposit
 
 ### The fixtures
 
-The fixtures are small text files in [Egaroucid.Engine.Tests/Data/egaroucid](../Stello.Net/Egaroucid.Engine.Tests/Data/egaroucid). Two runs of `make-fixtures.sh` give identical files once times are left out of the logs.
+The fixtures are small text files in [Egaroucid.Engine.Tests/Data/egaroucid](../../Stello.Net/Egaroucid.Engine.Tests/Data/egaroucid). Two runs of `make-fixtures.sh` give identical files once times are left out of the logs.
 
 | Fixture | What it checks |
 |---|---|
@@ -222,7 +222,7 @@ None of these changes a result; the parity tests check that.
 | Time mode, always a move | can return no move if stopped early | a level-1 search gives the move |
 | Time per game | extra pondering with 38 or more empty squares and at least 2 s | left out (about 400 C++ lines) |
 
-**The match adapter** ([EgaroucidPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs)) also:
+**The match adapter** ([EgaroucidPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs)) also:
 - passes by itself, because of the pass quirk;
 - keeps the transposition table through a game, as Egaroucid's GUI does, and clears it before the next;
 - enables strict timing by default for matches; `time-strict=off` keeps the C++-parity timing, while direct parity tests leave strict timing off;
@@ -240,7 +240,7 @@ If they are not found, the tool stops with a message that says where to put them
 
 ### In the benchmark tool
 
-`engine=egaroucid` on a match side, or `--engine egaroucid` for a benchmark, chooses the port ([chapter 17](17-measuring-the-engine.md)):
+`engine=egaroucid` on a match side, or `--engine egaroucid` for a benchmark, chooses the port ([chapter 02](02-measuring-the-engine.md)):
 
 ```text
 dotnet run -c Release --project Stello.Net/tools/Stello.Benchmark -- <command> [options]
@@ -263,7 +263,7 @@ mid-bench --engine egaroucid --level 21
 | `time-strict=on|off` | include the book check and clog search in the move limit; on by default for matches |
 | `--mpc 74` … `--mpc 100` | `mid-bench` only: the selectivity of a fixed-depth search (100 = none, the default) |
 
-`eval-compare`, `make-exact` and `mid-quality` also use the port; [chapter 19](19-stello-1-against-egaroucid.md#reproducing-the-results) shows them. The trainer's `report` gives the port's error next to a trained Stello evaluation ([chapter 17](17-measuring-the-engine.md#the-trainers-measurements)).
+`eval-compare`, `make-exact` and `mid-quality` also use the port; [chapter 04](04-stello-1-against-egaroucid.md#reproducing-the-results) shows them. The trainer's `report` gives the port's error next to a trained Stello evaluation ([chapter 02](02-measuring-the-engine.md#the-trainers-measurements)).
 
 ### Tests
 
@@ -277,9 +277,9 @@ dotnet test Stello.Net/Egaroucid.Engine.Tests
 
 ## Status
 
-- **Done (phases 0–5):** licence, reference harness, foundations, single-threaded search, time management and book, and the comparison with Stello 1 ([chapter 19](19-stello-1-against-egaroucid.md)).
+- **Done (phases 0–5):** licence, reference harness, foundations, single-threaded search, time management and book, and the comparison with Stello 1 ([chapter 04](04-stello-1-against-egaroucid.md)).
 - **Single-threaded only.** The parallel paths throw `NotSupportedException`, and the transposition table has no locks.
-- **Phase 6 (YBWC multi-threading) was postponed** and has not been done. The work went on with Stello 2.0 ([chapter 16](16-the-goal-and-the-plan.md), [improve-stello-strength-plan.md](../Plans/improve-stello-strength-plan.md)), and every comparison since has been on 1 thread.
+- **Phase 6 (YBWC multi-threading) was postponed** and has not been done. The work went on with Stello 2.0 ([chapter 01](01-the-goal-and-the-plan.md), [improve-stello-strength-plan.md](../../Plans/improve-stello-strength-plan.md)), and every comparison since has been on 1 thread.
 
 Speed on 1 thread, from the findings ("Stello" is Stello 1, the engine of that time):
 
@@ -291,28 +291,28 @@ Speed on 1 thread, from the findings ("Stello" is Stello 1, the engine of that t
 | Loading the evaluation and hash numbers | 0.11 s | about 1.4 s (start-up incl. other tables) | — |
 | Loading the book (1,302,322 positions) | 0.22 s | — | — |
 
-The port is 1.45× slower than C++ in the endgame and 1.12× in the midgame, and solves FFO #40–49 13× faster than Stello 1. Stello 2.0's solver, adapted from the port, takes 47 s ([chapter 08](08-endgame-solver.md#the-ffo-positions)).
+The port is 1.45× slower than C++ in the endgame and 1.12× in the midgame, and solves FFO #40–49 13× faster than Stello 1. Stello 2.0's solver, adapted from the port, takes 47 s ([chapter 08](../08-endgame-solver.md#the-ffo-positions)).
 
 ## Where in the code
 
 | File | Main members |
 |---|---|
-| [Ai.cs](../Stello.Net/Egaroucid.Engine/Ai.cs) | `Search`, `SearchTimePerMove`, `SearchTimePerGame`, `AiCommon`, `TreeSearchLegal`, `IterativeDeepeningSearch` |
-| [Search.cs](../Stello.Net/Egaroucid.Engine/Search.cs) | `Search` (the search state), `SearchContext`, `SearchingFlag`, `SearchResult` |
-| [EgaroucidResources.cs](../Stello.Net/Egaroucid.Engine/EgaroucidResources.cs) | `FindDirectory`, `Load`, `EnvironmentVariable` |
-| [EgaroucidPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | `ChooseMove`, `ToEgaroucid`, `ToSquare`, `ToStello`, `ReverseBits` |
-| [BenchSearcher.cs](../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs) | `Create` (`--engine`, `--mpc`, `--level`) |
-| [reference.cpp](../Stello.Net/tools/Egaroucid.Reference/reference.cpp) | the C++ reference driver |
+| [Ai.cs](../../Stello.Net/Egaroucid.Engine/Ai.cs) | `Search`, `SearchTimePerMove`, `SearchTimePerGame`, `AiCommon`, `TreeSearchLegal`, `IterativeDeepeningSearch` |
+| [Search.cs](../../Stello.Net/Egaroucid.Engine/Search.cs) | `Search` (the search state), `SearchContext`, `SearchingFlag`, `SearchResult` |
+| [EgaroucidResources.cs](../../Stello.Net/Egaroucid.Engine/EgaroucidResources.cs) | `FindDirectory`, `Load`, `EnvironmentVariable` |
+| [EgaroucidPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | `ChooseMove`, `ToEgaroucid`, `ToSquare`, `ToStello`, `ReverseBits` |
+| [BenchSearcher.cs](../../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs) | `Create` (`--engine`, `--mpc`, `--level`) |
+| [reference.cpp](../../Stello.Net/tools/Egaroucid.Reference/reference.cpp) | the C++ reference driver |
 
 ## Tests
 
 | File | What it checks |
 |---|---|
-| [FoundationTests.cs](../Stello.Net/Egaroucid.Engine.Tests/FoundationTests.cs) | coordinates, perft, stability, features, hash codes and evaluations against the fixtures; incremental features against from-scratch ones |
-| [SearchParityTests.cs](../Stello.Net/Egaroucid.Engine.Tests/SearchParityTests.cs) | the Multi-ProbCut table, and the midgame (levels 1–21) and FFO (level 60) searches, node for node |
-| [BookAndTimeTests.cs](../Stello.Net/Egaroucid.Engine.Tests/BookAndTimeTests.cs) | book values, the book's choice at accuracy 0, the pass quirk, the time limits and stopping |
-| [MatchAdapterTests.cs](../Stello.Net/Egaroucid.Engine.Tests/MatchAdapterTests.cs) | the bit conversion along random games, side parsing, a match against Stello, Stello 1 playing whole games against Stello, repeatable book moves |
+| [FoundationTests.cs](../../Stello.Net/Egaroucid.Engine.Tests/FoundationTests.cs) | coordinates, perft, stability, features, hash codes and evaluations against the fixtures; incremental features against from-scratch ones |
+| [SearchParityTests.cs](../../Stello.Net/Egaroucid.Engine.Tests/SearchParityTests.cs) | the Multi-ProbCut table, and the midgame (levels 1–21) and FFO (level 60) searches, node for node |
+| [BookAndTimeTests.cs](../../Stello.Net/Egaroucid.Engine.Tests/BookAndTimeTests.cs) | book values, the book's choice at accuracy 0, the pass quirk, the time limits and stopping |
+| [MatchAdapterTests.cs](../../Stello.Net/Egaroucid.Engine.Tests/MatchAdapterTests.cs) | the bit conversion along random games, side parsing, a match against Stello, Stello 1 playing whole games against Stello, repeatable book moves |
 
 ---
 
-Previous: [17 Measuring the engine](17-measuring-the-engine.md) · Next: [19 Stello 1 against Egaroucid](19-stello-1-against-egaroucid.md)
+Previous: [02 Measuring the engine](02-measuring-the-engine.md) · Next: [04 Stello 1 against Egaroucid](04-stello-1-against-egaroucid.md)

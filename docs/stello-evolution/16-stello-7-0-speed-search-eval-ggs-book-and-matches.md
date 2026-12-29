@@ -1,15 +1,15 @@
-# 31 – Stello 7.0: speed, search, evaluation, GGS, book and matches
+# 16 – Stello 7.0: speed, search, evaluation, GGS, book and matches
 
 [Back to the index](README.md)
 
 > [!IMPORTANT]
-> **Release highlight.** **Stello 7.0** builds directly on Stello 6.0 ([chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)) with `SP01`–`SP05` search/speed/eval improvements, the `P5.1` linear evaluation, permanent AVX-512/AVX2 ISA containment (`stello_isa_containment`, `zmm = 0`), Windows `2 MiB` large memory pages on by default, **Stello GGS**, and the **`10,010`-position** Format `v3` opening book with deviation-aware learning. Across `38` final timed matches on `starts-v6.txt` without opening books, Stello 7.0 beats **Stello 6.0** directly at all six clocks (`+17` to `+32` Elo, `98.4–100.0 %` LOS), **Egaroucid `7.8.4`** (`+60` to `+285` Elo, `100.0 %` LOS), and **Edax AVX `4.5.7`** (`+2` to `+38` Elo), solves FFO `#40–59` faster than `Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, and `Egaroucid 8.0.0` at `32 MiB`, and establishes equal-clock baselines against the new FM and neural engines (`Edax FM 4.6`, `Kuroobi 0.1.0`, `neural-reversi 6.4.0`, and `Egaroucid 8.0.0`).
+> **Release highlight.** **Stello 7.0** builds directly on Stello 6.0 ([chapter 15](15-stello-6-0-bugs-speed-threads-search-eval-and-book.md)) with `SP01`–`SP05` search/speed/eval improvements, the `P5.1` linear evaluation, permanent AVX-512/AVX2 ISA containment (`stello_isa_containment`, `zmm = 0`), Windows `2 MiB` large memory pages on by default, **Stello GGS**, and the **`10,010`-position** Format `v3` opening book with deviation-aware learning. Across `38` final timed matches on `starts-v6.txt` without opening books, Stello 7.0 beats **Stello 6.0** directly at all six clocks (`+17` to `+32` Elo, `98.4–100.0 %` LOS), **Egaroucid `7.8.4`** (`+60` to `+285` Elo, `100.0 %` LOS), and **Edax AVX `4.5.7`** (`+2` to `+38` Elo), solves FFO `#40–59` faster than `Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, and `Egaroucid 8.0.0` at `32 MiB`, and establishes equal-clock baselines against the new FM and neural engines (`Edax FM 4.6`, `Kuroobi 0.1.0`, `neural-reversi 6.4.0`, and `Egaroucid 8.0.0`).
 
 ## In short
 
-Developed on branch `feature/stello-7.0` on Windows x64 (**AMD Ryzen 7 7800X3D**, 8 cores / 16 threads, Zen 4 + AVX-512VL + GFNI; logged in [making-stello-7-0-plan.md](../Plans/making-stello-7-0-plan.md) and [making-stello-7-0-findings.md](../Plans/making-stello-7-0-findings.md)):
+Developed on branch `feature/stello-7.0` on Windows x64 (**AMD Ryzen 7 7800X3D**, 8 cores / 16 threads, Zen 4 + AVX-512VL + GFNI; logged in [making-stello-7-0-plan.md](../../Plans/making-stello-7-0-plan.md) and [making-stello-7-0-findings.md](../../Plans/making-stello-7-0-findings.md)):
 
-- **Phases 0–5 (`P5.1` linear evaluation & `SP01`–`SP05`):** Preserved `stello-v6` (`A822E13B...`), adopted the `P5.1` linear `stello16` + 2D mobility evaluation ([stello-eval.bin](../Stello.Net/Book/stello-eval.bin), `9,154,938` B, SHA-256 `6840E3C0...`), and completed `SP01`–`SP05` speed, search, and clean-corpus provenance audits (deferring full clean-corpus FM/NNUE tracks to Stello 8.0).
+- **Phases 0–5 (`P5.1` linear evaluation & `SP01`–`SP05`):** Preserved `stello-v6` (`A822E13B...`), adopted the `P5.1` linear `stello16` + 2D mobility evaluation ([stello-eval.bin](../../Stello.Net/Book/stello-eval.bin), `9,154,938` B, SHA-256 `6840E3C0...`), and completed `SP01`–`SP05` speed, search, and clean-corpus provenance audits (deferring full clean-corpus FM/NNUE tracks to Stello 8.0).
 - **Stello GGS:** Added the standalone `Stello.Ggs` / `Stello.Ggs.App` client connecting Stello to the Generic Game Server with match clocks, GGF archiving, new-game hold, deviation-aware post-game learning, dark sidebar UI, players/saved opponents, challenge window & decline formulas, adjourn/resign/resume, chat, results & rating/evaluation graphs, tournaments, and console filter/search/copy/save/commands.
 - **Permanent ISA-containment fix (`zmm = 0`):** Fixed three linker/LTCG AVX-512/AVX2 leak mechanisms across Clang `lld-link`/`ld.lld` and MSVC `/LTCG` (split `stello_core_base`/`stello_core_isa` objects and per-target `/GL`) and added CTest targets `stello_isa_checker` and `stello_isa_containment`.
 - **Phase 6 — Format `v3` book & `10,010`-position `v7` master:** Added `BookDeviation` (`text format 3` / `STBK v3`, `EngineVersion = 7`), replaced legacy `addedOnly` learning with bottom-up deviation-aware learning (`MaxGamePly = 36, MaxPliesAfterBookExit = 10`), added offline `fill --bridges` (`10` verified bridges), and rebuilt the `10,010`-position master book (`234,645` B raw, `0` unsupported proofs).
@@ -30,11 +30,11 @@ An audit found that shipped `v6.0` (`stello_engine_v6.dll`) leaked AVX-512 EVEX 
 
 1. Split `stello_core` into `stello_core_base` and `stello_core_isa` (`OBJECT` libraries) so baseline `.obj` files always precede ISA `.obj` files on `lld-link`, `link.exe`, and `ld.lld`.
 2. Applied MSVC `/GL` strictly to baseline targets so `/LTCG` never inlines `/arch:AVX512`/`/arch:AVX2` callees into baseline CPUID dispatchers.
-3. Moved non-hot helpers out-of-line into baseline translation units and added [check_isa_containment.py](../Stello.Cpp/cmake/check_isa_containment.py) + CTest targets `stello_isa_checker` and `stello_isa_containment` verifying `zmm = 0`, `0` AVX-512 leaks, `0` AVX/AVX2/BMI leaks, and `0` illegal cross-tier call edges.
+3. Moved non-hot helpers out-of-line into baseline translation units and added [check_isa_containment.py](../../Stello.Cpp/cmake/check_isa_containment.py) + CTest targets `stello_isa_checker` and `stello_isa_containment` verifying `zmm = 0`, `0` AVX-512 leaks, `0` AVX/AVX2/BMI leaks, and `0` illegal cross-tier call edges.
 
 ### Windows large memory pages (Phase 6b, Gate LP7)
 
-[large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp) allocates the hash table in `2 MiB` pages on Windows when the account holds `SeLockMemoryPrivilege` (enabled via [enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1)), silently falling back to normal pages otherwise (`STELLO_LARGE_PAGES=off` disables it). Across a `100`-run alternating suite on the 7800X3D:
+[large_pages.cpp](../../Stello.Cpp/src/core/large_pages.cpp) allocates the hash table in `2 MiB` pages on Windows when the account holds `SeLockMemoryPrivilege` (enabled via [enable-large-pages.ps1](../../Stello.Net/tools/enable-large-pages.ps1)), silently falling back to normal pages otherwise (`STELLO_LARGE_PAGES=off` disables it). Across a `100`-run alternating suite on the 7800X3D:
 
 - At `32 MiB` (`hb=19`), large pages are neutral for a single engine and **`+2.58 %` NPS** with `8` concurrent engines (`40.33M -> 41.37M`).
 - At `64 MiB–1 GiB`, large pages cut `midgame-deep d20` time by **`−3.5 %` to `−7.9 %`** (`−0.4 %` to `−1.1 %` on FFO `1t`).
@@ -44,7 +44,7 @@ An audit found that shipped `v6.0` (`stello_engine_v6.dll`) leaked AVX-512 EVEX 
 
 - **Format `v3` (`EngineVersion = 7`):** Stores at most one unbooked best move (`BookDeviation`) per incomplete position (`text format 3`, `STBK` v3; backward-compatible readers for `v2`). `OpeningBook.TryGetMove` is untouched.
 - **Unified learner (`exit+10, cap 36`):** Replaces legacy `addedOnly` across `Stello.BookTool learn`, desktop *Evaluate Book* / self-play, and Stello GGS with bottom-up `BookMinimax.RunAndPromoteBeatingDeviations`, matching peak recovery (`8/16`) with fewer searches/game (`28.3` vs `32.1`) and `3.4×` less move bloat.
-- **Master book pipeline:** `trim` (`6,000 -> 4,431`) → `60 s` `recalc` → `calclib` (`5,090` probes, `+678` moves) → `exit-repair` → DOE `expand` (`10,000` pos) → `fill --verify-beats --bridges` (`10` verified bridges) → **`10,010` positions, `16,944` moves, `6,626` `60 s` leaves, `9,984/9,984` deviations, `0` unlinked, `0` unsupported proofs** ([opening-book.bin](../Stello.Net/Book/opening-book.bin) `234,645` B raw / `88,793` B gzip-9 / `74,338` B brotli-11).
+- **Master book pipeline:** `trim` (`6,000 -> 4,431`) → `60 s` `recalc` → `calclib` (`5,090` probes, `+678` moves) → `exit-repair` → DOE `expand` (`10,000` pos) → `fill --verify-beats --bridges` (`10` verified bridges) → **`10,010` positions, `16,944` moves, `6,626` `60 s` leaves, `9,984/9,984` deviations, `0` unlinked, `0` unsupported proofs** ([opening-book.bin](../../Stello.Net/Book/opening-book.bin) `234,645` B raw / `88,793` B gzip-9 / `74,338` B brotli-11).
 - **Post-learning check:** Learning `15` archived `panel-ply5` games (`48m 14s`, `3.2 min/game`) scored `50.7 %` (`49.2–52.3 %`, `+0.1` discs/g) on unseen disjoint `panel-ply6-eval` with `0` warnings.
 
 ---
@@ -67,7 +67,7 @@ All runs used staged `clang-release\stello_engine.dll` (SHA-256 `5164318BB00DCE7
 | `kuroobi` (`0.1.0`) | **−106** (`35.1 %`) | **−92** (`37.0 %`) | **−78** (`39.0 %`) | **−55** (`42.2 %`) | **−48** (`43.2 %`) | **−9** (`48.7 %`) |
 | `neural-reversi` (`6.4.0`) | — | — | — | — | **−79** (`38.9 %`) | **−60** (`41.4 %`) |
 
-Full W/D/L, 95 % CIs, Pair-Disc Elos, NPS, and `300`-start `6.0` comparisons are recorded in [making-stello-7-0-findings.md](../Plans/making-stello-7-0-findings.md#phase-7-final-matches-equal-hash-solver-comparison--level-1510-evaluation-matches). Match `#33` (`neural-reversi 15s 1t`) was dropped by owner decision. Differences between `egaroucid-cpp` (`7.8.4`) and `egaroucid8-cpp` (`8.0.0`) are indirect comparisons through Stello `7.0`.
+Full W/D/L, 95 % CIs, Pair-Disc Elos, NPS, and `300`-start `6.0` comparisons are recorded in [making-stello-7-0-findings.md](../../Plans/making-stello-7-0-findings.md). Match `#33` (`neural-reversi 15s 1t`) was dropped by owner decision. Differences between `egaroucid-cpp` (`7.8.4`) and `egaroucid8-cpp` (`8.0.0`) are indirect comparisons through Stello `7.0`.
 
 ### Equal-hash FFO `#40–59` solver comparison (`0` wrong scores across `48` runs)
 
@@ -131,12 +131,12 @@ Standard Game Elo (and Pair-Disc Elo in parentheses) for `v70`:
 
 ## Where in the code
 
-- **Large memory pages:** [Stello.Cpp/src/core/large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp), [Stello.Net/tools/enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1)
-- **ISA containment:** [Stello.Cpp/CMakeLists.txt](../Stello.Cpp/CMakeLists.txt), [Stello.Cpp/cmake/check_isa_containment.py](../Stello.Cpp/cmake/check_isa_containment.py), [Stello.Cpp/tests/check_isa_containment_tests.py](../Stello.Cpp/tests/check_isa_containment_tests.py)
-- **Linux clang 21 / libstdc++ 15 fixes:** [Stello.Cpp/src/endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp), [Stello.Cpp/src/endgame/bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp)
-- **Book Format `v3` & learner:** [BookTextFormat.cs](../Stello.Net/Stello.Engine/BookTextFormat.cs), [BookBinaryFormat.cs](../Stello.Net/Stello.Engine/BookBinaryFormat.cs), [BookLearner.cs](../Stello.Net/Stello.Engine/BookLearner.cs), [BookMinimax.cs](../Stello.Net/Stello.Engine/BookMinimax.cs), [BookFiller.cs](../Stello.Net/Stello.Engine/BookFiller.cs)
-- **Stello GGS:** [Stello.Net/Stello.Ggs](../Stello.Net/Stello.Ggs), [Stello.Net/Stello.Ggs.App](../Stello.Net/Stello.Ggs.App)
-- **External match adapters:** [EdaxMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EdaxMatchPlayer.cs), [GtpMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/GtpMatchPlayer.cs), [EgaroucidCppMatchPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EgaroucidCppMatchPlayer.cs), [runner.cpp](../Stello.Net/tools/Egaroucid.Runner/runner.cpp)
+- **Large memory pages:** [Stello.Cpp/src/core/large_pages.cpp](../../Stello.Cpp/src/core/large_pages.cpp), [Stello.Net/tools/enable-large-pages.ps1](../../Stello.Net/tools/enable-large-pages.ps1)
+- **ISA containment:** [Stello.Cpp/CMakeLists.txt](../../Stello.Cpp/CMakeLists.txt), [Stello.Cpp/cmake/check_isa_containment.py](../../Stello.Cpp/cmake/check_isa_containment.py), [Stello.Cpp/tests/check_isa_containment_tests.py](../../Stello.Cpp/tests/check_isa_containment_tests.py)
+- **Linux clang 21 / libstdc++ 15 fixes:** [Stello.Cpp/src/endgame/bits.hpp](../../Stello.Cpp/src/endgame/bits.hpp), [Stello.Cpp/src/endgame/bits_avx2.hpp](../../Stello.Cpp/src/endgame/bits_avx2.hpp)
+- **Book Format `v3` & learner:** [BookTextFormat.cs](../../Stello.Net/Stello.Engine/BookTextFormat.cs), [BookBinaryFormat.cs](../../Stello.Net/Stello.Engine/BookBinaryFormat.cs), [BookLearner.cs](../../Stello.Net/Stello.Engine/BookLearner.cs), [BookMinimax.cs](../../Stello.Net/Stello.Engine/BookMinimax.cs), [BookFiller.cs](../../Stello.Net/Stello.Engine/BookFiller.cs)
+- **Stello GGS:** [Stello.Net/Stello.Ggs](../../Stello.Net/Stello.Ggs), [Stello.Net/Stello.Ggs.App](../../Stello.Net/Stello.Ggs.App)
+- **External match adapters:** [EdaxMatchPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EdaxMatchPlayer.cs), [GtpMatchPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/GtpMatchPlayer.cs), [EgaroucidCppMatchPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EgaroucidCppMatchPlayer.cs), [runner.cpp](../../Stello.Net/tools/Egaroucid.Runner/runner.cpp)
 
 ## Tests
 
@@ -147,10 +147,10 @@ Standard Game Elo (and Pair-Disc Elo in parentheses) for `v70`:
 
 ## Further reading
 
-- [Plans/making-stello-7-0-findings.md](../Plans/making-stello-7-0-findings.md): full Phase 0–7 logs, provenance, and numbers.
-- [Plans/Investigation of Egaroucid 8 and possible ideas for Stello 8 and-or Stello 9.md](../Plans/Investigation%20of%20Egaroucid%208%20and%20possible%20ideas%20for%20Stello%208%20and-or%20Stello%209.md): technical analysis of Egaroucid `8.0.0`.
-- [References](33-references.md#31-stello-70-speed-search-evaluation-ggs-book-and-matches): Edax FM, Kuroobi, neural-reversi, Egaroucid 8.0.0, and GGS links.
+- [Plans/making-stello-7-0-findings.md](../../Plans/making-stello-7-0-findings.md): full Phase 0–7 logs, provenance, and numbers.
+- [Plans/Investigation of Egaroucid 8 and possible ideas for Stello 8 and-or Stello 9.md](../../Plans/Investigation%20of%20Egaroucid%208%20and%20possible%20ideas%20for%20Stello%208%20and-or%20Stello%209.md): technical analysis of Egaroucid `8.0.0`.
+- [References](../18-references.md#16-release-notes): Edax FM, Kuroobi, neural-reversi, Egaroucid 8.0.0, and GGS links.
 
 ---
 
-Previous: [30 Stello 6.0: bugs, speed, threads, search, evaluation and book](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md) · Next: [32 Glossary](32-glossary.md)
+Previous: [15 Stello 6.0: bugs, speed, threads, search, evaluation and book](15-stello-6-0-bugs-speed-threads-search-eval-and-book.md) · Next: [Index](README.md)

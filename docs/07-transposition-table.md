@@ -37,7 +37,7 @@ An all-zero `data` word has generation 0 (empty), so zeroed memory is an empty t
 
 $$2^{19}\text{ buckets} \times 64\text{ bytes} = 32\text{ MiB}\quad (2{,}097{,}152\text{ shared entries})$$
 
-Historically, Stello 2.0 took 48 MiB at the default size (two tables of 48-byte slots), and Stello 3.0–5.0 took **64 MiB** for half as many entries per table (`1,048,576` per table in two seqlock allocations; [chapter 26](26-phases-5-9-threads.md#the-hash-table-seqlock-spin-lock-or-xor)). Keeping the active default table at `32 MiB` avoids DTLB / cache cliffs on Windows while doubling capacity in half the RAM.
+Historically, Stello 2.0 took 48 MiB at the default size (two tables of 48-byte slots), and Stello 3.0–5.0 took **64 MiB** for half as many entries per table (`1,048,576` per table in two seqlock allocations; [evolution 11](stello-evolution/11-phases-5-9-threads.md#the-hash-table-seqlock-spin-lock-or-xor)). Keeping the active default table at `32 MiB` avoids DTLB / cache cliffs on Windows while doubling capacity in half the RAM.
 
 ### Large memory pages (Windows)
 
@@ -49,7 +49,7 @@ Normally Windows divides memory into pages of 4 KiB, so a 32 MiB table spans 8,1
 - **The "Lock pages in memory" right.** [enable-large-pages.ps1](../Stello.Net/tools/enable-large-pages.ps1) gives it to your account, on every Windows edition. Run it once as administrator, then sign out and in. An administrator account must also start the program with "Run as administrator".
 - **Enough unfragmented memory.** After long use there may be none left; restarting the computer helps.
 
-The environment variable `STELLO_LARGE_PAGES=off` turns them off. The search result is the same either way; only the speed can differ. `solve-bench`, `mid-bench` and match reports say which kind was used ([chapter 17](17-measuring-the-engine.md)).
+The environment variable `STELLO_LARGE_PAGES=off` (or `0`) turns them off (`large_pages::allowed_by`). The search result is the same either way; only the speed can differ. `solve-bench`, `mid-bench` and match reports say which kind was used ([evolution 02](stello-evolution/02-measuring-the-engine.md)).
 
 ### The sizes in the settings
 
@@ -87,7 +87,7 @@ If an entry matches `(verify, tag)` and is live:
 2. When `new_level == old_level`, `lower` and `upper` are merged monotonically (resetting on contradiction), and `mv` is chosen according to which search established the retained lower bound (a weaker fail-high does not steal the move of a stronger lower bound; a stronger fail-high or fresh exact result adopts the new valid move; upper-only updates only supply a move when no lower bound exists yet).
 3. When `new_level > old_level`, stale bounds reset to the new search's bounds while keeping `existing_mv` if the deeper search returned `-1`.
 
-If no entry matches, the 4 ways are scored for replacement: any non-live / stale entry (`empties > root_empties` or old generation) is evicted immediately; otherwise the way with the smallest `writeable_level_packed = 1 + (current_date ? 0x4000 : 0) + ((cost | sel | depth) -> sorted composite)` is overwritten. Notice that for a new key in a full bucket, depth and selectivity help pick the least valuable resident—they do not block a shallow incoming key from entering the bucket.
+If no entry matches, the 4 ways are scored for replacement: any non-live / stale entry (`empties > root_empties` or old generation) is evicted immediately; otherwise the way with the smallest `writeable_level_packed = 1 + (current_date ? 0x4000 : 0) + (depth << 8) + (selectivity << 5) + cost` (i.e. `depth` most significant, then `selectivity`, then `cost`) is overwritten. Notice that for a new key in a full bucket, depth and selectivity help pick the least valuable resident—they do not block a shallow incoming key from entering the bucket.
 
 ### Aging across moves
 
@@ -96,7 +96,7 @@ At the start of each search, `SearchEngine` advances `date_` (0–3) and records
 ### Use in midgame search and endgame solver
 
 - **Midgame search** (`engine_impl.hpp`) tags Black = `0`, White = `1` with `depth = look` and `selectivity = (probcut_errors ? SEL_MIDGAME_MPC : SEL_EXACT)`. Qualifying hits cut when `lower >= beta`, `upper <= alpha`, or `lower == upper`, and otherwise supply `hash_move` to `1A`'s hash-move-first ordering. `try_probcut_inc` and ETC (`search_inc_deep`) share the same unified table.
-- **Endgame solver** (`endgame/search_impl.hpp`) tags positions with `ENDGAME_TT_TAG = 2`, real `depth = empties`, and `selectivity = (end_mpc_stage > 0 ? end_mpc_stage : SEL_EXACT)`, so exact probes (`req_sel = SEL_EXACT`) never accept selective MPC entries while lower-selectivity passes and move ordering can reuse them cleanly.
+- **Endgame solver** (`endgame/search_impl.hpp`) tags positions with `ENDGAME_TT_TAG = 2`, real `depth = empties`, and `selectivity = sub_sel`, where **`sub_sel = (empties < SEL_END_MPC_MIN_EMPTIES) ? SEL_EXACT : req_sel`** (`SEL_END_MPC_MIN_EMPTIES = 14`). Thus positions below 14 empties always require and publish `SEL_EXACT`, even during selective passes, while exact probes at 14+ empties never accept selective MPC entries. `solve_root` also stores root `SEL_EXACT` entries (guarded by `max_skipped_hi`) for two-entry witness reuse in `iterate`.
 
 ### Clearing by generation
 
@@ -135,19 +135,19 @@ The slot comes from the two bitboards, not from the moves, so both paths lead to
 
 When the search has stored this position once, the second path finds it in the table.
 
-### Replacement in one slot
+### Replacement in one 4-way bucket
 
-Four positions A, B, C and D with the same slot, all live under the current root, stored in this order in a table with `bits` = 1 (two slots), with the found entries after each step:
+Five positions A, B, C, D and E with the same bucket (`WAYS = 4`), all live under the current root and same `date`, stored in this order:
 
-| Step | Store | Found afterwards |
+| Step | Store | Resident ways in the bucket |
 |---|---|---|
 | 1 | A, depth 5 | A (5) |
 | 2 | B, depth 2 | A (5), B (2) |
-| 3 | C, depth 1 | A (5), C (1) – C replaced B in the second entry |
-| 4 | D, depth 6 | A (5), D (6) – D is deeper, so it takes the first entry and A moves to the second |
-| 5 | B, depth 3 | D (6), B (3) – B replaced A in the second entry |
+| 3 | C, depth 1 | A (5), B (2), C (1) |
+| 4 | D, depth 6 | A (5), B (2), C (1), D (6) — all four coexist in the 4-way slot |
+| 5 | E, depth 3 | A (5), B (2), **E (3)**, D (6) — C (1) had the lowest `writeable_level_packed`, so E evicted C |
 
-The deep result A survived two shallow stores (steps 2 and 3); only a deeper result (D) pushed it to the second place, from where the next store removed it.
+All four distinct live entries A, B, C, D coexist without evicting one another. Eviction only starts on the **5th** distinct key in the same bucket, replacing whichever resident has the lowest `writeable_level_packed` (preferring stale/older-date entries first, then smallest `(depth, selectivity, cost)`).
 
 ## Design notes
 
@@ -160,19 +160,20 @@ The deep result A survived two shallow stores (steps 2 and 3); only a deeper res
 
 | File | Main members |
 |---|---|
-| [search/table.hpp](../Stello.Cpp/src/search/table.hpp), [search/table.cpp](../Stello.Cpp/src/search/table.cpp) | `Bound`, `Entry` (`pack`, `unpack`, `level`, `is_live`, `matches`, `empty_count`), `PackedEntry`, `Slot`, `StoreParams`, `TranspositionTable` (`get_at_root`, `store_bounds_at_root`, `store_bounds_at_root_slow`, `get`, `store`, `prefetch`, `clear`, `slot_index`, AVX2 non-temporal zeroing) |
+| [search/table.hpp](../Stello.Cpp/src/search/table.hpp), [search/table.cpp](../Stello.Cpp/src/search/table.cpp) | `Bound`, `Entry` (`pack`, `unpack`, `level`, `is_live`, `matches`, `empty_count`), `PackedEntry`, `Slot`, `StoreParams`, `TranspositionTable` (`get_at_root`, `store_bounds_at_root`, `store_bounds_at_root_slow`, `get`, `store`, `prefetch`, `clear`, `large_pages`, `slot_index`, AVX2 non-temporal zeroing) |
+| [core/large_pages.hpp](../Stello.Cpp/src/core/large_pages.hpp), [core/large_pages.cpp](../Stello.Cpp/src/core/large_pages.cpp), [ffi/stello_ffi.cpp](../Stello.Cpp/src/ffi/stello_ffi.cpp) | Windows `2 MiB` large memory pages (`allocate`, `release`, `allowed_by`) and C ABI `stello_engine_large_pages` |
 | [search/engine_impl.hpp](../Stello.Cpp/src/search/engine_impl.hpp) | `midgame_table` (pointing to the unified `table_`), midgame probes/stores in `Kernel::search_inc` & `search_inc_deep`, `try_probcut_inc`, `MIDGAME_ETC_MIN_LOOK`, prefetch, and `SearchEngine::clear_hash` |
 | [endgame/search_impl.hpp](../Stello.Cpp/src/endgame/search_impl.hpp) | `endgame_table` (pointing to the same unified `table_` with `ENDGAME_TT_TAG = 2`) in `end_window` and `end_deep`, `END_ETC_MIN_EMPTIES` |
-| [SearchEngine.cs](../Stello.Net/Stello.Engine/SearchEngine.cs) | The C# `ClearHash` and `HashBits`, passed on to the C++ engine (chapter 14); `HashBytesPerSlot` (`64`), the native memory reported to the garbage collector |
+| [SearchEngine.cs](../Stello.Net/Stello.Engine/SearchEngine.cs) | `ClearHash`, `HashBits`, `UsesLargePages`, `GetsLargePages`, and `HashBytesPerSlot` (`64`), the native memory reported to the garbage collector |
 | Rust 3.1 (preserved): [search/table.rs](../Stello.Rust/stello-core/src/search/table.rs) | The preserved historical Rust 3.1 seqlock table |
 | C++: [Minmax.cpp](../Stello%20C++/BRAIN/Minmax.cpp), [HASH.H](../Stello%20C++/BRAIN/HASH.H) | `f_hash_put`, the historical C++ hash table |
 | C# 2.0 (frozen): [Stello.Engine.V2/Search/TranspositionTable.cs](../Stello.Net/Stello.Engine.V2/Search/TranspositionTable.cs) | The historical C# 2.0 original, without aging, the generation (its `Clear` writes every entry), or multi-thread sharing, in 48-byte slots |
 
 ## Tests
 
-- C++, [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) and [threads_tests.cpp](../Stello.Cpp/tests/threads_tests.cpp) (under `clang-release`, `clang-native`, `msvc-release`, `msvc-native`, and ASan/UBSan `clang-sanitized`): bitfield `pack`/`unpack` & `writeable_level_packed` parity, dual-bound merging, bidirectional lower-bound move preservation (`g01e48` regression), composite-level eviction, 4-way replacement and domain tag isolation, generation wraparound, persistent-table aging regression (`4,096` slots across `34` positions), and the concurrent multi-thread hammer test.
-- Rust 3.1 ([search/table.rs](../Stello.Rust/stello-core/src/search/table.rs)): historical Rust tests and Miri/ThreadSanitizer verification ([chapter 26](26-phases-5-9-threads.md)).
-- [TranspositionTableTests.cs](../Stello.Net/Stello.Engine.Tests/TranspositionTableTests.cs), on the frozen C# 2.0 table, plus [NativeEngineTests.cs](../Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs) (`SearchEngine.HashBytesPerSlot` & `stello-v3-signatures.txt` 1-thread parity).
+- C++, [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) and [threads_tests.cpp](../Stello.Cpp/tests/threads_tests.cpp) (under `clang-release`, `clang-native`, `msvc-release`, `msvc-native`, and ASan/UBSan `clang-sanitized`): bitfield `pack`/`unpack` & `writeable_level_packed` parity, dual-bound merging, bidirectional lower-bound move preservation (`g01e48` regression), composite-level eviction, 4-way replacement and domain tag isolation, generation wraparound, persistent-table aging regression (`4,096` slots across `34` positions), large-pages checks (`large_pages_setting`, `large_pages_are_zeroed_and_writable_or_refused`, `table_of_every_page_kind_starts_empty_and_survives_a_move`), and the concurrent multi-thread hammer test.
+- Rust 3.1 ([search/table.rs](../Stello.Rust/stello-core/src/search/table.rs)): historical Rust tests and Miri/ThreadSanitizer verification ([evolution 11](stello-evolution/11-phases-5-9-threads.md)).
+- [TranspositionTableTests.cs](../Stello.Net/Stello.Engine.Tests/TranspositionTableTests.cs), on the frozen C# 2.0 table, plus [NativeEngineTests.cs](../Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs) (`SearchEngine.HashBytesPerSlot`, `LargePages_AreNeverUsedForSmallTables_AndTheTrialEngineAgrees`, & `stello-v3-signatures.txt` 1-thread parity).
 
 ## Further reading
 
@@ -181,7 +182,7 @@ The deep result A survived two shallow stores (steps 2 and 3); only a deeper res
 - [Writing an Othello program – Gunnar Andersson](http://radagast.se/othello/howto.html): "Transposition tables", with the same tiger-opening example.
 - [Seqlock – Wikipedia](https://en.wikipedia.org/wiki/Seqlock): the sequence lock, with readers that retry instead of waiting.
 - [Shared Hash Table – Chess Programming Wiki](https://www.chessprogramming.org/Shared_Hash_Table): how parallel searches share one table, with locks or with Hyatt's lockless XOR trick.
-- [References](33-references.md#26-phases-59-threads): more on threads.
+- [References](18-references.md#evolution-11-phases-59-threads): more on threads.
 
 ---
 

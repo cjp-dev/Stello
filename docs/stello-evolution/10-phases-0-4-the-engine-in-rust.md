@@ -1,12 +1,12 @@
-# 25 – Phases 0–4: the engine in Rust
+# 10 – Phases 0–4: the engine in Rust
 
 [Back to the index](README.md)
 
 ## In short
 
-Part 1 of the plan for Stello 3.0, [making-stello-3-plan.md](../Plans/making-stello-3-plan.md), rewrote Stello 2.0's search in Rust, node for node, and made the apps and tools use it. It took five phases, all on 2 November 2026; the measurements are in [making-stello-3-findings.md](../Plans/making-stello-3-findings.md).
+Part 1 of the plan for Stello 3.0, [making-stello-3-plan.md](../../Plans/making-stello-3-plan.md), rewrote Stello 2.0's search in Rust, node for node, and made the apps and tools use it. It took five phases, all on 2 November 2026; the measurements are in [making-stello-3-findings.md](../../Plans/making-stello-3-findings.md).
 
-- **Why:** the same Egaroucid search is 1.5 times faster in C++ than in C# natively, and 1.9–2.7 times in WebAssembly. Rust compiles through LLVM like Clang, so it should get close to C++. Speed is worth playing strength: twice the time gave +84 Elo at 100 ms and +38 at 500 ms ([chapter 23](23-phase-5-the-search.md)).
+- **Why:** the same Egaroucid search is 1.5 times faster in C++ than in C# natively, and 1.9–2.7 times in WebAssembly. Rust compiles through LLVM like Clang, so it should get close to C++. Speed is worth playing strength: twice the time gave +84 Elo at 100 ms and +38 at 500 ms ([chapter 08](08-phase-5-the-search.md)).
 - **What moved:** the search core: board and rules, the evaluation, the midgame search, the endgame solver, the hash tables and the time control, about 3,600 lines of C#. The book, the game record, the apps and the tools stay in C#, behind a thin `SearchEngine` wrapper with the same API. The C# engine is frozen as Stello 2.0 in `Stello.Engine.V2`.
 - **Parity first:** every step was checked against the frozen C# engine before the next one started: the same moves, scores and node counts on the benchmarks, on thousands of random positions, and on a whole-book recalculation.
 - **Speed:** a straight port was 1.27–1.37 times faster. A speed pass that kept every node made it **2.8–3.1 times faster in the midgame and 1.75 times on FFO #40–49** (26.1 s against 45.7 s).
@@ -16,7 +16,7 @@ Part 1 of the plan for Stello 3.0, [making-stello-3-plan.md](../Plans/making-ste
 
 ## Why Rust
 
-[cpp-vs-csharp-speed.md](../Plans/cpp-vs-csharp-speed.md) measured the same Egaroucid search in C++ and in C#, with node counts within 2 %:
+[cpp-vs-csharp-speed.md](../../Plans/cpp-vs-csharp-speed.md) measured the same Egaroucid search in C++ and in C#, with node counts within 2 %:
 
 | | C++ faster than C# by |
 |---|---|
@@ -24,17 +24,17 @@ Part 1 of the plan for Stello 3.0, [making-stello-3-plan.md](../Plans/making-ste
 | Native, C++ with AVX2 | 2.3 times |
 | WebAssembly (C++ with Emscripten, C# with .NET's AOT) | 1.9–2.7 times |
 
-Three more reasons came from Stello 2.0's results ([chapter 24](24-results-and-what-comes-next.md)):
+Three more reasons came from Stello 2.0's results ([chapter 09](09-results-and-what-comes-next.md)):
 
 - **Speed pays.** The time-odds matches put twice the time at +84 Elo at 100 ms and +38 at 500 ms.
 - **Threads multiply with speed.** The desktop machines have 16–24 threads, and the engine used one. A faster core makes every thread faster.
 - **Where 2.0 stood.** It beat the Egaroucid port at 100 and 500 ms, but lost at 2 s, where depth counts most.
 
-Chapter 24 had listed threads first and a new core second. The plan takes them in the other order: the core first (Part 1, this chapter), then the threads (Part 2).
+Chapter 09 had listed threads first and a new core second. The plan takes them in the other order: the core first (Part 1, this chapter), then the threads (Part 2).
 
 ## The decisions
 
-The user made these decisions on 2 November 2026 ([the plan](../Plans/making-stello-3-plan.md#decisions-user-2-november-2026)):
+The user made these decisions on 2 November 2026 ([the plan](../../Plans/making-stello-3-plan.md)):
 
 | Question | Decision |
 |---|---|
@@ -52,7 +52,7 @@ The user made these decisions on 2 November 2026 ([the plan](../Plans/making-ste
 | Stello 1 | `Stello.Engine.V1` | `engine=stello-v1` | The engine before 2.0, frozen |
 | Stello 2.0 | `Stello.Engine.V2` | `engine=stello-v2` | The C# engine as released on 2 November 2026, frozen |
 | Stello 3.0 | `Stello.Engine` (the C# API) and `Stello.Rust` (the core) | `engine=stello` | The Rust engine |
-| Egaroucid | `Egaroucid.Engine` | `engine=egaroucid` | The C# port of Egaroucid 7.9, the reference ([chapter 18](18-the-egaroucid-port.md)) |
+| Egaroucid | `Egaroucid.Engine` | `engine=egaroucid` | The C# port of Egaroucid 7.9, the reference ([chapter 03](03-the-egaroucid-port.md)) |
 
 ### What moved and what stayed
 
@@ -64,7 +64,7 @@ Every user of the engine reaches the search through `SearchEngine`: directly, or
 
 ## Phase 0: the set-up and the frozen Stello 2.0
 
-- **The toolchain** ([findings](../Plans/making-stello-3-findings.md#toolchain)): Rust 1.99.1 with the targets `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-gnu` and `wasm32-unknown-unknown`, MinGW-w64 (GCC 13) as the linker for a check build of the Windows DLL, and `wasm-bindgen-cli` 0.2.130, to which the crate is pinned.
+- **The toolchain** ([findings](../../Plans/making-stello-3-findings.md)): Rust 1.99.1 with the targets `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-gnu` and `wasm32-unknown-unknown`, MinGW-w64 (GCC 13) as the linker for a check build of the Windows DLL, and `wasm-bindgen-cli` 0.2.130, to which the crate is pinned.
 - **`Stello.Engine.V2`:** a copy of `SearchEngine` with `Endgame/`, `Search/`, `Evaluation/` and `ComputerPlayer`, in the namespaces `Stello.Engine.V2.*`, with its own embedded `stello-eval.bin`. It shares the board, the limits, the results and the book with `Stello.Engine`. The match and benchmark tools take it as `engine=stello-v2` and `--engine stello-v2`.
 - **105 recorded signatures** (`Stello.Engine.Tests/Data/stello-v2-signatures.txt`): the 100 midgame positions at depth 10 and FFO #40–44 solved, each with move, score, kind, depth and nodes. `StelloV2Tests` checks them for the frozen engine, and later for the Rust engine through the wrapper. That became the parity test that runs with every build.
 - **`Stello.Rust`:** a Cargo workspace (edition 2024, GPL-3.0-only, version 3.0.0) with four crates: `stello-core` (the engine), `stello-ffi` (the C ABI library `stello_engine`), `stello-wasm` (the wasm-bindgen package) and `stello-cli` (the tool `stello`). The release profile has fat LTO, one codegen unit and `panic = "abort"`, so no panic unwinds into .NET or JavaScript.
@@ -91,12 +91,12 @@ The structure follows the C#, with one change: `SearchEngine` keeps what lives b
 | Fixtures | The new `Stello.Benchmark parity-data` writes them from `Stello.Engine.V2` into `stello-core/tests/data` (1.5 MB): 6,214 positions from 30 random games, `midgame.txt`, the FFO positions and edge cases (78 positions with a pass, 170 finished games) | For each position: the legal moves of both sides, the potential mobilities, parity, stage, the evaluation, `pattern_score`, the endgame's ordering value, and for every move its flips and the evaluation after it (over 30,000 moves); checksums of the pattern indices, the folding and the weights. Changing a single value made each parity test fail |
 | Perft | `stello perft`, against C# | Depths 1–8 from the start (390,216 at depth 8), and 14 positions at depth 5 |
 | The evaluation | `stello eval-split` and `parity-data --split`, FNV-1a checksums over the trainer's test split | All 9,973,199 positions (`d6d58ebf91e5794f`), and the report's subset of 1,040,276 |
-| The searches | `stello mid-bench` and `solve-bench --out` write the benchmark's JSON; `Stello.Benchmark mid-bench --engine stello-v2 --compare <file>` (and `solve-bench`) compare them entry by entry, as for Stello 1 and the Egaroucid port ([chapter 17](17-measuring-the-engine.md)) | Nodes, moves and scores of every search |
+| The searches | `stello mid-bench` and `solve-bench --out` write the benchmark's JSON; `Stello.Benchmark mid-bench --engine stello-v2 --compare <file>` (and `solve-bench`) compare them entry by entry, as for Stello 1 and the Egaroucid port ([chapter 02](02-measuring-the-engine.md)) | Nodes, moves and scores of every search |
 | Random positions | `parity-data --midgame` and `--endgame` write them to `Stello.Benchmark/Data` | 1,000 midgame positions at depth 8; 500 endgames with 14–24 empty squares, 1,000 with 2–13, 300 with a pass within 4 plies |
 | The hand-over | `midgame-handover.txt` at depth 12 and 14 | 300 searches each, through the win/loss/draw and exact passes |
 | The options | `--selective off`, `--eval` with two other evaluation files, `--probcut-pct 150`, `--hash-bits 12` | 100 or 1,100 searches each |
 
-Every run was "identical" ([findings, the phase 1 gate](../Plans/making-stello-3-findings.md#the-phase-1-gate-passed)): for example 3,719,468 nodes at depth 10, 10,582,535 at depth 12, and 1,099,769,823 on FFO #40–49.
+Every run was "identical" ([findings, the phase 1 gate](../../Plans/making-stello-3-findings.md)): for example 3,719,468 nodes at depth 10, 10,582,535 at depth 12, and 1,099,769,823 on FFO #40–49.
 
 ### What the C# taught
 
@@ -111,7 +111,7 @@ Node-for-node parity meant keeping details that a fresh design would not have:
 
 ### Speed before the speed work
 
-The straight port, with no speed work, was faster on one thread ([findings](../Plans/making-stello-3-findings.md#speed-1-thread-release)):
+The straight port, with no speed work, was faster on one thread ([findings](../../Plans/making-stello-3-findings.md)):
 
 | | Rust | C# 2.0 | Faster by |
 |---|---:|---:|---:|
@@ -126,32 +126,32 @@ The straight port, with no speed work, was faster on one thread ([findings](../P
 - **The C ABI** (`stello-ffi`, 629 lines): an engine handle (hash bits, the options, and optionally the bytes of another evaluation file), a signals handle for cancel and Move Now, `stello_engine_search` with the position, the limits, the only moves, a progress callback and an iteration-done callback, returning a status code, `stello_engine_clear_hash`, and the version functions. Every argument is checked, and no panic crosses the boundary.
 - **`Stello.Engine.SearchEngine`** is now a wrapper over a `SafeHandle`, with `[LibraryImport]` (`Native/StelloNative.cs`). It keeps the API: the progress comes through an `[UnmanagedCallersOnly]` callback, the cancellation tokens set the signals, a cancelled search still throws `OperationCanceledException`, and an exception in a callback reaches the caller.
 - **The C# search left `Stello.Engine`:** the midgame part of `SearchEngine.cs`, `Endgame/` and `Search/{MoveOrdering,TimeControl,TranspositionTable}.cs`. `Stello.Engine.V2` keeps them; the tests of the C# internals now test V2.
-- **The build** (target `BuildStelloNative`, [chapter 14](14-app-integration.md#how-each-app-gets-the-engine)): Cargo runs when a Rust source or the evaluation file is newer than the library, into a target folder per OS. The library flows to every project that references `Stello.Engine`. On Windows the MSVC DLL links the C runtime statically.
+- **The build** (target `BuildStelloNative`, [chapter 14](../14-app-integration.md#how-each-app-gets-the-engine)): Cargo runs when a Rust source or the evaluation file is newer than the library, into a target folder per OS. The library flows to every project that references `Stello.Engine`. On Windows the MSVC DLL links the C runtime statically.
 - **Parity through the wrapper:** `--engine stello` against `--engine stello-v2 --compare` was identical in every run. **The whole master book** was recalculated at `--depth 10` with 4 workers, once with the C# engine and once with Rust: identical books and reports, 13,064 values changed by both.
 - **The tools:** each ran once on Rust with no change: the benchmark's `match`, the book tool's `match` and the trainer's `mpc`.
 
 ### The speed pass
 
-A profile with `perf` showed where the time went ([findings](../Plans/making-stello-3-findings.md#where-the-time-went-perf)):
+A profile with `perf` showed where the time went ([findings](../../Plans/making-stello-3-findings.md)):
 
 - **Midgame:** the evaluation took 58 %: a third waiting on weight-table loads, the rest building the indices (16 symmetry transforms, then about 120 parts). Then the ordering (10 %, mostly two insertion sorts), `flips` (6 %), the table store (3.6 %), and the 48 MB `memset` at the start of every search.
 - **Endgame:** `flips` took 45 %, because its four downward rays branched on a bit scan and mispredicted. Then `end_simple` (15 %), `last2` (9 %) and `legal_moves` (8 %).
 
-The changes, each checked with `--compare` against C# 2.0 ([findings](../Plans/making-stello-3-findings.md#changes)):
+The changes, each checked with `--compare` against C# 2.0 ([findings](../../Plans/making-stello-3-findings.md)):
 
 | Change | How it works now | Gain |
 |---|---|---|
-| The evaluation reads each feature's squares straight from the board | No symmetry transforms. With BMI2, one `pext` per side and feature plus a shared digit table, chosen at run time by `cpu.rs` (which refuses AMD and Hygon before family 19h, where `pext` runs in microcode). Otherwise a portable path that gathers squares from different columns with one multiply; WebAssembly runs it ([chapter 04](04-evaluation.md)) | Depth 10: 0.84 → 0.49 s with `pext`, 0.84 → 0.70 s portable |
-| The midgame uses the endgame's mask flips | C# walked each ray square by square ([chapter 03](03-rules-and-move-generation.md)) | Depth 10 −8 %, perft(9) 64 → 50 ms |
-| The hash table is cleared by generation | A 16-bit counter in the entry's padding keeps it at 24 bytes; an older entry counts as empty, also for replacement; the table is zeroed only when the counter wraps ([chapter 07](07-transposition-table.md)) | The same search time; 5 × 100 searches 2.99 → 2.37 s wall time |
+| The evaluation reads each feature's squares straight from the board | No symmetry transforms. With BMI2, one `pext` per side and feature plus a shared digit table, chosen at run time by `cpu.rs` (which refuses AMD and Hygon before family 19h, where `pext` runs in microcode). Otherwise a portable path that gathers squares from different columns with one multiply; WebAssembly runs it ([chapter 04](../04-evaluation.md)) | Depth 10: 0.84 → 0.49 s with `pext`, 0.84 → 0.70 s portable |
+| The midgame uses the endgame's mask flips | C# walked each ray square by square ([chapter 03](../03-rules-and-move-generation.md)) | Depth 10 −8 %, perft(9) 64 → 50 ms |
+| The hash table is cleared by generation | A 16-bit counter in the entry's padding keeps it at 24 bytes; an older entry counts as empty, also for replacement; the table is zeroed only when the counter wraps ([chapter 07](../07-transposition-table.md)) | The same search time; 5 × 100 searches 2.99 → 2.37 s wall time |
 | Branchless downward rays in the endgame flips | `1 << 63 >> lzcnt(x \| 1)` | FFO #40–44 −14 %, depth 10 −17 % |
-| A rank sort in `sort_descending` | No data-dependent branches ([chapter 05](05-move-ordering.md)) | Depth 12 −3 % |
+| A rank sort in `sort_descending` | No data-dependent branches ([chapter 05](../05-move-ordering.md)) | Depth 12 −3 % |
 | Prefetch of the hash slot | At nodes that store but do not probe | Depth 12 −3 %, random positions −10 % |
-| `last_flip_count` from per-line tables | The row, column and both diagonals into a byte each, then an 8 × 256 count table, checked against `flips` on 20,000 boards × 64 squares ([chapter 08](08-endgame-solver.md)) | FFO −6 % |
+| `last_flip_count` from per-line tables | The row, column and both diagonals into a byte each, then an 8 × 256 count table, checked against `flips` on 20,000 boards × 64 squares ([chapter 08](../08-endgame-solver.md)) | FFO −6 % |
 
 Tried and reverted: `#[inline(always)]` on the endgame flips (8–10 % slower), one packed `u64` per move for the insertion sort (8 % slower), and a 16-lane rank comparison (35 % slower, because it did not vectorize).
 
-The result, on one pinned CPU, fastest of 3 passes, through the wrapper ([findings](../Plans/making-stello-3-findings.md#speed-one-pinned-cpu-fastest-of-3-passes-same-session)):
+The result, on one pinned CPU, fastest of 3 passes, through the wrapper ([findings](../../Plans/making-stello-3-findings.md)):
 
 | Run | C# 2.0 | Rust before the pass | Rust after the pass | Faster than C# |
 |---|---:|---:|---:|---:|
@@ -161,11 +161,11 @@ The result, on one pinned CPU, fastest of 3 passes, through the wrapper ([findin
 | FFO #40–49 | 45.7 s | 34.4 s | 26.1 s | 1.75 times |
 | Whole-book recalculation, depth 10, 4 workers | 50 s | 47 s | 32 s | 1.56 times |
 
-The per-position FFO times are in [v3p2-solve-bench-40-49.json](../Plans/benchmark-results/v3p2-solve-bench-40-49.json) and in [chapter 08](08-endgame-solver.md). The wrapper costs nothing measurable: the command-line tool gives the same times. The book recalculation gains less, because each of its roughly 8,000 short searches starts with cleared tables and pays the call.
+The per-position FFO times are in [v3p2-solve-bench-40-49.json](../../Plans/benchmark-results/v3p2-solve-bench-40-49.json) and in [chapter 08](../08-endgame-solver.md). The wrapper costs nothing measurable: the command-line tool gives the same times. The book recalculation gains less, because each of its roughly 8,000 short searches starts with cleared tables and pays the call.
 
 ### The match: 3.0 against 2.0
 
-1,180 games from `starts.txt`, 500 ms per move, no books ([match_v3p2-vs-v2-500ms.md](../Plans/benchmark-results/match_v3p2-vs-v2-500ms.md)):
+1,180 games from `starts.txt`, 500 ms per move, no books ([match_v3p2-vs-v2-500ms.md](../../Plans/benchmark-results/match_v3p2-vs-v2-500ms.md)):
 
 | | Stello 2.0 (C#) | Stello 3.0 (Rust) |
 |---|---:|---:|
@@ -191,7 +191,7 @@ Stello 3.0 scored 59.6 % (57.3–61.9 %), **+68 Elo** (+51 to +84). The same sea
 
 ### The design
 
-Stello 2.0's web worker was a second .NET runtime with its own `ComputerPlayer`, engine and copy of the book. In 3.0 ([chapter 14](14-app-integration.md#the-engine-in-the-browser)):
+Stello 2.0's web worker was a second .NET runtime with its own `ComputerPlayer`, engine and copy of the book. In 3.0 ([chapter 14](../14-app-integration.md#the-engine-in-the-browser)):
 
 - **`stello-wasm`** exports `init(evaluation?, hashBits)`, `search(request, host)` and `version()`. `search` takes and returns the same JSON as the .NET worker (`EngineProtocol`); Rust reads and writes it itself, because `JSON.parse` would round the 64-bit boards.
 - **The stop signal is read at every abort check,** every 1,024 nodes, with `Atomics.load` on the page's `SharedArrayBuffer`. The .NET worker read it only at its progress reports, up to 100 ms apart.
@@ -204,7 +204,7 @@ Stello 2.0's web worker was a second .NET runtime with its own `ComputerPlayer`,
 
 ### The gate of phase 3
 
-The Release publish in headless Chromium, with COOP/COEP and brotli, against the .NET AOT worker running Stello 2.0, each search on a fresh engine ([findings](../Plans/making-stello-3-findings.md#gate-p3-release-aot-publish-in-headless-chromium-served-with-coopcoep-and-brotli)):
+The Release publish in headless Chromium, with COOP/COEP and brotli, against the .NET AOT worker running Stello 2.0, each search on a fresh engine ([findings](../../Plans/making-stello-3-findings.md)):
 
 | Run | .NET AOT worker | Rust worker | Faster by |
 |---|---:|---:|---:|
@@ -228,15 +228,15 @@ The browser engine matched the 2.0 signatures on all 105 searches, and agreed wi
 
 A profile of the solver in WebAssembly showed it is already close to native: FFO #40–44 take 2.59 s under Node against 2.08 s natively, and 2.17 s natively with `--cpu portable`, the same code WebAssembly runs. `i64.clz`, `ctz` and `popcnt` are single WebAssembly instructions that V8 compiles to `lzcnt`, `tzcnt` and `popcnt`. The gap is elsewhere: .NET's AOT build is nearly as fast in the browser as C# natively (22.3 against 23.3 M nodes/s), so 1.9 times in the browser would need the solver itself to be about 25 % faster than after the speed pass.
 
-Tried in WebAssembly, with the nodes unchanged, and not kept ([findings](../Plans/making-stello-3-findings.md#the-solver-in-webassembly-follow-up)): a copy of `flips` per square (25 % slower), `#[inline(always)]` (7 % slower), branchless upward rays (no change), `opt-level` 2 (no change) and `s` (15 % slower), `wasm-opt -O3` (0–4 % slower), `simd128` (about 2 % faster) and `target-cpu=bleeding-edge` (about 3 % faster, but not every browser has its features).
+Tried in WebAssembly, with the nodes unchanged, and not kept ([findings](../../Plans/making-stello-3-findings.md)): a copy of `flips` per square (25 % slower), `#[inline(always)]` (7 % slower), branchless upward rays (no change), `opt-level` 2 (no change) and `s` (15 % slower), `wasm-opt -O3` (0–4 % slower), `simd128` (about 2 % faster) and `target-cpu=bleeding-edge` (about 3 % faster, but not every browser has its features).
 
 ## Phase 4: the 3.0 preview
 
-Phase 4 releases Part 1: About shows "Stello Version 3.0" ([chapter 15](15-gui-and-settings.md)), the documentation's Part 1 describes the Rust engine and this Part 3 begins, and main is fast-forwarded and deployed. 3.0 is called a preview until Part 2 adds the threads.
+Phase 4 releases Part 1: About shows "Stello Version 3.0" ([chapter 15](../15-gui-and-settings.md)), the documentation's Part 1 describes the Rust engine and this Part 3 begins, and main is fast-forwarded and deployed. 3.0 is called a preview until Part 2 adds the threads.
 
 ## What comes next
 
-Part 2 of the plan is parallel search, modelled on Egaroucid's `ai.hpp`, `ybwc.hpp` and its thread pools. The Egaroucid port did not port this part ([chapter 18](18-the-egaroucid-port.md)).
+Part 2 of the plan is parallel search, modelled on Egaroucid's `ai.hpp`, `ybwc.hpp` and its thread pools. The Egaroucid port did not port this part ([chapter 03](03-the-egaroucid-port.md)).
 
 | Phase | What | Gate |
 |---|---|---|
@@ -246,7 +246,7 @@ Part 2 of the plan is parallel search, modelled on Egaroucid's `ai.hpp`, `ybwc.h
 | 8 | Threads in the browser: nightly Rust with atomics and a pool of Web Workers sharing the WASM memory; the single-threaded module as the fallback | Faster and correct with N threads; the fallback works |
 | 9 | A "Threads" setting in both apps, `threads=` and `--threads` in the tools, the final measurements against 2.0 and Egaroucid at 100 ms, 500 ms and 2 s, and the 3.0 release | — |
 
-The speed pass also left ideas that keep the nodes ([findings](../Plans/making-stello-3-findings.md#what-more-would-take-none-of-it-changes-nodes)): AVX2 flips and legal moves in the solver (which needs the recursive solver compiled twice), incremental pattern indices through make and unmake, `simd128` in the browser, and a different flip algorithm such as Edax's per-square `flip_carry` functions.
+The speed pass also left ideas that keep the nodes ([findings](../../Plans/making-stello-3-findings.md)): AVX2 flips and legal moves in the solver (which needs the recursive solver compiled twice), incremental pattern indices through make and unmake, `simd128` in the browser, and a different flip algorithm such as Edax's per-square `flip_carry` functions.
 
 ## Design notes
 
@@ -260,31 +260,31 @@ The speed pass also left ideas that keep the nodes ([findings](../Plans/making-s
 
 | File | What |
 |---|---|
-| [Stello.Rust/Cargo.toml](../Stello.Rust/Cargo.toml), [.cargo/config.toml](../Stello.Rust/.cargo/config.toml) | The workspace, the release profile, the pinned wasm-bindgen; the Windows linkers |
-| [stello-core/src](../Stello.Rust/stello-core/src) | The engine; each module names its C# original ([chapter 01](01-overview.md#the-engine-at-a-glance)) |
-| [stello-core/src/cpu.rs](../Stello.Rust/stello-core/src/cpu.rs) | The run-time choice of the BMI2 path |
-| [stello-ffi/src/lib.rs](../Stello.Rust/stello-ffi/src/lib.rs) | The C ABI for .NET |
-| [stello-wasm/src/lib.rs](../Stello.Rust/stello-wasm/src/lib.rs), [protocol.rs](../Stello.Rust/stello-wasm/src/protocol.rs) | The WebAssembly engine and its JSON |
-| [stello-cli/src/main.rs](../Stello.Rust/stello-cli/src/main.rs), [bench.rs](../Stello.Rust/stello-cli/src/bench.rs) | `perft`, `eval-split`, `solve-bench`, `mid-bench` |
-| [Stello.Engine/SearchEngine.cs](../Stello.Net/Stello.Engine/SearchEngine.cs), [Native/StelloNative.cs](../Stello.Net/Stello.Engine/Native/StelloNative.cs), [Stello.Engine.csproj](../Stello.Net/Stello.Engine/Stello.Engine.csproj) | The wrapper, the `[LibraryImport]` functions, `BuildStelloNative` |
-| [WebEngineHost.cs](../Stello.Net/Stello.Web/Services/WebEngineHost.cs), [engine-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js), [Stello.Web.csproj](../Stello.Net/Stello.Web/Stello.Web.csproj) | The book on the page, the worker, `BuildStelloWasm` |
-| [Stello.Engine.V2](../Stello.Net/Stello.Engine.V2) | The frozen C# engine of Stello 2.0, and `V2MatchPlayer` |
-| [Stello.Benchmark](../Stello.Net/tools/Stello.Benchmark) | `parity-data`, `--engine stello-v2`, `--compare` |
-| [azure-static-web-apps.yml](../.github/workflows/azure-static-web-apps.yml) | The deploy with Rust and wasm-bindgen |
+| [Stello.Rust/Cargo.toml](../../Stello.Rust/Cargo.toml), [.cargo/config.toml](../../Stello.Rust/.cargo/config.toml) | The workspace, the release profile, the pinned wasm-bindgen; the Windows linkers |
+| [stello-core/src](../../Stello.Rust/stello-core/src) | The engine; each module names its C# original ([chapter 01](../01-overview.md#the-engine-at-a-glance)) |
+| [stello-core/src/cpu.rs](../../Stello.Rust/stello-core/src/cpu.rs) | The run-time choice of the BMI2 path |
+| [stello-ffi/src/lib.rs](../../Stello.Rust/stello-ffi/src/lib.rs) | The C ABI for .NET |
+| [stello-wasm/src/lib.rs](../../Stello.Rust/stello-wasm/src/lib.rs), [protocol.rs](../../Stello.Rust/stello-wasm/src/protocol.rs) | The WebAssembly engine and its JSON |
+| [stello-cli/src/main.rs](../../Stello.Rust/stello-cli/src/main.rs), [bench.rs](../../Stello.Rust/stello-cli/src/bench.rs) | `perft`, `eval-split`, `solve-bench`, `mid-bench` |
+| [Stello.Engine/SearchEngine.cs](../../Stello.Net/Stello.Engine/SearchEngine.cs), [Native/StelloNative.cs](../../Stello.Net/Stello.Engine/Native/StelloNative.cs), [Stello.Engine.csproj](../../Stello.Net/Stello.Engine/Stello.Engine.csproj) | The wrapper, the `[LibraryImport]` functions, `BuildStelloNative` |
+| [WebEngineHost.cs](../../Stello.Net/Stello.Web/Services/WebEngineHost.cs), [engine-worker.js](../../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js), [Stello.Web.csproj](../../Stello.Net/Stello.Web/Stello.Web.csproj) | The book on the page, the worker, `BuildStelloWasm` |
+| [Stello.Engine.V2](../../Stello.Net/Stello.Engine.V2) | The frozen C# engine of Stello 2.0, and `V2MatchPlayer` |
+| [Stello.Benchmark](../../Stello.Net/tools/Stello.Benchmark) | `parity-data`, `--engine stello-v2`, `--compare` |
+| [azure-static-web-apps.yml](../../.github/workflows/azure-static-web-apps.yml) | The deploy with Rust and wasm-bindgen |
 
 ## Tests
 
-- **Rust** (`cargo test` in `Stello.Rust`): [tests/parity.rs](../Stello.Rust/stello-core/tests/parity.rs) against the fixtures written by `parity-data` (the positions, the pattern sets, perft); [tests/search.rs](../Stello.Rust/stello-core/tests/search.rs) with 20 of the recorded midgame searches and the 5 FFO signatures, the single-move shortcut, passes, `only_moves`, progress and heartbeats, the time rules with a clock the test moves by hand, cancel and Move Now from another thread, and random endings against a plain minimax; and the unit tests in the modules (for example both evaluation paths against the plain indices, the per-line flip counts against `flips`).
-- **.NET:** [StelloV2Tests.cs](../Stello.Net/Stello.Engine.Tests/StelloV2Tests.cs) checks the 105 signatures for both the frozen engine and the Rust engine; [NativeEngineTests.cs](../Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs) tests the wrapper. The other engine tests run through the wrapper unchanged.
-- **WebAssembly:** 9 Node tests of the built package, [engine.test.mjs](../Stello.Rust/stello-wasm/tests/engine.test.mjs) ([chapter 14](14-app-integration.md#tests)).
+- **Rust** (`cargo test` in `Stello.Rust`): [tests/parity.rs](../../Stello.Rust/stello-core/tests/parity.rs) against the fixtures written by `parity-data` (the positions, the pattern sets, perft); [tests/search.rs](../../Stello.Rust/stello-core/tests/search.rs) with 20 of the recorded midgame searches and the 5 FFO signatures, the single-move shortcut, passes, `only_moves`, progress and heartbeats, the time rules with a clock the test moves by hand, cancel and Move Now from another thread, and random endings against a plain minimax; and the unit tests in the modules (for example both evaluation paths against the plain indices, the per-line flip counts against `flips`).
+- **.NET:** [StelloV2Tests.cs](../../Stello.Net/Stello.Engine.Tests/StelloV2Tests.cs) checks the 105 signatures for both the frozen engine and the Rust engine; [NativeEngineTests.cs](../../Stello.Net/Stello.Engine.Tests/NativeEngineTests.cs) tests the wrapper. The other engine tests run through the wrapper unchanged.
+- **WebAssembly:** 9 Node tests of the built package, [engine.test.mjs](../../Stello.Rust/stello-wasm/tests/engine.test.mjs) ([chapter 14](../14-app-integration.md#tests)).
 
 ## Further reading
 
-- [making-stello-3-plan.md](../Plans/making-stello-3-plan.md): the plan, with its Status section.
-- [making-stello-3-findings.md](../Plans/making-stello-3-findings.md): every measurement of phases 0–9.
-- [cpp-vs-csharp-speed.md](../Plans/cpp-vs-csharp-speed.md): C++ against C#, natively and in WebAssembly.
-- [References](33-references.md#25-phases-04-the-engine-in-rust): Rust, the Rustonomicon on FFI, wasm-bindgen, BMI2.
+- [making-stello-3-plan.md](../../Plans/making-stello-3-plan.md): the plan, with its Status section.
+- [making-stello-3-findings.md](../../Plans/making-stello-3-findings.md): every measurement of phases 0–9.
+- [cpp-vs-csharp-speed.md](../../Plans/cpp-vs-csharp-speed.md): C++ against C#, natively and in WebAssembly.
+- [References](../18-references.md#evolution-10-phases-04-the-engine-in-rust): Rust, the Rustonomicon on FFI, wasm-bindgen, BMI2.
 
 ---
 
-Previous: [24 Results and what comes next](24-results-and-what-comes-next.md) · Next: [26 Phases 5–9: threads](26-phases-5-9-threads.md)
+Previous: [09 Results and what comes next](09-results-and-what-comes-next.md) · Next: [11 Phases 5–9: threads](11-phases-5-9-threads.md)

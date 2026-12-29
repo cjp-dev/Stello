@@ -12,7 +12,8 @@ The master book lives in git as a **text file**, one line per position; the apps
 
 ### `BookEntry`
 
-One book move (internal class):
+| `BookEntry` | One book move (internal class) |
+| `BookDeviation` | `(Square Move, short Value, BookOrigin Origin, BookEffort Effort)`: at most one unbooked best move per incomplete position (`Format v3`) |
 
 | Member | Type | Contents |
 |---|---|---|
@@ -20,7 +21,7 @@ One book move (internal class):
 | `Value` | `short` | The value of the move for the player who makes it (chapter 11) |
 | `Origin` | `BookOrigin` | Where the value comes from (below) |
 | `Effort` | `BookEffort` | How hard it was searched for (below) |
-| `IsSearched` | `bool` | The origin is a search: `Heuristic`, `WinLossDraw` or `Exact` (C++ flag `CALCULATED`) |
+| `IsSearched` | `bool` | The origin is a search: `Heuristic`, `WinLossDraw` or `Exact` (`BookEntry.IsSearchOrigin`) |
 
 | `BookOrigin` | Meaning |
 |---|---|
@@ -30,55 +31,56 @@ One book move (internal class):
 | `Exact` | A search that solved the position exactly, or a finished game |
 | `BackedUp` | Minus the value of the position after the move, which is itself in the book |
 
-`BookEffort(Kind, Amount, DepthReached, EngineVersion)` records the search limit (`Time` in milliseconds, `Depth` in plies, `Solve`, or `None` if unknown), the depth the search reached (plies, or empty squares when the endgame was solved), and the engine version. `OpeningBook.EngineVersion` is raised by hand when a change to the evaluation or the search changes the values it finds, so old values can be told apart and searched again (`recalc`, chapter 12). In Stello 6.0 it is **6**: the search and solver of chapters 05–08 with the `stello16 + 2D mobility` evaluation of chapter 04. In Stello 6.0, the master book was repaired via strict `[lo, hi]` proof interval propagation (`0` unsupported proofs), trimmed, recalculated (`60 s` per leaf), filled with `calclib`, repaired against observed off-book exits (`exit-repair`), expanded with Lincke DOE (`expand`), and linked cleanly (`fill`) to **6,000 canonical positions** (`12,787` moves, all `6,666` leaves uniformly searched at `60 s`, `EngineVersion` 6: `6,651` `Heuristic`, `13` `WinLossDraw`, `2` `Exact`, `0` unsupported proofs).
+`BookEffort(Kind, Amount, DepthReached, EngineVersion)` records the search limit (`Time` in milliseconds, `Depth` in plies, `Solve`, or `None` if unknown), the depth the search reached (plies, or empty squares when the endgame was solved), and the engine version. `OpeningBook.EngineVersion` is raised by hand when a change to the evaluation or the search changes the values it finds, so old values can be told apart and searched again (`recalc`, chapter 12). In Stello 7.0 it is **7**: the search and solver of chapters 05–08 with the `P5.1` linear `stello16 + 2D mobility` evaluation of chapter 04. In Stello 7.0, the master book uses **Format `v3`** (`BookDeviation` records) and was trimmed (`6,000 -> 4,431`), recalculated (`60 s` per leaf, `v7`), expanded via `calclib`, `exit-repair`, and DOE `expand` (`10,000` positions), and linked with `fill --verify-beats --bridges` (`10` verified offline bridges) to **`10,010` canonical positions** (`16,944` moves, all `6,626` leaves searched at `60 s`, `EngineVersion` 7: `6,602` `Heuristic`, `19` `WinLossDraw`, `5` `Exact`, `10,318` `BackedUp`, **`9,984 / 9,984` deviations**, `0` unlinked known links, `0` unsupported proofs).
 
 ### `OpeningBook`
 
 | Member | Contents |
 |---|---|
 | `_positions` | `Dictionary<BookKey, List<BookEntry>>`: from a canonical position to its book moves, in book order |
+| `_deviations` | `Dictionary<BookKey, BookDeviation>`: optional best unbooked move per incomplete position (`Format v3`) |
 | `BookKey` | `(ulong Black, ulong White, Player ToMove)` of the canonical form |
 | `RootBoard` | The position after d3, where every line starts |
-| `NodeCount` | The number of book moves |
-| `PositionCount` | The number of positions with book moves |
+| `NodeCount`, `PositionCount`, `DeviationCount` | Counts of book moves, positions with book moves, and stored deviations |
+| `TryGetDeviation`, `SetDeviation`, `ClearDeviation`, `InvalidateDeviationIfBooked`, `AddReply`, `HasCurrentDeviation` | Deviation management helpers used by learning and `Stello.BookTool` |
 | `Symmetry` | `Identity`, `MainDiagonal`, `AntiDiagonal`, `HalfTurn` |
 
-`BookMove(Square, Value)` is what `TryGetMove` returns. Only positions with at least one book move are stored, and every book move is legal: the files are checked when they are read, and games are checked when they are added.
+`BookMove(Square, Value)` is what `TryGetMove` returns (`TryGetMove` deliberately ignores stored deviations and only plays booked moves). Only positions with at least one book move are stored, and every book move is legal: the files are checked when they are read, and games are checked when they are added.
 
 ### The text file (the master book)
 
-The master book is [Stello.Net/Book/opening-book.txt](../Stello.Net/Book/opening-book.txt) (`BookTextFormat`). It starts like this:
+The master book is [Stello.Net/Book/opening-book.txt](../Stello.Net/Book/opening-book.txt) (`BookTextFormat`, Format 3; Format 2 remains backward-compatibly readable). It starts like this:
 
 ```text
-# Stello opening book, format 2
-# 6000 positions, 13154 moves
-# <line> <move>:<value>:<origin>[:<limit>:d<depth reached>:v<engine version>] ...
-# origin: U unknown, H heuristic, W win/loss/draw, X exact, B backed up; limit: time per move (s, ms), depth (ply), solve, - unknown
-d3 c5:81:B c3:-62:B e3:-500:B
-d3c3 c4:62:B e6:-850:B
-d3c5 f6:-81:B e6:-87:B d6:-318:B c6:-500:B
-d3e3 f4:500:B f3:6:H:60s:d32:v5
-d3c3c4 c5:-62:B e3:-62:B
+# Stello opening book, format 3
+# 10010 positions, 16944 moves, 9984 deviations
+# <line> <move>:<value>:<origin>[:<limit>:d<depth reached>:v<engine version>] ... [~<dev>:<value>:<origin>[:<limit>:d<depth reached>:v<engine version>]]
+# origin: U unknown, H heuristic, W win/loss/draw, X exact, B backed up; ~ best unbooked move (deviation); limit: time per move (s, ms), depth (ply), solve, - unknown
+d3 c5:181:B c3:0:B e3:-543:B
+d3c3 c4:0:B e6:-762:B f5:-787:B ~b3:-1225:H:60s:d41:v7
+d3c5 f6:-181:B e6:-181:B d6:-250:B c6:-468:B b6:-1125:B
+d3e3 f4:543:B ~f3:-112:H:60s:d42:v7
+d3c3c4 c5:0:B e3:0:B
 ```
 
 - The first line identifies the format; other lines starting with `#` are comments.
 - Each other line is one position. It starts with the **key**: the moves from the start that reach it, without spaces and beginning with d3 (`--` is a pass). Of the lines of book moves that reach the position, the shortest is used, and of those the alphabetically first.
-- Then follow the book moves in book order, in the frame of the key line, as `move:value:origin`. A searched value adds the effort, e.g. `f3:6:H:60s:d32:v5` (heuristic, +0.06 discs; 60 s per move, depth 32 reached, engine version 5). Every leaf in Stello 5.0's master book carries an explicit `60s:v5` effort.
+- Then follow the book moves in book order, in the frame of the key line, as `move:value:origin`. A searched value adds the effort, e.g. `~b3:-1225:H:60s:d41:v7` (heuristic, −12.25 discs; 60 s per move, depth 41 reached, engine version 7). An optional trailing `~<dev>:...` token stores at most one deviation per position (searched origin `H`/`W`/`X` only, never a pass or an already-booked move). Every leaf and deviation in Stello 7.0's master book carries an explicit `60s:v7` effort.
 - The lines are sorted by length, then alphabetically, and written with `\n` and invariant culture, so a change to the book only changes the lines of the positions that changed.
-- Reading checks that every line is a legal game from the start, every book move is legal, no position or move is given twice, and every position can be reached from d3 by book moves. Errors give an `InvalidDataException` with the line number.
+- Reading checks that every line is a legal game from the start, every book move is legal, no position or move is given twice, deviations are valid and legal (and rejected in Format 2 files), and every position can be reached from d3 by book moves. Errors give an `InvalidDataException` with the line number.
 
 ### The binary file (for the apps)
 
-The apps use [Stello.Net/Book/opening-book.bin](../Stello.Net/Book/opening-book.bin) (`BookBinaryFormat`), built from the text file by the book tool. It is linked into the WPF app as `Data/OPENING` and copied to the web app as `wwwroot/data/OPENING.bin`; user books (`%AppData%\Stello\OPENING`, the browser's local storage) are saved in this format too. Little-endian:
+The apps use [Stello.Net/Book/opening-book.bin](../Stello.Net/Book/opening-book.bin) (`BookBinaryFormat`, `STBK` v3; v2 still read for backward compatibility), built from the text file by the book tool. It is linked into the WPF app and `Stello.Ggs.App` as `Data/OPENING` and copied to the web app as `wwwroot/data/OPENING.bin`; user books (`%AppData%\Stello\OPENING`, the browser's local storage) are saved in this format too. Little-endian:
 
 | Part | Contents |
 |---|---|
-| Header | `"STBK"`, byte version (2), `int32` positions, `int32` moves |
-| Position | byte number of moves, then each move |
+| Header | `"STBK"`, byte version (`3`), `int32` positions, `int32` moves, `int32` deviations |
+| Position | byte `rawCount` (bit 7 `0x80` = `HasDeviationFlag`, bits `0–6` = move count), optional deviation record if bit 7 is set (`byte square 0–63`, `int16 value`, `byte origin`, `byte effort kind`, `7-bit encoded amount`, `byte depth reached`, `byte engine version`), then each move |
 | Move | byte square (0–63, 64 = pass), `int16` value, byte origin; for a searched origin also byte effort kind, 7-bit encoded amount, byte depth reached, byte engine version; then a 7-bit encoded reference to the position after the move |
 | Reference | 0 = not in the book, 1 = the position follows here, $n + 2$ = position number $n$ (numbered in the order they are written), reached by another move order |
 
-The positions are written depth first from the position after d3, in book order. A position's bitboards are not stored: they are found by playing the moves, and the squares are written in the frame of the board as it is reached. So a book move takes about 8.6 bytes (`110,060` bytes total for Stello 6.0's 6,000-position book, down from `114,169` in Stello 5.0, `193,210` in Stello 4.0 and `187,118` for the legacy C++ file). Reading checks the moves, the references and the counts.
+The positions are written depth first from the position after d3, in book order. A position's bitboards are not stored: they are found by playing the moves, and the squares are written in the frame of the board as it is reached. Including `9,984` deviations, `opening-book.bin` is **`234,645` bytes** (`~13.8` bytes/move; **`88,793` B gzip-9 / `74,338` B brotli-11**). Reading checks the moves, deviations, references and counts.
 
 ### The C++ file (import only)
 
@@ -101,7 +103,7 @@ The import walks the tree depth first, in file order, and adds each legal move t
 | Not `CALCULATED` (a move from an added game, ±32 665) | `Unknown` |
 | The first node of a chain with value 0, not `EXACT` | `Unknown`: C++ `savebook` wrote 0 instead of 32 600 here, so the 0 cannot be trusted |
 
-Most `INEXACT` nodes hold evaluation-sized values (for example −56), so they are not proven results. When `recalc` cannot solve such a position it replaces the value; it keeps a `WinLossDraw` value only beyond ±32 600, a proven win or loss (chapter 12). In Stello 6.0's master book every legacy `INEXACT`, shallow leaf, and inherited-depth edge has been pruned, repaired, or recalculated: all `13` `WinLossDraw` and `2` `Exact` entries carry verified `60s:v6` direct proofs (`0` unsupported proofs).
+Most `INEXACT` nodes hold evaluation-sized values (for example −56), so they are not proven results. When `recalc` cannot solve such a position it replaces the value; it keeps a `WinLossDraw` value only beyond ±32 600, a proven win or loss (chapter 12). In Stello 7.0's master book every legacy `INEXACT`, shallow leaf, and inherited-depth edge has been pruned, repaired, or recalculated: all **`19` `WinLossDraw` and `5` `Exact`** entries carry verified `60s:v7` direct proofs (`0` unsupported proofs).
 
 - Moves that are not legal could never be played and are left out.
 - When two lines reach the same position, their moves are joined: the moves of the first line come first, in their order, and moves only the later line has are added at the end. For a move in both, the value with the better origin is kept (`Exact` > `WinLossDraw` > `BackedUp` > `Heuristic` > `Unknown`).
@@ -174,7 +176,7 @@ flowchart TD
     Has -- "no" --> Search
 ```
 
-The checkbox **Stello Opening Book (6,000 canonical positions)** in the settings dialog (chapter 15; both web and desktop apps) controls `limits.UseOpeningBook`. When unchecked, the book lookup is completely bypassed. A book move returns at once, with 0 nodes and no time used.
+The checkbox **Stello Opening Book (10,010 canonical positions)** in the settings dialog (chapter 15; both web and desktop apps) controls `limits.UseOpeningBook`. When unchecked, the book lookup is completely bypassed. A book move returns at once, with 0 nodes and no time used.
 
 ### Loading and saving
 
@@ -190,39 +192,40 @@ The checkbox **Stello Opening Book (6,000 canonical positions)** in the settings
 
 | Property | Value |
 |---|---|
-| Positions / book moves | 6,000 / 12,787 |
-| Leaf moves (the position after them is not in the book) | 6,666 |
-| White's replies to d3 | c5 (+200), c3 (−6), e3 (−512), in 1/100 disc |
+| Positions / book moves | **10,010 / 16,944** |
+| Leaf moves (the position after them is not in the book) | **6,626** |
+| Deviations | **9,984 / 9,984 incomplete positions (`0` missing, `0` stale, `0` beating)** |
+| White's replies to d3 | **c5 (+181), c3 (0), e3 (−543)**, in 1/100 disc |
 | Longest line | 31 plies |
-| Origins | 6,121 backed up, 6,651 heuristic, 13 win/loss/draw, 2 exact (`0` unsupported proofs) |
-| Search effort & engine version | Every one of the 6,666 leaves searched for 60 s per move with engine version 6 (`trim` / `recalc` / `calclib` / `exit-repair` / `expand` / `fill`, chapter 12) |
+| Origins | **10,318 backed up, 6,602 heuristic, 19 win/loss/draw, 5 exact (`0` unsupported proofs)** |
+| Search effort & engine version | Every one of the **6,626** leaves and **9,984** deviations searched for `60 s` per move with engine version **7** |
 | Pass moves | 0 |
-| Files | text 358,368 B, binary 110,060 B (31,865 B brotli) |
+| Files | text **`727,249` B**, binary **`234,645` B** (`88,793` B gzip-9 / `74,338` B brotli-11) |
 
-Counting d3 as ply 1 and each position at its shortest line, the expanded Stello 6.0 book concentrates on practical opening and early-midgame lines (`1,235` positions at plies 1–10 and `3,802` at plies 11–16, peaking at `706` at ply 13 and `705` at ply 14, out to `31`-ply continuations) with `0` unlinked known links and `2,034` preferred-leaf exits.
+Counting d3 as ply 1 and each position at its shortest line, the Stello 7.0 book has **`2,312`** positions at plies 1–10, **`6,273`** at plies 11–16 (peaking at **`1,213`** at ply 13, `1,115` at ply 12, `1,113` at ply 14), and **`1,425`** at plies 17–30, with `0` unlinked known links and **`3,774`** preferred-leaf exits.
 
-In Stello 6.0, the book underwent a provenance-verified rebuild pipeline (`chapter 12` & `chapter 30`): `trim` (`6,000 -> 2,105`), `60 s` `recalc` (`v6`, `4,522` values and `384` first moves changed), `calclib` (`+329` moves, `109` first moves changed), `exit-repair` (`71` observed exits -> `+11` moves), Lincke DOE `expand` (`6,000` positions), and `fill --verify-beats` (`0` unlinked links), beating the Stello 5.0 book **54.8 %** (`53.3–56.3 %`) on all `671` changed-move shared starts at 500 ms. Earlier recalculations are described in [chapter 22](22-phase-4-the-release.md), [chapter 23](23-phase-5-the-search.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md) and the [Stello 1 documentation](stello-1/10-opening-book.md).
+In Stello 7.0, the book underwent a provenance-verified Format `v3` rebuild pipeline (chapter 12 & [evolution 16](stello-evolution/16-stello-7-0-speed-search-eval-ggs-book-and-matches.md)): `trim` (`6,000 -> 4,431`), `60 s` `recalc` (`v7`), `calclib` (`5,090` probes, `+678` moves), `exit-repair`, DOE `expand` (`10,000` positions), and `fill --verify-beats --bridges` (`10` verified offline bridges → **`10,010` positions / `16,944` moves / `9,984` deviations**). Earlier recalculations are described in [evolution 07](stello-evolution/07-phase-4-the-release.md), [evolution 08](stello-evolution/08-phase-5-the-search.md), [evolution 14](stello-evolution/14-stello-5-0-speed-threads-search-and-book.md), [evolution 15](stello-evolution/15-stello-6-0-bugs-speed-threads-search-eval-and-book.md), and the [Stello 1 documentation](stello-1/10-opening-book.md).
 
 ### The same reply for all four first moves
 
-After each of Black's first moves the book gives the mirrored reply with the same value +200 (+2.00 discs for White):
+After each of Black's first moves the book gives the mirrored reply with the same value **+181** (+1.81 discs for White):
 
 | Black's first move | Symmetry to d3 | Book reply | Value |
 |---|---|---|---|
-| d3 | `Identity` | c5 | +200 |
-| c4 | `MainDiagonal` | e3 | +200 |
-| f5 | `AntiDiagonal` | d6 | +200 |
-| e6 | `HalfTurn` | f4 | +200 |
+| d3 | `Identity` | c5 | +181 |
+| c4 | `MainDiagonal` | e3 | +181 |
+| f5 | `AntiDiagonal` | d6 | +181 |
+| e6 | `HalfTurn` | f4 | +181 |
 
 ### A game from the book
 
-Playing only book moves for both sides from the start (random first move with `new Random(0)`) follows the 23-ply **Tiger** main line:
+Playing only book moves for both sides from the start (random first move with `new Random(0)`) follows a **22-ply** main line:
 
 ```text
-f5 d6 c3 d3 c4 f4 f6 f3 e6 e7 d7 g6 d8 c5 c6 c7 c8 b6 a5 a6 a7 f8 b5
+f5 d6 c3 d3 c4 f4 c5 b3 c2 e6 c6 b4 b5 d2 e3 a6 c1 b6 f3 f6 f7 e2
 ```
 
-After f5 d6, the Stello 5.0 book prefers c3 (**Tiger**, +0.62 discs for Black) over the c5 alternative (+0.81 for White in the canonical `d3 c5` notation), and continues 20 plies deeper until leaving the book after White's b5.
+After `f5 d6` (`d3 c5` canonical, `+1.81` for White), Black plays `c3` (`d3c5f6` canonical, `−1.81` for Black — tied with `e6` at `−181` in `d3c5`, listed first as `f6`), continuing 19 plies deeper until leaving the book after White's `e2`.
 
 ## Design notes
 
@@ -240,10 +243,10 @@ See [Stello porting documentation.md](../Plans/Stello%20porting%20documentation.
 
 | File | Main members |
 |---|---|
-| [OpeningBook.cs](../Stello.Net/Stello.Engine/OpeningBook.cs) | `Load`, `Save`, `CreateEmpty`, `TryGetMove`, `TryGetReplies`, `GetOrAddReplies`, `Canonical`, `Transform`, `Play`, `IsLegal`, `EngineVersion` |
-| [BookEntry.cs](../Stello.Net/Stello.Engine/BookEntry.cs) | `BookEntry`, `BookOrigin`, `BookEffort`, `EffortKind` |
-| [BookTextFormat.cs](../Stello.Net/Stello.Engine/BookTextFormat.cs) | `Read`, `Write`, `Lines` |
-| [BookBinaryFormat.cs](../Stello.Net/Stello.Engine/BookBinaryFormat.cs) | `Read`, `Write` |
+| [OpeningBook.cs](../Stello.Net/Stello.Engine/OpeningBook.cs) | `Load`, `Save`, `CreateEmpty`, `TryGetMove`, `TryGetReplies`, `GetOrAddReplies`, `AddReply`, `TryGetDeviation`, `SetDeviation`, `ClearDeviation`, `HasCurrentDeviation`, `DeviationCount`, `Canonical`, `Transform`, `Play`, `IsLegal`, `EngineVersion` (`7`) |
+| [BookEntry.cs](../Stello.Net/Stello.Engine/BookEntry.cs) | `BookEntry`, `BookDeviation`, `BookOrigin`, `BookEffort`, `EffortKind`, `IsSearchOrigin` |
+| [BookTextFormat.cs](../Stello.Net/Stello.Engine/BookTextFormat.cs) | `Read`, `Write`, `Lines` (Format `v3`, backward-compatible `v2`) |
+| [BookBinaryFormat.cs](../Stello.Net/Stello.Engine/BookBinaryFormat.cs) | `Read`, `Write` (`STBK` v3, backward-compatible v2) |
 | [LegacyBookFormat.cs](../Stello.Net/Stello.Engine/LegacyBookFormat.cs) | `Read` (import of the C++ file) |
 | [BookTracker.cs](../Stello.Net/Stello.Engine/BookTracker.cs) | `ShouldConsult`, `Record`, `Reset` |
 | [ComputerPlayer.cs](../Stello.Net/Stello.Engine/ComputerPlayer.cs) | `ChooseMove` |
@@ -252,10 +255,11 @@ See [Stello porting documentation.md](../Plans/Stello%20porting%20documentation.
 ## Tests
 
 - [OpeningBookTests.cs](../Stello.Net/Stello.Engine.Tests/OpeningBookTests.cs):
-  - all four first moves over 100 seeds; the same reply (value +81) after the four symmetric first moves; the 23-move Tiger main line;
-  - a legal book move in every book position with legal moves (over 1,000 checks on the 6,000-position master book), and an equivalent move in each of their mirror images;
+  - all four first moves over 100 seeds; the same reply (value `+181`) after the four symmetric first moves; the 22-move main line;
+  - a legal book move in every book position with legal moves (on the `10,010`-position master book), and an equivalent move in each of their mirror images;
   - a random position is not in the book; the four first moves give the same canonical position;
   - the shipped binary file holds the text book, the text book is in its normal form, and the text and binary files read to the same book;
+  - Format `v3` deviation tests (`Save_KeepsDeviationsAcrossTextAndBinaryRoundTrips`, `Load_ReadsFormat2TextAndBinaryBackwardsCompatibly`, `LoadText_RejectsInvalidDeviations`, `LoadText_RejectsDeviationInFormat2`, `TryGetMove_NeverPlaysADeviation`, `AddingOtherMoveKeepsDeviation_AddingDeviationMoveInvalidatesIt`);
   - values, origins and efforts survive saving and loading;
   - the import plays the same move as the old lookup in every position of the C++ book (except positions it stored in two frames), stores each position once, and takes the origins from the flags;
   - invalid files in all three formats.

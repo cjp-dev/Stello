@@ -17,11 +17,11 @@ This chapter describes the ordering of the midgame search; the endgame solver ha
 
 | Name | Type | Contents |
 |---|---|---|
-| `BASE_SQUARE_SCORES` | `[i8; 64]` (constant) | The static value of each square (C++ `scores[100]`) |
+| `BASE_SQUARE_SCORES` | `std::array<int8_t, 64>` (constant) | The static value of each square (C++ `scores[100]`) |
 | `CORNER_AREAS` | 4 × `CornerArea` | For each corner: the two C-squares, the edge square beyond each C-square, and the X-square |
-| `MoveOrdering::responses` | `[i32; 2 × 64 × 64]` | For each replying colour, each previous move and each reply: a score (C++ `humres`/`comres`) |
+| `MoveOrdering::responses_` | `std::unique_ptr<std::array<int32_t, 2 * 64 * 64>>` | For each replying colour, each previous move and each reply: a score (C++ `humres`/`comres`) |
 | `STATIC_CELL_PRIORITY` | `std::array<uint64_t, 5>` (in `search/engine_impl.hpp`) | Static 5-group bit-mask order for `beta - alpha == 1` scouts at `look <= 2`: corners, center 4×4, outer-mid/edges, C-squares, X-squares |
-| `EVALUATION_ORDER_MIN_LOOK` | 4 (in `search/engine_impl.hpp`) | From this `look` on, `order_by_evaluation` replaces `order` |
+| `EVALUATION_ORDER_MIN_LOOK` | 4 (in `search/engine_impl.hpp`) | From this `look` on, `search_inc_deep` uses inline evaluation ordering instead of `order` |
 | `ORDER_OFFSET`, `ORDER_MOBILITY`, `ORDER_POTENTIAL_MOBILITY`, `ORDER_VALUE` | 38, 35, 17, 269 (in `search/engine.hpp`) | Egaroucid's weights of the evaluation ordering (`move_ordering.hpp`), shared with the solver |
 
 The static square values: corners 127, X-squares −64, C-squares −32, the other edge squares 22 or 11, and small values inside the board.
@@ -70,17 +70,25 @@ After each move `move` has been searched, the search records the opponent's best
 
 The row is chosen by the replying colour and the move it replied to, so the table learns "after this move, that reply is strong". When the same move appears again elsewhere in the tree, the reply is tried early (`order` with `previous_move`). The table is cleared at the start of every search (`clear_responses`), so it only holds knowledge from the current search. This idea is often called a *killer response* or *counter-move* heuristic.
 
-### Evaluation ordering in deeper nodes
+### Evaluation ordering in deeper nodes (`search_inc_deep`)
 
-At nodes with `look` ≥ 4 (`EVALUATION_ORDER_MIN_LOOK`), `order_by_evaluation` in [search/engine_impl.hpp](../Stello.Cpp/src/search/engine_impl.hpp) replaces `order`. The hash move goes first. Every other move gets a key from the position after it, with Egaroucid's weights (`move_ordering.hpp` at depth 0):
+At nodes with `look` ≥ 4 (`EVALUATION_ORDER_MIN_LOOK`), `Kernel<Tier>::search_inc_deep` in [search/engine_impl.hpp](../Stello.Cpp/src/search/engine_impl.hpp) handles ordering inline (the standalone `order_by_evaluation` helper in the same file is kept unused):
+
+1. **ETC first (`did_etc = (ply < s.hash_get_height)`):** probes child positions in the transposition table before scoring any move and caches `cached_flips[idx]`; returns immediately on a beta cutoff.
+2. **Single-move bypass (`move_count == 1`):** skips evaluation ordering completely.
+3. **Hash-move-first lazy evaluation (`hash_move >= 0`):** searches the hash move *before* evaluating or sorting the remaining siblings. If it fails high (`best >= beta`), zero sibling evaluations or sorts run; if `move_count == 2`, the lone remaining move also skips ordering.
+4. **Inline `eval_and_sort`:** scores the remaining moves with Egaroucid's weights (`move_ordering.hpp` at depth 0):
 
 $$\text{key} = 35\,(38 - r) + 17\,(38 - p) - 2.69\,v$$
 
-- $r$ is the opponent's mobility: 2 per legal reply, plus 1 more for each corner reply (`endgame::bits::weighted_moves`, Egaroucid's `get_weighted_n_moves`);
-- $p$ is the opponent's potential mobility: the empty squares next to the mover's discs, where a disc on an edge counts only along that edge, the only direction in which it can be flipped (`endgame::bits::potential_mobility`, Egaroucid's `get_potential_mobility`);
-- $v$ is the pattern evaluation for the opponent, in 1/100 disc (`eval_after_move_score` using the incremental `PatternState`, reusing the child's legal moves for mobility, and counting each key as a node and an evaluation); $2.69\,v$ is 269 per disc.
+   - $r$ is the opponent's mobility: 2 per legal reply, plus 1 more for each corner reply (`endgame::bits::weighted_moves`, Egaroucid's `get_weighted_n_moves`), obtained from fused `legal_and_potential` (and cached in `sorted_replies` to pass as `known_legal` to `search_inc`);
+   - $p$ is the opponent's potential mobility (`legal_and_potential`, Egaroucid's `get_potential_mobility`);
+   - $v$ is the pattern evaluation for the opponent in 1/100 disc (`sum_eval_after_move` — or `SiblingBaseline` delta evaluation on non-WASM `Portable` when `eval_count >= 3` — plus `mobility_bonus_for_discs` and `eval::clamp_pattern_score`, counting each key as a node and an evaluation); $2.69\,v$ is 269 per disc.
 
-Fewer replies, less potential mobility and a worse position for the opponent give a higher key. The hash move gets the largest possible key, and the moves are sorted by key, highest first, with the stable `sort_descending`. The response table is not used in these nodes, although the replies are still recorded there: with the response moves before the evaluated moves the search was weaker. Below `look` 4 the cheap ordering is used, because an evaluation per move costs too much so near the leaves. Why these limits were chosen, and the other orderings that were tried, is told in [chapter 23](23-phase-5-the-search.md).
+   `(sorted_moves, sorted_flips, sorted_replies)` are sorted together descending by key via inline branchless rank sort.
+5. **ABDADA in-flight deferral (Stello 7.0):** on multi-threaded null-window nodes (`s.inflight != nullptr && beta - alpha == 1 && look >= 6`), moves after the first whose child is currently in flight on another thread (`s.inflight->is_in_flight(...)`) are deferred to a second pass (`deferred_idx`).
+
+The response table is not used in these nodes, although replies are still recorded there: with response moves before evaluated moves the search was weaker. Below `look` 4 the cheap ordering is used, because an evaluation per move costs too much so near the leaves. Why these limits were chosen, and the other orderings that were tried, is told in [evolution 08](stello-evolution/08-phase-5-the-search.md).
 
 ### Where the ordering is used
 
@@ -104,7 +112,7 @@ b8 is last: it is a C-square next to the empty corner a8.
 ## Design notes
 
 - **Cheap and simple near the leaves.** `order` uses no search and no evaluation, only a hash lookup, a table lookup and a few comparisons, because it runs at most nodes. Only the deeper nodes, where a good order saves a whole subtree, pay for an evaluation per move.
-- **Bug fixed.** In C++, after sorting by response score, the code read the response of the wrong square (the −11 offset of the legacy numbering was missing). The .NET port read the right entry, and the Rust engine does too.
+- **Bug fixed.** In C++, after sorting by response score, the code read the response of the wrong square (the −11 offset of the legacy numbering was missing). The .NET port read the right entry, and the C++20 engine (plus preserved Rust 3.1) does too.
 - **One table per colour.** C++ had one table for the computer and one for the human. Since the .NET port there is one per colour, which is the same while one side is the computer, and also correct when the engine searches for both sides (self-play, book learning).
 - **No global state.** The dynamic square values are computed into a local array instead of overwriting a global table, and the response table belongs to the search engine (a `MoveOrdering` in each `SearchEngine`).
 - **The same weights as the solver.** The evaluation ordering and the endgame solver's ordering share the constants `ORDER_OFFSET`, `ORDER_MOBILITY`, `ORDER_POTENTIAL_MOBILITY` and `ORDER_VALUE` and the counting functions in `endgame::bits`, so both follow Egaroucid's `move_ordering.hpp` in the same way.
@@ -114,15 +122,15 @@ b8 is last: it is a C-square next to the empty corner a8.
 | File | Main members |
 |---|---|
 | [search/ordering.hpp](../Stello.Cpp/src/search/ordering.hpp), [search/ordering.cpp](../Stello.Cpp/src/search/ordering.cpp) | `MoveOrdering` (`order`, `record_response`, `clear_responses`), `BASE_SQUARE_SCORES`, `CORNER_AREAS`, `square_scores`, `sort_descending` |
-| [search/engine_impl.hpp](../Stello.Cpp/src/search/engine_impl.hpp), [search/engine.hpp](../Stello.Cpp/src/search/engine.hpp) | `EVALUATION_ORDER_MIN_LOOK`, `STATIC_CELL_PRIORITY`, `eval1_nws`, `eval2_nws`, `order_by_evaluation`, `ORDER_*`, and the calls to `order` and `record_response` |
-| [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp) | `weighted_moves`, `potential_mobility` |
+| [search/engine_impl.hpp](../Stello.Cpp/src/search/engine_impl.hpp), [search/engine.hpp](../Stello.Cpp/src/search/engine.hpp) | `EVALUATION_ORDER_MIN_LOOK`, `STATIC_CELL_PRIORITY`, `eval1_nws`, `eval2_nws`, `search_inc`, `search_inc_deep` (inline `eval_and_sort` + ABDADA deferral), `ORDER_*`, and the calls to `order` and `record_response` |
+| [endgame/bits.hpp](../Stello.Cpp/src/endgame/bits.hpp), [endgame/bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp), [endgame/bits_avx512.hpp](../Stello.Cpp/src/endgame/bits_avx512.hpp) | `weighted_moves`, `potential_mobility`, `legal_and_potential_avx2`, `legal_and_potential_avx512` |
 | Rust 3.1 (preserved): [search/ordering.rs](../Stello.Rust/stello-core/src/search/ordering.rs) | The preserved Rust 3.1 equivalent |
 | C# 2.0 (frozen): [Search/MoveOrdering.cs](../Stello.Net/Stello.Engine.V2/Search/MoveOrdering.cs), [SearchEngine.cs](../Stello.Net/Stello.Engine.V2/SearchEngine.cs) | `Order`, `SquareScores`, `RecordResponse`, `SortDescending` (an insertion sort); `OrderByEvaluation` |
 | C++: [Sort.cpp](../Stello%20C++/BRAIN/Sort.cpp) | `sortlist`, `simsort`, `scores` |
 
 ## Tests
 
-- [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) and [parity_tests.cpp](../Stello.Cpp/tests/parity_tests.cpp) (`ctest`): check `MoveOrdering`, stable sorting, and 1-thread signature parity (`stello-v3-signatures.txt`).
+- [search_tests.cpp](../Stello.Cpp/tests/search_tests.cpp) (`ctest`): `ordering_sort_and_responses`, `phase4_3a1_nws_kernels_parity`, and `stello_v3_all_105_signatures_match_baseline` (current Stello 7.0 1-thread signature baseline in `stello-v3-signatures.txt`).
 - Through the search: in a plain alpha-beta search the ordering only affects speed, not the result; with Multi-ProbCut and the hash table it can change which cuts are made, and so the score a little, but never the legality of the move. Any change of the order would change the node counts, so the recorded 2.0 signatures (move, score and nodes of 100 midgame searches and 5 solves, in [StelloV2Tests.cs](../Stello.Net/Stello.Engine.Tests/StelloV2Tests.cs)) check the frozen ordering. The other search tests check determinism (`FixedDepth_IsDeterministic` in [SearchEngineTests.cs](../Stello.Net/Stello.Engine.Tests/SearchEngineTests.cs)), playing strength in [StrengthTests.cs](../Stello.Net/Stello.Engine.Tests/StrengthTests.cs), and endgame speed in [EndgameTests.cs](../Stello.Net/Stello.Engine.Tests/EndgameTests.cs).
 
 ## Further reading

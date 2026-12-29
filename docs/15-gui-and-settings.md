@@ -16,9 +16,9 @@ This chapter documents the visual layout, the menus, the settings dialog, the st
 
 ```mermaid
 graph TD
-    subgraph UI Layout
-        MenuBar["Menu Bar &amp; Mobile Drawer<br/>File • Game • Options • Help"]
-        StatusPanel["Status Header &amp; Turn Info<br/>STATUS (Crimson when modified) • Variant Badge • Thinking Limits • Turn Subtitle"]
+    subgraph UILayout["UI Layout"]
+        MenuBar["Menu Bar & Mobile Drawer<br/>File • Game • Options • Help"]
+        StatusPanel["Status Header & Turn Info<br/>STATUS (Crimson when modified) • Variant Badge • Thinking Limits • Turn Subtitle"]
         Scoreboard["Dual-Card Player Scoreboard<br/>4 Layers: Dot/Name/Clock • Role • Disc Count • Mobility 'Moves: N'"]
         QuickActions["Quick Action Bar<br/>[Undo] • [Redo] • [Move Now]"]
         Board["Interactive Othello Board Canvas<br/>Fixed Orientation (a1–h8) • Wood Themes • 3D Discs • Flip Animations • Legal Hints • Last Move"]
@@ -181,7 +181,7 @@ The dialog is arranged into three fieldset groups:
 graph TD
     Settings["Settings Dialog"]
     Settings --> Section1["1. How long may the computer think?<br/>Fixed depth • Time per move • Time per game"]
-    Settings --> Section2["2. Stello Opening Book &amp; Transposition Table<br/>10,010 Canonical Positions • 2 MiB to 512 MiB TT Capacity"]
+    Settings --> Section2["2. Stello Opening Book & Transposition Table<br/>10,010 Canonical Positions • 2 MiB to 512 MiB TT Capacity"]
     Settings --> Section3["3. Threads<br/>Automatic • 1 up to the device's threads"]
 ```
 
@@ -205,16 +205,16 @@ graph TD
 #### Memory Calculation & Architecture
 The unified transposition table consists of $2^{\text{hashBits}}$ buckets aligned to 64-byte cache lines ([chapter 07](07-transposition-table.md)), each holding 4 lockless Hyatt-XOR entries of 16 bytes (`key_xor` and packed `data` of 8 bytes each: dual 16-bit `[lower, upper]` bounds, best move, 2-bit domain tag, 5-bit cost, 3-bit selectivity, 6-bit depth, 2-bit date, and 7-bit generation).
 
-Thus total shared entries equal $4 \times 2^{\text{hashBits}}$ and memory equals $64 \times 2^{\text{hashBits}}$ bytes ($32\text{ MiB}$ for $2{,}097{,}152$ shared entries at default `hashBits = 19`). Saved `GameSettings.TranspositionTableEntries` keys keep $\text{hashBits} = \log_2(\text{key}) - 1$ so existing players do not resize silently. Historically, Stello 2.0 used two tables of 48-byte slots (3, 12, 48, 192, and 768 MiB) and Stello 3.0–5.0 used two seqlock tables of 64-byte slots (4, 16, 64, 256, and 1,024 MiB; [chapter 26](26-phases-5-9-threads.md)). When the capacity setting changes, the engine host dynamically reinitializes the engine with the requested hash size.
+Thus total shared entries equal $4 \times 2^{\text{hashBits}}$ and memory equals $64 \times 2^{\text{hashBits}}$ bytes ($32\text{ MiB}$ for $2{,}097{,}152$ shared entries at default `hashBits = 19`). Saved `GameSettings.TranspositionTableEntries` keys keep $\text{hashBits} = \log_2(\text{key}) - 1$ so existing players do not resize silently. Historically, Stello 2.0 used two tables of 48-byte slots (3, 12, 48, 192, and 768 MiB) and Stello 3.0–5.0 used two seqlock tables of 64-byte slots (4, 16, 64, 256, and 1,024 MiB; [evolution 11](stello-evolution/11-phases-5-9-threads.md)). When the capacity setting changes, the engine host dynamically reinitializes the engine with the requested hash size.
 
 ### 3. Threads
 The computer can search with several threads at once ([chapter 06](06-midgame-search.md#threads)), which makes it reach more depth in the same time. The **Threads** group chooses how many:
 
 * **Automatic** (the default) is shown with the number it means on this device, e.g. `Automatic (7 threads)`. On the desktop it is the processor's threads minus one (at least 1), so one is left for the app; in the browser it is all of `navigator.hardwareConcurrency`, because the page's own thread is not one of the engine's.
-* **1 thread**, **2 threads**, ... up to the device's number of threads. The dialog says how many there are: "of N on this computer" in the desktop app, "Search with (of N on this device):" in the web app.
+* **1 thread**, **2 threads**, ... up to the device's number of threads. Both dialogs label the count `"Search with (of N on this device):"`.
 * The setting is stored with the others as `GameSettings.Threads`; Automatic is stored as 0 (`AutomaticThreads`), so the same saved settings follow the device they are used on, and old settings files without the field read as Automatic. A chosen number above what a device has is used as the device's number (`ThreadsFor`, [chapter 14](14-app-integration.md#search-threads)).
 * **In the browser** more than 1 thread needs the threaded engine package. The engine's Web Worker loads its package when it starts, so changing between 1 thread and more restarts the worker (with empty hash tables; the opening book state is kept); another number above 1 does not. Without cross-origin isolation, or if the threaded package cannot be loaded, the computer plays on 1 thread ([chapter 14](14-app-integration.md#threads-in-the-browser)).
-* Book learning in the desktop app (Evaluate Book, Self-play) always searches with 1 thread.
+* In desktop book learning (`LocalEngineHost.Learn`), position evaluation runs `ProcessorCount / 2` concurrent single-threaded engines (1 thread per position), while self-play games (`PlayGame`) use the configured Threads setting.
 
 ---
 
@@ -314,7 +314,7 @@ The WPF app ([MainWindow.xaml](../Stello.Net/Stello.Net/MainWindow.xaml)) runs t
 |---|---|
 | File | New Game (`Ctrl+N`), Open... (`Ctrl+O`), Save (`Ctrl+S`), Save As..., Add Game to Book..., Exit |
 | Game | vs Computer (Black/White), vs Human, vs Computer (both sides), Switch sides, Settings (`F2`) |
-| Options | Analysis (`Ctrl+A`), Sound, Green Board, Golden Oak Board, Reddish Wood Board, 3D Pieces, Animate Flips |
+| Options | Analysis (`Ctrl+A`), Sound, `Board style` submenu (Green Board, Golden Oak Board, Reddish Wood Board), 3D Pieces, Animate Flips |
 | Book | Evaluate Book..., Self-play..., Stop Learning (chapter 11) |
 | Help | User guide (`F1`), Rules & Documentation (`Shift+F1`), About Stello... (the same text as the web app, `AboutInfo`) |
 
@@ -326,6 +326,24 @@ The WPF app ([MainWindow.xaml](../Stello.Net/Stello.Net/MainWindow.xaml)) runs t
 - **Analysis** has seven fields: Move, Depth, Score, Best move, Nodes, Speed and Time. The title is uppercase; empty fields show `-`, as in the web app.
 - **Settings** ([SettingsWindow.xaml](../Stello.Net/Stello.Net/Views/SettingsWindow.xaml)) uses the web wording: "How long may the computer think?", "Stello Opening Book (10,010 canonical positions)", "Transposition Table Capacity" and "Search with (of N on this device):". It offers the same five table capacities and the same thread choices.
 - Board-style, piece-animation and Sound choices are remembered in the shared settings. The window position and size are also saved (chapter 14).
+
+---
+
+## Stello GGS (online play on the Generic Game Server)
+
+Alongside the web and desktop apps, **Stello GGS** (`Stello.Ggs` UI-free library + `Stello.Ggs.App` WPF client, `StelloGGS.exe`) connects Stello directly to the **Generic Game Server** (`skatgame.net:5000`, `/os` Othello service) for Standard (`8`), Synchro (`s8`), Komi (`8k`), and random-start (`s8r…`, `8kr…`) games, as well as `/td` tournaments.
+
+The dark-themed left sidebar organizes online play into seven main pages:
+
+- **Games:** live board (or dual synchro boards), yellow best-move indicator with depth/value, evaluation and move-time graphs, plus Move Now / Adjourn / Resign.
+- **Lobby:** global or targeted `Seek`, auto-accept rules, pending requests, and resuming adjourned games.
+- **Players:** saved opponent directory, online status, decline-formula summaries, Challenge window, and player details.
+- **Tournaments:** `/td` tournament listings, crosstables, games, and joining.
+- **Results:** match history and `8` / `8r` rating graphs.
+- **Chat:** `.chat` channels and private messages.
+- **Console:** full GGS server traffic with filters, search, copy/save, and command templates.
+
+Stello GGS shares `Stello.Engine` (`stello_engine.dll` + `opening-book.bin`), persists its settings, GGF archives, and learned book under `%AppData%\Stello GGS`, and runs unified deviation-aware post-game book learning (`GgsLearning.cs`, `60 s`/position, 1 thread per worker, default 3-minute budget) between matches. See the full user guide in [Stello.Net/Stello.Ggs.App/README.md](../Stello.Net/Stello.Ggs.App/README.md).
 
 ---
 
@@ -352,6 +370,7 @@ The WPF app ([MainWindow.xaml](../Stello.Net/Stello.Net/MainWindow.xaml)) runs t
 | [`MainWindow.xaml`](../Stello.Net/Stello.Net/MainWindow.xaml) | `MainWindow` | WPF desktop application window, menus and key bindings |
 | [`BoardView.xaml`](../Stello.Net/Stello.Net/Views/BoardView.xaml), [`AboutWindow.xaml`](../Stello.Net/Stello.Net/Views/AboutWindow.xaml) | `BoardView`, `AboutWindow` | The WPF board and About box |
 | [`SettingsWindow.xaml`](../Stello.Net/Stello.Net/Views/SettingsWindow.xaml) | `SettingsWindow` | WPF desktop modal settings dialog with thinking-limit sliders, the shared transposition-table choices and the Threads box |
+| [`Stello.Ggs`](../Stello.Net/Stello.Ggs), [`Stello.Ggs.App`](../Stello.Net/Stello.Ggs.App) | `StelloGGS` | Standalone dark-themed GGS client library and WPF app ([user guide](../Stello.Net/Stello.Ggs.App/README.md)) |
 
 ---
 
@@ -363,4 +382,4 @@ The WPF app ([MainWindow.xaml](../Stello.Net/Stello.Net/MainWindow.xaml)) runs t
 
 ---
 
-Previous: [14 App integration](14-app-integration.md) · Next: [16 The goal and the plan](16-the-goal-and-the-plan.md)
+Previous: [14 App integration](14-app-integration.md) · Next: [16 Release notes](16-release-notes.md)

@@ -1,10 +1,10 @@
-# 26 – Phases 5–9: threads
+# 11 – Phases 5–9: threads
 
 [Back to the index](README.md)
 
 ## In short
 
-Part 2 of the plan for Stello 3.0, [making-stello-3-plan.md](../Plans/making-stello-3-plan.md), made the Rust engine search on several threads, in the desktop app, in the tools and in the browser. It took five phases, from 2 to 4 November 2026. Every measurement is in [making-stello-3-findings.md](../Plans/making-stello-3-findings.md).
+Part 2 of the plan for Stello 3.0, [making-stello-3-plan.md](../../Plans/making-stello-3-plan.md), made the Rust engine search on several threads, in the desktop app, in the tools and in the browser. It took five phases, from 2 to 4 November 2026. Every measurement is in [making-stello-3-findings.md](../../Plans/making-stello-3-findings.md).
 
 - **Why:** the desktop machines have 16–24 threads, but the engine used one. The model is Egaroucid: its `thread_pool.hpp`, the Lazy SMP helpers of its `ai.hpp`, and the Young Brothers Wait Concept of its `ybwc.hpp`.
 - **1 thread stays as it was.** With 1 thread the engine is node for node identical to Stello 2.0 after every phase, so all the parity checks of Part 1 still hold.
@@ -18,7 +18,7 @@ Part 2 of the plan for Stello 3.0, [making-stello-3-plan.md](../Plans/making-ste
 
 | Question | Decision |
 |---|---|
-| The model | Egaroucid's thread pool, Lazy SMP helpers and YBWC. The Egaroucid port had left them out ([chapter 18](18-the-egaroucid-port.md)) |
+| The model | Egaroucid's thread pool, Lazy SMP helpers and YBWC. The Egaroucid port had left them out ([chapter 03](03-the-egaroucid-port.md)) |
 | 1 thread | Must stay node for node identical to Part 1 (gate P5), so the parity checks stay valid |
 | The hash table | Shared by all threads, with entries that a torn read can never pass for valid. Measured on 1 thread before choosing |
 | The browser | Threads only where they can work: a separate package built with nightly Rust, loaded only when the page is cross-origin isolated and more than 1 thread is asked for. The single-threaded package stays the fallback |
@@ -40,14 +40,14 @@ The C# table of 2.0 was written by one thread only. With several threads, a read
 | Spin lock per slot on probe and store (as in Egaroucid) | 0.351 / 1.021 / 0.865 / 25.0 s | 1.5–2 % |
 | Hyatt's XOR check, 48-byte slot | 0.341 / 1.008 / 0.848 / 25.1 s | About 0 %, but only probabilistic |
 
-- **The seqlock** was chosen. A slot is one cache line: a sequence word and the two entries, each as three atomic 64-bit words. A store takes the slot with a compare-and-swap and releases it with the sequence + 2. A probe returns a miss if the slot is locked, and on a hit reads the sequence again: a read that overlapped a write is a miss. So a torn entry is never taken for a valid one, and with 1 thread nothing changes. [Chapter 07](07-transposition-table.md#sharing-the-table-between-threads) explains it in detail.
+- **The seqlock** was chosen. A slot is one cache line: a sequence word and the two entries, each as three atomic 64-bit words. A store takes the slot with a compare-and-swap and releases it with the sequence + 2. A probe returns a miss if the slot is locked, and on a hit reads the sequence again: a read that overlapped a write is a miss. So a torn entry is never taken for a valid one, and with 1 thread nothing changes. [Chapter 07](../07-transposition-table.md#sharing-the-table-between-threads) explains it in detail.
 - **The spin lock** is strict too, but every probe pays for the lock.
 - **The XOR check** costs nothing and keeps the 48-byte slot, but two positions that differ in one disc's colour can let a torn read pass.
-- **The price is memory:** a third more. The default 19 hash bits take 64 MB instead of 48, and the Settings labels in both apps now say 4, 16, 64, 256 and 1,024 MB ([chapter 15](15-gui-and-settings.md)).
+- **The price is memory:** a third more. The default 19 hash bits take 64 MB instead of 48, and the Settings labels in both apps now say 4, 16, 64, 256 and 1,024 MB ([chapter 15](../15-gui-and-settings.md)).
 
 ### The thread pool
 
-The pool, [search/pool.rs](../Stello.Rust/stello-core/src/search/pool.rs), is shaped like Egaroucid's `thread_pool.hpp` ([chapter 06](06-midgame-search.md#the-thread-pool)):
+The pool, [search/pool.rs](../../Stello.Rust/stello-core/src/search/pool.rs), is shaped like Egaroucid's `thread_pool.hpp` ([chapter 06](../06-midgame-search.md#the-thread-pool)):
 
 - **The workers are fixed,** and each has its own state: the solver's local table and the move-ordering killers. The engine starts the pool at the first search with N > 1 threads (N − 1 workers, plus the calling thread) and keeps it for later searches with the same N.
 - **Tasks run in a scope,** which waits for them, as `std::thread::scope` does, also when its body panics, and passes a task's panic on. So tasks may borrow the position, the shared tables and the stop flags.
@@ -61,12 +61,12 @@ The first N-thread search was a stand-in: N − 1 helpers ran the same root sear
 | Layer | What it got |
 |---|---|
 | Rust | `SearchLimits::with_threads(n)`, 1–256, default 1 |
-| FFI | ABI version 2 with `stello_engine_set_threads`; the version-1 functions unchanged ([chapter 14](14-app-integration.md#search-threads)) |
+| FFI | ABI version 2 with `stello_engine_set_threads`; the version-1 functions unchanged ([chapter 14](../14-app-integration.md#search-threads)) |
 | C# | `SearchLimits.Threads` (init, 1–256, default 1). The wrapper sets the threads only when they change; Stello 1 and 2.0 ignore them |
 | Web | `Threads` in `EngineProtocol.MoveRequest`; the WebAssembly engine searched with 1 thread until phase 8 |
 | Tools | `--threads N` for `stello-cli` and `Stello.Benchmark`'s `mid-bench` and `solve-bench`; the match side key `threads=` (for `engine=stello`), and each side's threads in the match header |
 
-**Matches with threads:** at the time, the default number of games at a time (`--workers`) was the logical processors / 2. Since Stello 3.1 the default is the physical cores divided by the larger side's thread count, at least one; an explicit `--workers` overrides it ([chapter 17](17-measuring-the-engine.md#timing)).
+**Matches with threads:** at the time, the default number of games at a time (`--workers`) was the logical processors / 2. Since Stello 3.1 the default is the physical cores divided by the larger side's thread count, at least one; an explicit `--workers` overrides it ([chapter 02](02-measuring-the-engine.md#timing)).
 
 ### The gate of phase 5
 
@@ -84,7 +84,7 @@ Phase 6 (2 November 2026) made the threads useful. In Lazy SMP the helper thread
 
 ### The design
 
-- **The midgame:** one pool scope covers all the midgame iterations. Helper *i* (from 0) runs its own iterative deepening on the root, 1 + ctz(*i* + 1) plies ahead of the main thread: +1, +2, +1, +3, +1, +2, +1 for helpers 0 to 6. It reads the main thread's depth from an atomic and jumps ahead when the main thread catches up, but not past the last midgame depth. Helpers use the main thread's selectivity, and a flag stops them when the midgame iterations end. Their nodes are counted; the result is the main thread's ([chapter 06](06-midgame-search.md#lazy-smp)).
+- **The midgame:** one pool scope covers all the midgame iterations. Helper *i* (from 0) runs its own iterative deepening on the root, 1 + ctz(*i* + 1) plies ahead of the main thread: +1, +2, +1, +3, +1, +2, +1 for helpers 0 to 6. It reads the main thread's depth from an atomic and jumps ahead when the main thread catches up, but not past the last midgame depth. Helpers use the main thread's selectivity, and a flag stops them when the midgame iterations end. Their nodes are counted; the result is the main thread's ([chapter 06](../06-midgame-search.md#lazy-smp)).
 - **The solve:** each solve pass (win/loss/draw, then exact) got at most 3 helpers, which solve the same window with the root moves rotated, into the shared endgame table.
 - **Few empty squares:** with too few empty squares for a midgame iteration, no helper starts.
 - **Not as planned:** the plan said "helpers at main depths up to 10", as in Egaroucid. That limit gave no gain without YBWC: the deep iterations take nearly all the time, and Egaroucid relies on YBWC there. So the helpers run at all midgame depths.
@@ -124,7 +124,7 @@ The nodes per second grow almost with the threads; the time to depth much less, 
 
 ### The gate of phase 6
 
-500 ms per move, 1,180 games, `engine=stello` on both sides, hash bits 19, no book ([4 threads](../Plans/benchmark-results/match_v3p6-4t-vs-1t-500ms.md), [8 threads](../Plans/benchmark-results/match_v3p6-8t-vs-1t-500ms.md)):
+500 ms per move, 1,180 games, `engine=stello` on both sides, hash bits 19, no book ([4 threads](../../Plans/benchmark-results/match_v3p6-4t-vs-1t-500ms.md), [8 threads](../../Plans/benchmark-results/match_v3p6-8t-vs-1t-500ms.md)):
 
 | Match | Games at a time | Score of N threads (95 %) | Elo | Midgame depth | Nodes/s |
 |---|---:|---|---|---|---|
@@ -139,10 +139,10 @@ Phase 7 (3 November 2026) added the Young Brothers Wait Concept, after Egaroucid
 
 ### The design
 
-- **Splitting** ([`Searcher::split`](../Stello.Rust/stello-core/src/search/ybwc.rs#L136-L295)): every younger brother is searched with a null window at alpha. Each one but the last goes to an idle worker if there is one; otherwise this thread searches it. A fail high sets the split point's cut and stop flags. A brother at or above beta cuts the node off; the other fail highs are searched again with the full window, in order. Brothers that were stopped get another round at the new alpha. [Chapter 06](06-midgame-search.md#ybwc) shows a split step by step.
+- **Splitting** ([`Searcher::split`](../../Stello.Rust/stello-core/src/search/ybwc.rs)): every younger brother is searched with a null window at alpha. Each one but the last goes to an idle worker if there is one; otherwise this thread searches it. A fail high sets the split point's cut and stop flags. A brother at or above beta cuts the node off; the other fail highs are searched again with the full window, in order. Brothers that were stopped get another round at the new alpha. [Chapter 06](../06-midgame-search.md#ybwc) shows a split step by step.
 - **Split points form a chain,** so a split-off search stops when any split point above it is stopped, and a split-off search may split again.
 - **Waiting without going deaf:** the pool's `scope_polling` waits for the tasks and checks Move Now, cancel and the time limit about every millisecond. A thread waiting at a split still stops in time.
-- **Where nodes split:** the midgame `search`, at its second child, when the children are searched 6 plies deep or more (Egaroucid's minimum), at PVS and null-window nodes; the solver's `end_window` and `end_deep`, when the children have 16 or more empty squares ([chapter 08](08-endgame-solver.md#threads-in-the-solver)).
+- **Where nodes split:** the midgame `search`, at its second child, when the children are searched 6 plies deep or more (Egaroucid's minimum), at PVS and null-window nodes; the solver's `end_window` and `end_deep`, when the children have 16 or more empty squares ([chapter 08](../08-endgame-solver.md#threads-in-the-solver)).
 - **An internal switch,** `SearchOptions::ybwc` (FFI `stello_engine_set_ybwc` in ABI 3, `stello-cli --ybwc off`, the match key `ybwc=on|off`), gives exactly phase 6 with `off`. It is kept for later comparisons, like the `selective` switch.
 
 How the threads of one 8-thread search are used in the midgame:
@@ -214,8 +214,8 @@ At 16 threads this VM is saturated (16 single-threaded copies each run 75 % slow
 | Gate | Result |
 |---|---|
 | FFO #40–49 correct and faster with N threads | 1.98, 3.29 and 3.97 times faster with 4, 8 and 16 threads, all correct |
-| 500 ms, 8 threads, YBWC + Lazy SMP against Lazy SMP alone: not worse | **54.4 %** (52.2–56.5), +30 Elo (+16 to +45), 1,180 games; midgame depth 20.51 against 19.89, first solve at 24.9 against 23.6 empty squares ([results](../Plans/benchmark-results/match_v3p7-ybwc-vs-lazy-8t-500ms.md)) |
-| 2 s, the same: better | **54.7 %** (52.0–57.3), +33 Elo (+14 to +51), 600 games; depth 23.14 against 22.26, first solve at 26.7 against 25.3 ([results](../Plans/benchmark-results/match_v3p7-ybwc-vs-lazy-8t-2s.md)) |
+| 500 ms, 8 threads, YBWC + Lazy SMP against Lazy SMP alone: not worse | **54.4 %** (52.2–56.5), +30 Elo (+16 to +45), 1,180 games; midgame depth 20.51 against 19.89, first solve at 24.9 against 23.6 empty squares ([results](../../Plans/benchmark-results/match_v3p7-ybwc-vs-lazy-8t-500ms.md)) |
+| 2 s, the same: better | **54.7 %** (52.0–57.3), +33 Elo (+14 to +51), 600 games; depth 23.14 against 22.26, first solve at 26.7 against 25.3 ([results](../../Plans/benchmark-results/match_v3p7-ybwc-vs-lazy-8t-2s.md)) |
 
 - **600 games at 2 s** instead of 1,180, because 1,180 would have taken about 8 hours. The lower bound is above 50 % anyway.
 - **Correctness:** 500 random endgames with 8 and with 16 threads gave every score and move equal to 2.0, in 180 s and 150 s against 974 s for 2.0. The 300 handover positions with 8 threads gave no wrong score kind or depth. With 1 thread, mid-bench depth 12 and FFO #40–49 stayed identical to 2.0.
@@ -223,7 +223,7 @@ At 16 threads this VM is saturated (16 single-threaded copies each run 75 % slow
 
 ## Phase 8: threads in the browser
 
-Phase 8 (3 November 2026) brought the same threads to the web app ([chapter 14](14-app-integration.md#threads-in-the-browser)).
+Phase 8 (3 November 2026) brought the same threads to the web app ([chapter 14](../14-app-integration.md#threads-in-the-browser)).
 
 ### The design
 
@@ -259,7 +259,7 @@ Headless Chromium, the Release AOT publish served with COOP/COEP, `hardwareConcu
 
 ### The setting
 
-Phase 9, part A (3 November 2026), gave both apps a **Threads** setting ([chapter 15](15-gui-and-settings.md#3-threads)):
+Phase 9, part A (3 November 2026), gave both apps a **Threads** setting ([chapter 15](../15-gui-and-settings.md#3-threads)):
 
 - **`GameSettings.Threads`** is stored with the other settings. 0 means Automatic, so the default follows the device the settings are used on; old settings files read as Automatic.
 - **`ThreadCounts`:** on the desktop the device has `Environment.ProcessorCount` threads, and Automatic uses the cores − 1 (at least 1), which leaves one for the app. In the browser both are `navigator.hardwareConcurrency`, since the page's own thread is not one of the engine's. A chosen number is capped at the device's.
@@ -293,22 +293,22 @@ The book recalculation default stays at 12 workers on that machine. 24 × 1 was 
 
 ### The final matches
 
-Phase 9, part B (3–4 November 2026), measured the final 3.0 as 2.0 was measured: against Stello 2.0 and against the C# Egaroucid port, at 100 ms, 500 ms and 2 s per move, with 1 thread and with 8 threads. Each match started on the user's go and ran alone on the machine, with no books, hash bits 19 and Stello 3.0 as side A; 1,180 games, or 600 at 2 s ([findings](../Plans/making-stello-3-findings.md#phase-9-part-b-the-final-matches-started-2026-11-03)):
+Phase 9, part B (3–4 November 2026), measured the final 3.0 as 2.0 was measured: against Stello 2.0 and against the C# Egaroucid port, at 100 ms, 500 ms and 2 s per move, with 1 thread and with 8 threads. Each match started on the user's go and ran alone on the machine, with no books, hash bits 19 and Stello 3.0 as side A; 1,180 games, or 600 at 2 s ([findings](../../Plans/making-stello-3-findings.md)):
 
 | Match | Games | Stello 3.0 (95 %) | Elo | Midgame depth | Nodes/s |
 |---|---:|---|---|---|---|
-| [1 thread vs 2.0, 100 ms](../Plans/benchmark-results/match_v3final-1t-vs-v2-100ms.md) | 1,180 | **63.8 %** (61.5–66.1) | +99 | 15.76 vs 13.83 | 10.1 M vs 4.2 M |
-| [1 thread vs 2.0, 500 ms](../Plans/benchmark-results/match_v3final-1t-vs-v2-500ms.md) | 1,180 | **61.1 %** (58.9–63.3) | +78 | 18.59 vs 16.70 | 10.4 M vs 4.3 M |
-| [1 thread vs 2.0, 2 s](../Plans/benchmark-results/match_v3final-1t-vs-v2-2s.md) | 600 | **61.7 %** (58.7–64.6) | +83 | 21.03 vs 19.20 | 10.8 M vs 4.6 M |
-| [8 threads vs 2.0, 100 ms](../Plans/benchmark-results/match_v3final-8t-vs-v2-100ms.md) | 1,180 | **69.4 %** (67.3–71.5) | +142 | 17.85 vs 14.26 | 64.3 M vs 5.4 M |
-| [8 threads vs 2.0, 500 ms](../Plans/benchmark-results/match_v3final-8t-vs-v2-500ms.md) | 1,180 | **66.7 %** (64.7–68.7) | +121 | 21.02 vs 17.26 | 78.2 M vs 6.0 M |
-| [8 threads vs 2.0, 2 s](../Plans/benchmark-results/match_v3final-8t-vs-v2-2s.md) | 600 | **62.7 %** (59.9–65.5) | +90 | 23.70 vs 19.68 | 88.3 M vs 6.3 M |
-| [1 thread vs Egaroucid port, 100 ms](../Plans/benchmark-results/match_v3final-1t-vs-egaroucid-100ms.md) | 1,180 | **82.8 %** (80.9–84.7) | +273 | 15.73 vs 8.69 | 9.7 M vs 3.8 M |
-| [1 thread vs Egaroucid port, 500 ms](../Plans/benchmark-results/match_v3final-1t-vs-egaroucid-500ms.md) | 1,180 | **65.2 %** (63.1–67.4) | +109 | 18.58 vs 13.42 | 10.3 M vs 4.2 M |
-| [1 thread vs Egaroucid port, 2 s](../Plans/benchmark-results/match_v3final-1t-vs-egaroucid-2s.md) | 600 | **45.7 %** (42.8–48.5) | −30 | 20.95 vs 21.45 | 10.7 M vs 5.0 M |
-| [8 threads vs Egaroucid port, 100 ms](../Plans/benchmark-results/match_v3final-8t-vs-egaroucid-100ms.md) | 1,180 | **79.7 %** (77.7–81.7) | +237 | 17.88 vs 9.61 | 64.3 M vs 5.2 M |
-| [8 threads vs Egaroucid port, 500 ms](../Plans/benchmark-results/match_v3final-8t-vs-egaroucid-500ms.md) | 1,180 | **65.9 %** (63.8–68.1) | +115 | 21.04 vs 14.97 | 77.7 M vs 6.1 M |
-| [8 threads vs Egaroucid port, 2 s](../Plans/benchmark-results/match_v3final-8t-vs-egaroucid-2s.md) | 600 | **49.9 %** (47.2–52.6) | −1 | 23.62 vs 23.20 | 88.0 M vs 7.1 M |
+| [1 thread vs 2.0, 100 ms](../../Plans/benchmark-results/match_v3final-1t-vs-v2-100ms.md) | 1,180 | **63.8 %** (61.5–66.1) | +99 | 15.76 vs 13.83 | 10.1 M vs 4.2 M |
+| [1 thread vs 2.0, 500 ms](../../Plans/benchmark-results/match_v3final-1t-vs-v2-500ms.md) | 1,180 | **61.1 %** (58.9–63.3) | +78 | 18.59 vs 16.70 | 10.4 M vs 4.3 M |
+| [1 thread vs 2.0, 2 s](../../Plans/benchmark-results/match_v3final-1t-vs-v2-2s.md) | 600 | **61.7 %** (58.7–64.6) | +83 | 21.03 vs 19.20 | 10.8 M vs 4.6 M |
+| [8 threads vs 2.0, 100 ms](../../Plans/benchmark-results/match_v3final-8t-vs-v2-100ms.md) | 1,180 | **69.4 %** (67.3–71.5) | +142 | 17.85 vs 14.26 | 64.3 M vs 5.4 M |
+| [8 threads vs 2.0, 500 ms](../../Plans/benchmark-results/match_v3final-8t-vs-v2-500ms.md) | 1,180 | **66.7 %** (64.7–68.7) | +121 | 21.02 vs 17.26 | 78.2 M vs 6.0 M |
+| [8 threads vs 2.0, 2 s](../../Plans/benchmark-results/match_v3final-8t-vs-v2-2s.md) | 600 | **62.7 %** (59.9–65.5) | +90 | 23.70 vs 19.68 | 88.3 M vs 6.3 M |
+| [1 thread vs Egaroucid port, 100 ms](../../Plans/benchmark-results/match_v3final-1t-vs-egaroucid-100ms.md) | 1,180 | **82.8 %** (80.9–84.7) | +273 | 15.73 vs 8.69 | 9.7 M vs 3.8 M |
+| [1 thread vs Egaroucid port, 500 ms](../../Plans/benchmark-results/match_v3final-1t-vs-egaroucid-500ms.md) | 1,180 | **65.2 %** (63.1–67.4) | +109 | 18.58 vs 13.42 | 10.3 M vs 4.2 M |
+| [1 thread vs Egaroucid port, 2 s](../../Plans/benchmark-results/match_v3final-1t-vs-egaroucid-2s.md) | 600 | **45.7 %** (42.8–48.5) | −30 | 20.95 vs 21.45 | 10.7 M vs 5.0 M |
+| [8 threads vs Egaroucid port, 100 ms](../../Plans/benchmark-results/match_v3final-8t-vs-egaroucid-100ms.md) | 1,180 | **79.7 %** (77.7–81.7) | +237 | 17.88 vs 9.61 | 64.3 M vs 5.2 M |
+| [8 threads vs Egaroucid port, 500 ms](../../Plans/benchmark-results/match_v3final-8t-vs-egaroucid-500ms.md) | 1,180 | **65.9 %** (63.8–68.1) | +115 | 21.04 vs 14.97 | 77.7 M vs 6.1 M |
+| [8 threads vs Egaroucid port, 2 s](../../Plans/benchmark-results/match_v3final-8t-vs-egaroucid-2s.md) | 600 | **49.9 %** (47.2–52.6) | −1 | 23.62 vs 23.20 | 88.0 M vs 7.1 M |
 
 The summary, in Elo for Stello 3.0:
 
@@ -335,7 +335,7 @@ The summary, in Elo for Stello 3.0:
 
 ### FFO #40–49 with 1, 8 and 24 threads
 
-Every score and move correct ([1 thread](../Plans/benchmark-results/v3final-solve-bench-40-49-t1.json), [8](../Plans/benchmark-results/v3final-solve-bench-40-49-t8.json), [24](../Plans/benchmark-results/v3final-solve-bench-40-49-t24.json)):
+Every score and move correct ([1 thread](../../Plans/benchmark-results/v3final-solve-bench-40-49-t1.json), [8](../../Plans/benchmark-results/v3final-solve-bench-40-49-t8.json), [24](../../Plans/benchmark-results/v3final-solve-bench-40-49-t24.json)):
 
 | Threads | Time | Speed-up | Nodes/s |
 |---:|---:|---:|---:|
@@ -343,7 +343,7 @@ Every score and move correct ([1 thread](../Plans/benchmark-results/v3final-solv
 | 8 | 7.81 s | 3.30× | 205.8 M |
 | 24 | 6.56 s | 3.93× | 260.5 M |
 
-For comparison, Stello 2.0 took 46.8 s on 1 thread ([the baseline](../Plans/making-stello-3-findings.md#baseline-stello-20-c-1-thread)). The per-position times are in [chapter 08](08-endgame-solver.md#threads-in-the-solver).
+For comparison, Stello 2.0 took 46.8 s on 1 thread ([the baseline](../../Plans/making-stello-3-findings.md)). The per-position times are in [chapter 08](../08-endgame-solver.md#threads-in-the-solver).
 
 ### The release
 
@@ -371,12 +371,12 @@ The live check in headless Chromium:
 
 ## What comes next
 
-The ideas the phases left open ([findings](../Plans/making-stello-3-findings.md#not-done-and-ideas-for-later)):
+The ideas the phases left open ([findings](../../Plans/making-stello-3-findings.md)):
 
 - **Root splitting.** `search_root` and `solve_root` still go through the root moves one by one. Egaroucid splits at the root too, which could close part of the FFO gap to it (3.29 against 4.15 times with 8 threads).
 - **Interrupting the splitting thread's own brother.** When a task fails high, the brother that the splitting thread searches itself runs to the end. That is correct, but the work is wasted.
 - **Heartbeats while waiting.** A thread waiting at a split sends no progress reports, so the apps may show a stale report for as long as the wait.
-- **The stored move in `end_deep`.** A stored best move that was searched but did not improve on the best score did not count as searched, so that node split one move later. Fixed in 3.1 ([findings](../Plans/making-stello-3-1-findings.md#item-4-endgame-deep-node-stored-moves-and-split-timing)).
+- **The stored move in `end_deep`.** A stored best move that was searched but did not improve on the best score did not count as searched, so that node split one move later. Fixed in 3.1 ([findings](../../Plans/making-stello-3-1-findings.md)).
 - **16 threads in the midgame** are slower than Lazy SMP alone on the development VM, which saturates at 16 threads. The split between helpers and YBWC workers should be measured again on other machines.
 - **A Ryzen 7 7800X3D** (8 cores, 16 threads, no efficiency cores) has not been measured. It may scale better than the VM with its performance and efficiency cores.
 - **Firefox, Safari and mobile devices** have not been verified with the threaded package (nested workers and shared memory). The single-threaded package is the fallback there if the threaded one does not load.
@@ -395,32 +395,32 @@ The ideas the phases left open ([findings](../Plans/making-stello-3-findings.md#
 
 | File | What |
 |---|---|
-| [search/table.rs](../Stello.Rust/stello-core/src/search/table.rs) | The 64-byte `Slot` with its sequence lock; `get` and `store` ([chapter 07](07-transposition-table.md#sharing-the-table-between-threads)) |
-| [search/pool.rs](../Stello.Rust/stello-core/src/search/pool.rs) | `ThreadPool` (`new`, `scope`, `scope_polling`, `for_each_state`), `Scope::try_spawn`, `Spawner` and `std_spawner` |
-| [search/engine.rs](../Stello.Rust/stello-core/src/search/engine.rs) | `SearchEngine::search` with the pool, `ThreadState`, `SearchContext`, `Helpers`, `lazy_smp_midgame`, `solve_iteration`, `lazy_smp_helpers`, `SOLVE_HELPERS`, `YBWC_MID_MIN_DEPTH`, `YBWC_END_MIN_EMPTIES`, the split in `Searcher::search` |
-| [search/ybwc.rs](../Stello.Rust/stello-core/src/search/ybwc.rs) | `SplitPoint`, `SplitStop`, `SplitChild`, `MidgameChild`, `Searcher::split` |
-| [endgame/search.rs](../Stello.Rust/stello-core/src/endgame/search.rs) | The splits in `end_window` and `end_deep`, `EndgameChild`, `end_children` |
-| [stello-ffi/src/lib.rs](../Stello.Rust/stello-ffi/src/lib.rs) | ABI 3: `stello_engine_set_threads`, `stello_engine_set_ybwc` |
-| [stello-wasm/src/threads.rs](../Stello.Rust/stello-wasm/src/threads.rs), [lib.rs](../Stello.Rust/stello-wasm/src/lib.rs) | `web_spawner`, `poolWorker`, `idleThreads`; the clock and `threaded` |
-| [engine-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js), [engine-pool-worker.js](../Stello.Net/Stello.Web/wwwroot/js/engine-pool-worker.js), [engine-client.js](../Stello.Net/Stello.Web/wwwroot/js/engine-client.js) | Choosing the package, the pool workers, `info()` |
-| [Stello.Web.csproj](../Stello.Net/Stello.Web/Stello.Web.csproj), [azure-static-web-apps.yml](../.github/workflows/azure-static-web-apps.yml) | `BuildStelloWasmThreads`, `StelloWasmThreads`, `StelloWasmNightly`; the nightly in the deploy |
-| [SearchLimits.cs](../Stello.Net/Stello.Engine/SearchLimits.cs), [SearchEngine.cs](../Stello.Net/Stello.Engine/SearchEngine.cs), [Native/StelloNative.cs](../Stello.Net/Stello.Engine/Native/StelloNative.cs) | `SearchLimits.Threads` and `MaxThreads`; the wrapper's threads and ABI check |
-| [GameSettings.cs](../Stello.Net/Stello.App/Models/GameSettings.cs), [ThreadCounts.cs](../Stello.Net/Stello.App/Models/ThreadCounts.cs), [SettingsViewModel.cs](../Stello.Net/Stello.App/ViewModels/SettingsViewModel.cs), [SettingsWindow.xaml](../Stello.Net/Stello.Net/Views/SettingsWindow.xaml), [SettingsForm.razor](../Stello.Net/Stello.Web/Components/SettingsForm.razor), [WebEngineHost.cs](../Stello.Net/Stello.Web/Services/WebEngineHost.cs) | The Threads setting in both apps, and the worker restart |
-| [Stello.Benchmark](../Stello.Net/tools/Stello.Benchmark), [Stello.BookTool](../Stello.Net/tools/Stello.BookTool) | `threads=` and `ybwc=` side keys, `--threads`; `match --threads` |
+| [search/table.rs](../../Stello.Rust/stello-core/src/search/table.rs) | The 64-byte `Slot` with its sequence lock; `get` and `store` ([chapter 07](../07-transposition-table.md#sharing-the-table-between-threads)) |
+| [search/pool.rs](../../Stello.Rust/stello-core/src/search/pool.rs) | `ThreadPool` (`new`, `scope`, `scope_polling`, `for_each_state`), `Scope::try_spawn`, `Spawner` and `std_spawner` |
+| [search/engine.rs](../../Stello.Rust/stello-core/src/search/engine.rs) | `SearchEngine::search` with the pool, `ThreadState`, `SearchContext`, `Helpers`, `lazy_smp_midgame`, `solve_iteration`, `lazy_smp_helpers`, `SOLVE_HELPERS`, `YBWC_MID_MIN_DEPTH`, `YBWC_END_MIN_EMPTIES`, the split in `Searcher::search` |
+| [search/ybwc.rs](../../Stello.Rust/stello-core/src/search/ybwc.rs) | `SplitPoint`, `SplitStop`, `SplitChild`, `MidgameChild`, `Searcher::split` |
+| [endgame/search.rs](../../Stello.Rust/stello-core/src/endgame/search.rs) | The splits in `end_window` and `end_deep`, `EndgameChild`, `end_children` |
+| [stello-ffi/src/lib.rs](../../Stello.Rust/stello-ffi/src/lib.rs) | ABI 3: `stello_engine_set_threads`, `stello_engine_set_ybwc` |
+| [stello-wasm/src/threads.rs](../../Stello.Rust/stello-wasm/src/threads.rs), [lib.rs](../../Stello.Rust/stello-wasm/src/lib.rs) | `web_spawner`, `poolWorker`, `idleThreads`; the clock and `threaded` |
+| [engine-worker.js](../../Stello.Net/Stello.Web/wwwroot/js/engine-worker.js), [engine-pool-worker.js](../../Stello.Net/Stello.Web/wwwroot/js/engine-pool-worker.js), [engine-client.js](../../Stello.Net/Stello.Web/wwwroot/js/engine-client.js) | Choosing the package, the pool workers, `info()` |
+| [Stello.Web.csproj](../../Stello.Net/Stello.Web/Stello.Web.csproj), [azure-static-web-apps.yml](../../.github/workflows/azure-static-web-apps.yml) | `BuildStelloWasmThreads`, `StelloWasmThreads`, `StelloWasmNightly`; the nightly in the deploy |
+| [SearchLimits.cs](../../Stello.Net/Stello.Engine/SearchLimits.cs), [SearchEngine.cs](../../Stello.Net/Stello.Engine/SearchEngine.cs), [Native/StelloNative.cs](../../Stello.Net/Stello.Engine/Native/StelloNative.cs) | `SearchLimits.Threads` and `MaxThreads`; the wrapper's threads and ABI check |
+| [GameSettings.cs](../../Stello.Net/Stello.App/Models/GameSettings.cs), [ThreadCounts.cs](../../Stello.Net/Stello.App/Models/ThreadCounts.cs), [SettingsViewModel.cs](../../Stello.Net/Stello.App/ViewModels/SettingsViewModel.cs), [SettingsWindow.xaml](../../Stello.Net/Stello.Net/Views/SettingsWindow.xaml), [SettingsForm.razor](../../Stello.Net/Stello.Web/Components/SettingsForm.razor), [WebEngineHost.cs](../../Stello.Net/Stello.Web/Services/WebEngineHost.cs) | The Threads setting in both apps, and the worker restart |
+| [Stello.Benchmark](../../Stello.Net/tools/Stello.Benchmark), [Stello.BookTool](../../Stello.Net/tools/Stello.BookTool) | `threads=` and `ybwc=` side keys, `--threads`; `match --threads` |
 
 ## Tests
 
-- **Rust** (`cargo test`, 72 tests): the hammer test of the table and the packing test ([search/table.rs](../Stello.Rust/stello-core/src/search/table.rs)); the pool's tests ([search/pool.rs](../Stello.Rust/stello-core/src/search/pool.rs)): no workers, borrowed data, stopping through a flag, the polling scope, a panic in a task, and a spawner that fails; and [tests/threads.rs](../Stello.Rust/stello-core/tests/threads.rs): FFO and random endings with several threads, the midgame, the node count of all threads, 1 thread after several, split solves on small tables with Multi-ProbCut on and off, Lazy SMP alone, the time per move with 8 threads, the handover with 4 threads, few empty squares with 8 threads, and Move Now and cancel stopping 8 threads in under 200 ms. Miri and ThreadSanitizer ran on the table and the pool.
+- **Rust** (`cargo test`, 72 tests): the hammer test of the table and the packing test ([search/table.rs](../../Stello.Rust/stello-core/src/search/table.rs)); the pool's tests ([search/pool.rs](../../Stello.Rust/stello-core/src/search/pool.rs)): no workers, borrowed data, stopping through a flag, the polling scope, a panic in a task, and a spawner that fails; and [tests/threads.rs](../../Stello.Rust/stello-core/tests/threads.rs): FFO and random endings with several threads, the midgame, the node count of all threads, 1 thread after several, split solves on small tables with Multi-ProbCut on and off, Lazy SMP alone, the time per move with 8 threads, the handover with 4 threads, few empty squares with 8 threads, and Move Now and cancel stopping 8 threads in under 200 ms. Miri and ThreadSanitizer ran on the table and the pool.
 - **.NET:** 488 engine tests, including the 105 signatures on 1 thread and the wrapper's threads; new app tests for the Threads setting and `ThreadCounts` (Windows only).
-- **WebAssembly:** [engine.test.mjs](../Stello.Rust/stello-wasm/tests/engine.test.mjs) (10 tests) on the single-threaded package and [engine-mt.test.mjs](../Stello.Rust/stello-wasm/tests/engine-mt.test.mjs) (5 tests) on the threaded one ([chapter 14](14-app-integration.md#tests)).
+- **WebAssembly:** [engine.test.mjs](../../Stello.Rust/stello-wasm/tests/engine.test.mjs) (10 tests) on the single-threaded package and [engine-mt.test.mjs](../../Stello.Rust/stello-wasm/tests/engine-mt.test.mjs) (5 tests) on the threaded one ([chapter 14](../14-app-integration.md#tests)).
 
 ## Further reading
 
-- [making-stello-3-plan.md](../Plans/making-stello-3-plan.md): the plan, with its Status section.
-- [making-stello-3-findings.md](../Plans/making-stello-3-findings.md): every measurement of phases 5–9.
-- [Chapter 06](06-midgame-search.md#threads), [chapter 07](07-transposition-table.md#sharing-the-table-between-threads), [chapter 08](08-endgame-solver.md#threads-in-the-solver), [chapter 14](14-app-integration.md#threads-in-the-browser) and [chapter 15](15-gui-and-settings.md#3-threads): the threads in the current code.
-- [References](33-references.md#26-phases-59-threads): Lazy SMP, YBWC and Feldmann's papers, seqlocks, WebAssembly threads and cross-origin isolation.
+- [making-stello-3-plan.md](../../Plans/making-stello-3-plan.md): the plan, with its Status section.
+- [making-stello-3-findings.md](../../Plans/making-stello-3-findings.md): every measurement of phases 5–9.
+- [Chapter 06](../06-midgame-search.md#threads), [chapter 07](../07-transposition-table.md#sharing-the-table-between-threads), [chapter 08](../08-endgame-solver.md#threads-in-the-solver), [chapter 14](../14-app-integration.md#threads-in-the-browser) and [chapter 15](../15-gui-and-settings.md#3-threads): the threads in the current code.
+- [References](../18-references.md#evolution-11-phases-59-threads): Lazy SMP, YBWC and Feldmann's papers, seqlocks, WebAssembly threads and cross-origin isolation.
 
 ---
 
-Previous: [25 Phases 0–4: the engine in Rust](25-phases-0-4-the-engine-in-rust.md) · Next: [27 Stello 3.1: fixes and the desktop app](27-stello-3-1-fixes-and-the-desktop-app.md)
+Previous: [10 Phases 0–4: the engine in Rust](10-phases-0-4-the-engine-in-rust.md) · Next: [12 Stello 3.1: fixes and the desktop app](12-stello-3-1-fixes-and-the-desktop-app.md)

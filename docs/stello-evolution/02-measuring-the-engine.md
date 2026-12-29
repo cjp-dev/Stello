@@ -1,16 +1,16 @@
-# 17 – Measuring the engine
+# 02 – Measuring the engine
 
 [Back to the index](README.md)
 
 ## In short
 
-Before the engine is changed, there must be a way to tell whether a change helps. The console tool [Stello.Benchmark](../Stello.Net/tools/Stello.Benchmark) measures the engine in three ways:
+Before the engine is changed, there must be a way to tell whether a change helps. The console tool [Stello.Benchmark](../../Stello.Net/tools/Stello.Benchmark) measures the engine in three ways:
 
 - **`match`** plays two engine settings against each other from 590 balanced start positions, two games per position with the colours swapped. This measures **strength**.
 - **`solve-bench`** solves FFO endgame positions with known scores. This measures the **endgame solver**: correct scores, nodes and time to solve.
 - **`mid-bench`** searches 100 midgame positions to a fixed depth. This measures **midgame speed** and records the nodes, move and score of every search, so a later run can check that a change kept the search **unchanged**.
 
-Match sides can use the current C++ 7.0 engine (`engine=stello`), preserved C++ 6.0 (`stello-v6`), C++ 5.0 (`stello-v5`), C++ 4.0 (`stello-v4`), and Rust 3.1 (`stello-v3`) engines, a separately loaded Stello native library (`stello-lib`), the frozen Stello 1 and 2.0 engines, the Egaroucid C# port (`egaroucid`), native C++ Egaroucid (`egaroucid-cpp` for `7.8.4`, `egaroucid8-cpp` for `8.0.0`), native C `Edax` (`edax`, `edax-avx`, `edax-fm`), or native Rust GTP engines (`kuroobi`, `neural-reversi`; [Comparing engines](#comparing-engines)). Every step from Stello 1 to Stello 7.0 was measured with the tool, and result files of that work are in [Plans/benchmark-results](../Plans/benchmark-results) ([The result files](#the-result-files)). The numbers at the end of this chapter are [the baseline before 2.0](#the-baseline-before-20): the engine as it was ported from C++, now frozen as Stello 1. What Stello 2.0 measures is told phase by phase in chapters [20](20-phases-0-2-the-evaluation.md) to [24](24-results-and-what-comes-next.md); Stello 5.0's 18 final matches and FFO solves are in [chapter 29](29-stello-5-0-speed-threads-search-and-book.md), Stello 6.0's 36 timed matches, FFO solves, and Level 1/5/10 matches are in [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md), and Stello 7.0's 38 timed matches, equal-hash FFO `#40–59` solver comparison, and 18 `std-level` 1/5/10 matches are in [chapter 31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md).
+Match sides can use the current C++ 7.0 engine (`engine=stello`), preserved C++ 6.0 (`stello-v6`), C++ 5.0 (`stello-v5`), C++ 4.0 (`stello-v4`), and Rust 3.1 (`stello-v3`) engines, a separately loaded Stello native library (`stello-lib`), the frozen Stello 1 and 2.0 engines, the Egaroucid C# port (`egaroucid`), native C++ Egaroucid (`egaroucid-cpp` for `7.8.4`, `egaroucid8-cpp` for `8.0.0`), native C `Edax` (`edax`, `edax-avx`, `edax-fm`), or native Rust GTP engines (`kuroobi`, `neural-reversi`; [Comparing engines](#comparing-engines)). Every step from Stello 1 to Stello 7.0 was measured with the tool, and result files of that work are in [Plans/benchmark-results](../../Plans/benchmark-results) ([The result files](#the-result-files)). The numbers at the end of this chapter are [the baseline before 2.0](#the-baseline-before-20): the engine as it was ported from C++, now frozen as Stello 1. What Stello 2.0 measures is told phase by phase in chapters [05](05-phases-0-2-the-evaluation.md) to [09](09-results-and-what-comes-next.md); Stello 5.0's 18 final matches and FFO solves are in [chapter 14](14-stello-5-0-speed-threads-search-and-book.md), Stello 6.0's 36 timed matches, FFO solves, and Level 1/5/10 matches are in [chapter 15](15-stello-6-0-bugs-speed-threads-search-eval-and-book.md), and Stello 7.0's 38 timed matches, equal-hash FFO `#40–59` solver comparison, and 18 `std-level` 1/5/10 matches are in [chapter 16](16-stello-7-0-speed-search-eval-ggs-book-and-matches.md).
 
 ## Running the tool
 
@@ -29,7 +29,7 @@ dotnet run -c Release --project Stello.Net/tools/Stello.Benchmark -- <command> [
 | `make-starts [--book <book.txt>] [--plies 10-12] [--max-value 40] [--out <file>]` | Writes the start positions for `match` from the opening book. |
 | `make-positions [--starts <file>] [--games 20] [--depth 6] [--empties 48,42,36,30,26] [--out <file>]` | Writes the midgame positions for `mid-bench`. |
 
-Without options a command uses the data files in [tools/Stello.Benchmark/Data](../Stello.Net/tools/Stello.Benchmark/Data), which are copied next to the tool when it is built, together with both opening books and Stello 2.0's evaluation file from `Stello.Net/Book`. The data files are in git, so every run uses the same positions; `make-starts`, `make-positions` and `make-exact` are only needed to make new ones. Ctrl+C stops a `match` cleanly and reports the games played so far.
+Without options a command uses the data files in [tools/Stello.Benchmark/Data](../../Stello.Net/tools/Stello.Benchmark/Data), which are copied next to the tool when it is built, together with both opening books and Stello 2.0's evaluation file from `Stello.Net/Book`. The data files are in git, so every run uses the same positions; `make-starts`, `make-positions` and `make-exact` are only needed to make new ones. Ctrl+C stops a `match` cleanly and reports the games played so far.
 
 ## The engine match: `match`
 
@@ -43,33 +43,33 @@ A side is a short list of `key=value` settings, separated by commas. It needs ex
 | `time-ms=100` | 100 ms per move (`TimePerMove`) | all |
 | `game-s=60` | 60 s for the whole game (`TimePerGame`); the side's clock runs down during the game, as in the app | all |
 | `depth=8` | 8 plies per move (`FixedDepth`) | all Stello engines |
-| `level=21` | an Egaroucid level from 1 to 60 instead of a depth ([chapter 18](18-the-egaroucid-port.md#levels)) | Egaroucid |
+| `level=21` | an Egaroucid level from 1 to 60 instead of a depth ([chapter 03](03-the-egaroucid-port.md#levels)) | Egaroucid |
 | `hash-bits=19` | the size of each hash table: 2<sup>19</sup> slots (the app's default, 10–26). Egaroucid's table has 2<sup>21</sup> slots by default, the same memory, and at most 2<sup>25</sup> | all |
-| `book=on` | use the opening book (off by default): Stello's [opening-book.txt](../Stello.Net/Book/opening-book.txt) ([chapter 10](10-opening-book.md)), Stello 1's [opening-book-stello1.txt](../Stello.Net/Book/opening-book-stello1.txt) or Egaroucid's `book.egbk3` | except `stello-v3`, `stello-lib` |
+| `book=on` | use the opening book (off by default): Stello's [opening-book.txt](../../Stello.Net/Book/opening-book.txt) ([chapter 10](../10-opening-book.md)), Stello 1's [opening-book-stello1.txt](../../Stello.Net/Book/opening-book-stello1.txt) or Egaroucid's `book.egbk3` | except `stello-v3`, `stello-lib` |
 | `lib=<absolute path>` | separately built Stello native library, with a different file name from the current engine | `stello-lib` |
 | `sha256=<64 hex digits>` | expected SHA-256 of that library | `stello-lib` |
 | `book-file=<file>` | another text book; turns the book on | Stello except `stello-v3`, `stello-lib` |
 | `book-acc=0` | Egaroucid's book accuracy; 0 plays one of the best book moves | Egaroucid |
 | `seed=1` | seeds Egaroucid's choice among equal book moves, anew every game | Egaroucid |
 | `time-strict=on` | include the book check and clog search in the time limit (default on in matches; use `off` for the C++-parity timing) | Egaroucid |
-| `eval=<file>` | another pattern evaluation file; `default` is the built-in one ([chapter 04](04-evaluation.md#the-file)) | current Stello |
-| `soft-pct=80` | the soft time limit in per cent of the hard limit: no new iteration after it (default two thirds, [chapter 09](09-time-control.md#how-the-search-uses-the-limits)) | current Stello |
-| `mpc=100` | Multi-ProbCut's t × 100: a cut needs the shallow search to be t standard deviations outside the window (default 100, [chapter 06](06-midgame-search.md#selective-search)) | current Stello |
+| `eval=<file>` | another pattern evaluation file; `default` is the built-in one ([chapter 04](../04-evaluation.md#the-file)) | current Stello |
+| `soft-pct=80` | the soft time limit in per cent of the hard limit: no new iteration after it (default two thirds, [chapter 09](../09-time-control.md#how-the-search-uses-the-limits)) | current Stello |
+| `mpc=100` | Multi-ProbCut's t × 100: a cut needs the shallow search to be t standard deviations outside the window (default 100, [chapter 06](../06-midgame-search.md#selective-search)) | current Stello |
 | `name=new` | the name in the report and in the file name | all |
 
-On Windows the hash table can lie in large memory pages, which can change the speed but not the result ([chapter 7](07-transposition-table.md#large-memory-pages-windows)). The benchmarks and match reports say which kind was used. Set the environment variable `STELLO_LARGE_PAGES=off` to compare.
+On Windows the hash table can lie in large memory pages, which can change the speed but not the result ([chapter 7](../07-transposition-table.md#large-memory-pages-windows)). The benchmarks and match reports say which kind was used. Set the environment variable `STELLO_LARGE_PAGES=off` to compare.
 
-Since Stello 4.0, `engine=stello` is the C++20 engine, `engine=stello-v4` is the preserved C++ 4.0 library (`Stello.Cpp/ref/stello_engine_v4.dll`), `engine=stello-v3` is the preserved Stello 3.1 Rust library (built in `Stello.Rust/target/<os>-v3/release/stello_engine_v3`, or set by `STELLO_V3_LIBRARY`), and `engine=stello-v2` is the frozen Stello 2.0 ([chapter 25](25-phases-0-4-the-engine-in-rust.md), [chapter 28](28-stello-4-0-the-engine-in-cpp.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md)). `engine=stello` and `stello-v4`/`stello-v3` also accept `threads=N` (1–256, default 1) and `ybwc=on|off` (default on; `stello`), plus `hash-bits=N`. The match chooses its default workers from the physical cores and both sides' thread counts ([Timing](#timing); [chapter 26](26-phases-5-9-threads.md#threads-through-every-layer)). `mid-bench` and `solve-bench` take `--threads N` too.
+Since Stello 4.0, `engine=stello` is the C++20 engine, `engine=stello-v4` is the preserved C++ 4.0 library (`Stello.Cpp/ref/stello_engine_v4.dll`), `engine=stello-v3` is the preserved Stello 3.1 Rust library (built in `Stello.Rust/target/<os>-v3/release/stello_engine_v3`, or set by `STELLO_V3_LIBRARY`), and `engine=stello-v2` is the frozen Stello 2.0 ([chapter 10](10-phases-0-4-the-engine-in-rust.md), [chapter 13](13-stello-4-0-the-engine-in-cpp.md), [chapter 14](14-stello-5-0-speed-threads-search-and-book.md)). `engine=stello` and `stello-v4`/`stello-v3` also accept `threads=N` (1–256, default 1) and `ybwc=on|off` (default on; `stello`), plus `hash-bits=N`. The match chooses its default workers from the physical cores and both sides' thread counts ([Timing](#timing); [chapter 11](11-phases-5-9-threads.md#threads-through-every-layer)). `mid-bench` and `solve-bench` take `--threads N` too.
 
 For a match against any other separately built Stello ABI 3 library, use a side such as `engine=stello-lib,lib=<absolute path>,sha256=<hash>,time-ms=100,threads=1`. Copy the library under a different file name from `stello_engine.dll` (or `libstello_engine.so`/`.dylib`) to avoid a loader-name collision with the current engine. The file hash and ABI are checked before play and when each worker loads it; the report records the library version and hash. A resumed match must use the same side text and library bytes. Both `stello-lib` and `stello-v3` support the built-in evaluation and default search settings without a book (`threads` and `hash-bits` work, books and search switches are rejected). `stello-lib` is for matches only; `stello-v3` works in matches, `mid-bench` and `solve-bench`.
 
 For example `--a time-ms=100,name=old --b time-ms=200,name=new`. Neither side uses the opening book unless it has `book=on`, so the games test the search and the evaluation. A key that does not belong to the side's engine is an error.
 
-The keys `eval`, `soft-pct` and `mpc` are what is left of the switches of the 2.0 work. Each change was tried behind a switch and a key, and the key went once the change was kept or dropped: `eval=classic`, `danger=` and `endgame=` of phases 2 and 3 (the old evaluation and solver are only in Stello 1 now, so play `engine=stello-v1`), and `sel-margin=`, `sel-percent=`, `order=`, `killers=`, `etc=`, `end-dist=` and the other switches of phase 5 ([chapter 23](23-phase-5-the-search.md)). Their result files keep the keys in their names.
+The keys `eval`, `soft-pct` and `mpc` are what is left of the switches of the 2.0 work. Each change was tried behind a switch and a key, and the key went once the change was kept or dropped: `eval=classic`, `danger=` and `endgame=` of phases 2 and 3 (the old evaluation and solver are only in Stello 1 now, so play `engine=stello-v1`), and `sel-margin=`, `sel-percent=`, `order=`, `killers=`, `etc=`, `end-dist=` and the other switches of phase 5 ([chapter 08](08-phase-5-the-search.md)). Their result files keep the keys in their names.
 
 ### Start positions
 
-[starts.txt](../Stello.Net/tools/Stello.Benchmark/Data/starts.txt) holds 590 positions from the master opening book: every book position 10 to 12 plies from the start whose best book move has a value of at most 40 evaluation units either way (Stello 1's units: the file was made from the book before 2.0). The book's values come from deep searches, so these are openings that real games reach and that neither side has clearly won. They are in a fixed shuffled order, so the first N positions (`--max-starts N`) mix the plies and the openings.
+[starts.txt](../../Stello.Net/tools/Stello.Benchmark/Data/starts.txt) holds 590 positions from the master opening book: every book position 10 to 12 plies from the start whose best book move has a value of at most 40 evaluation units either way (Stello 1's units: the file was made from the book before 2.0). The book's values come from deep searches, so these are openings that real games reach and that neither side has clearly won. They are in a fixed shuffled order, so the first N positions (`--max-starts N`) mix the plies and the openings.
 
 From each start position a **pair** of games is played: first side A plays the side to move, then side B. A start position that favours one colour is played once with each colour, so its effect cancels out. Every game starts with empty hash tables and fresh book trackers.
 
@@ -99,13 +99,13 @@ An explicit `--workers N` (1–256) overrides the default, including when core d
 
 ## The endgame benchmark: `solve-bench`
 
-[ffo-40-59.txt](../Stello.Net/tools/Stello.Benchmark/Data/ffo-40-59.txt) holds the FFO endgame positions #40 to #59 (20 to 34 empty squares) with the exact score of the best moves, from [the FFO test suite page](http://radagast.se/othello/ffotest.html) and Edax's `problem/fforum-40-59.obf`. `solve-bench` solves each position with `SearchLimits.Solve` and empty hash tables, and checks the score and the move. With `--passes N` each position is solved N times, one round over all positions after the other, and the fastest time counts.
+[ffo-40-59.txt](../../Stello.Net/tools/Stello.Benchmark/Data/ffo-40-59.txt) holds the FFO endgame positions #40 to #59 (20 to 34 empty squares) with the exact score of the best moves, from [the FFO test suite page](http://radagast.se/othello/ffotest.html) and Edax's `problem/fforum-40-59.obf`. `solve-bench` solves each position with `SearchLimits.Solve` and empty hash tables, and checks the score and the move. With `--passes N` each position is solved N times, one round over all positions after the other, and the fastest time counts.
 
-By default it solves #40–#44. `--to 49` adds five harder positions; use `--from 50 --to 59` for the last ten positions. Stello 2.0 solves #40–#49 in about 47 s ([chapter 08](08-endgame-solver.md#the-ffo-positions)); Stello 1 needed about 6 minutes ([the baseline](#endgame-solve-bench---to-49)). `--positions` reads another file in the same format.
+By default it solves #40–#44. `--to 49` adds five harder positions; use `--from 50 --to 59` for the last ten positions. Stello 2.0 solves #40–#49 in about 47 s ([chapter 08](../08-endgame-solver.md#the-ffo-positions)); Stello 1 needed about 6 minutes ([the baseline](#endgame-solve-bench---to-49)). `--positions` reads another file in the same format.
 
 ## The midgame benchmark: `mid-bench`
 
-[midgame.txt](../Stello.Net/tools/Stello.Benchmark/Data/midgame.txt) holds 100 midgame positions: the engine played itself from the first 20 start positions at depth 6, and a position was taken when 48, 42, 36, 30 and 26 squares were empty. `mid-bench` searches each to a fixed depth (10 by default; Stello 1 needs about 7 s for all 100) with empty hash tables, three interleaved passes, and reports the nodes, the fastest time and the nodes per second, by number of empty squares.
+[midgame.txt](../../Stello.Net/tools/Stello.Benchmark/Data/midgame.txt) holds 100 midgame positions: the engine played itself from the first 20 start positions at depth 6, and a position was taken when 48, 42, 36, 30 and 26 squares were empty. `mid-bench` searches each to a fixed depth (10 by default; Stello 1 needs about 7 s for all 100) with empty hash tables, three interleaved passes, and reports the nodes, the fastest time and the nodes per second, by number of empty squares.
 
 - **`--side <keys>`** gives the Rust Stello search settings of a match side, for example `--side mpc=130`, to count the nodes of a setting at a fixed depth.
 - **`--eval <file>`** searches with another Stello 2.0 evaluation file.
@@ -130,14 +130,14 @@ The tool can measure several engines. A match side chooses one with `engine=`, `
 
 | Value | Engine |
 |---|---|
-| `stello` (the default) | the current C++ 6.0 engine through `Stello.Engine`, which the apps use ([chapter 01](01-overview.md), [chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)) |
+| `stello` (the default) | the current C++ 6.0 engine through `Stello.Engine`, which the apps use ([chapter 01](../01-overview.md), [chapter 15](15-stello-6-0-bugs-speed-threads-search-eval-and-book.md)) |
 | `stello-v5` | the preserved C++ 5.0 engine (`stello_engine_v5`), via `StelloLibraryMatchPlayer` |
 | `stello-v4` | the preserved C++ 4.0 engine (`stello_engine_v4`), via `StelloLibraryMatchPlayer` |
 | `stello-v3` | the preserved Rust 3.1 engine (`stello_engine_v3`), via `StelloLibraryMatchPlayer` |
 | `stello-v2` | the frozen C# Stello 2.0 engine |
-| `stello-v1` | Stello 1: the engine before 2.0, frozen in `Stello.Engine.V1` as the baseline ([Stello 1 documentation](stello-1/README.md)) |
+| `stello-v1` | Stello 1: the engine before 2.0, frozen in `Stello.Engine.V1` as the baseline ([Stello 1 documentation](../stello-1/README.md)) |
 | `stello-lib` | a separate Stello ABI 3 native library, selected by absolute path and SHA-256 |
-| `egaroucid` | the C# port of Egaroucid in `Egaroucid.Engine`; it needs Egaroucid's resources ([chapter 18](18-the-egaroucid-port.md#running-it)) |
+| `egaroucid` | the C# port of Egaroucid in `Egaroucid.Engine`; it needs Egaroucid's resources ([chapter 03](03-the-egaroucid-port.md#running-it)) |
 
 Three commands compare the engines part by part:
 
@@ -160,11 +160,11 @@ The commands used most in the 2.0 work:
 | Midgame speed | `mid-bench`, `mid-bench --engine stello-v1`, `mid-bench --engine egaroucid --mpc 74`; add `--eval <file>` or `--side <keys>` for another Stello 2.0 setting |
 | Midgame quality | `mid-quality --engines stello,stello-v1,egaroucid`, or `--sides "<side>;<side>"` |
 
-[Chapter 19](19-stello-1-against-egaroucid.md) gives the results for Stello 1 against Egaroucid and its exact commands. Each step of the 2.0 work had to pass such a match before it was kept ([chapter 16](16-the-goal-and-the-plan.md)); the results are in chapters [20](20-phases-0-2-the-evaluation.md) to [24](24-results-and-what-comes-next.md) and in [improve-stello-strength-findings.md](../Plans/improve-stello-strength-findings.md).
+[Chapter 04](04-stello-1-against-egaroucid.md) gives the results for Stello 1 against Egaroucid and its exact commands. Each step of the 2.0 work had to pass such a match before it was kept ([chapter 01](01-the-goal-and-the-plan.md)); the results are in chapters [05](05-phases-0-2-the-evaluation.md) to [09](09-results-and-what-comes-next.md) and in [improve-stello-strength-findings.md](../../Plans/improve-stello-strength-findings.md).
 
 ## The trainer's measurements
 
-The evaluation trainer [Stello.Trainer](../Stello.Net/tools/Stello.Trainer) ([chapter 20](20-phases-0-2-the-evaluation.md)) has three commands that measure rather than train:
+The evaluation trainer [Stello.Trainer](../../Stello.Net/tools/Stello.Trainer) ([chapter 05](05-phases-0-2-the-evaluation.md)) has three commands that measure rather than train:
 
 ```text
 dotnet run -c Release --project Stello.Net/tools/Stello.Trainer -- <command> [options]
@@ -173,14 +173,14 @@ dotnet run -c Release --project Stello.Net/tools/Stello.Trainer -- <command> [op
 | Command | What it does |
 |---|---|
 | `report --model <file> [--data <folder>] [--max-per-discs N] [--name <name>]` | The error of an evaluation file on the test split of the training data, per number of empty squares, next to Stello 1's evaluation (with a fitted scale) and the Egaroucid port. For example `report --model Stello.Net/Book/stello-eval.bin`. |
-| `mpc [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--workers N] [--out <file.csv>]` | Searches test positions without selectivity at every depth and fits Multi-ProbCut's error model from the spread of deep against shallow results ([chapter 06](06-midgame-search.md#selective-search)). `mpc --fit <file.csv>` only fits a saved file. |
-| `mpc-end [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--workers N] [--out <file.csv>]` | The same against exact scores, for the timed selective endgame passes (`try_end_probcut`, [chapter 08](08-endgame-solver.md), [chapter 29](29-stello-5-0-speed-threads-search-and-book.md)). |
+| `mpc [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--workers N] [--out <file.csv>]` | Searches test positions without selectivity at every depth and fits Multi-ProbCut's error model from the spread of deep against shallow results ([chapter 06](../06-midgame-search.md#selective-search)). `mpc --fit <file.csv>` only fits a saved file. |
+| `mpc-end [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--workers N] [--out <file.csv>]` | The same against exact scores, for the timed selective endgame passes (`try_end_probcut`, [chapter 08](../08-endgame-solver.md), [chapter 14](14-stello-5-0-speed-threads-search-and-book.md)). |
 
 All three need the converted training data in `Training data/stello-bin`, which is not in the repository.
 
 ## The result files
 
-`match`, `eval-compare`, `mid-quality` and the trainer's `report` write a Markdown report and a JSON file with the same name to [Plans/benchmark-results](../Plans/benchmark-results):
+`match`, `eval-compare`, `mid-quality` and the trainer's `report` write a Markdown report and a JSON file with the same name to [Plans/benchmark-results](../../Plans/benchmark-results):
 
 | Command | File name |
 |---|---|
@@ -191,7 +191,7 @@ All three need the converted training data in `Training data/stello-bin`, which 
 
 `solve-bench` and `mid-bench` print their tables and write a JSON file only with `--out`; `--compare` reads one. The trainer's `mpc` and `mpc-end` write their raw values to `Training data/mpc-values.csv` and `mpc-end-values.csv`. `make-starts`, `make-positions` and `make-exact` write the data files.
 
-The results of the 2.0 work are named by phase: `v2-p<phase>-*` and `match_v2-p<phase>-*` for phases 0 to 4; `match_v2x-*` for phase 5 and the second book recalculation, and `grid-*` for the trainer reports of the larger evaluation that was not pursued (these names are kept as they were made, because other documents link to them); `match_v2-final-*` and `v2-final-*` for the final measurements of [chapter 24](24-results-and-what-comes-next.md). The files without a prefix (`baseline-*`, `match_100ms_vs_200ms`, `match_stello-*`, `eval-compare`, `mid-quality`, `mid-bench_*`, `solve-bench_*`) are the measurements of Stello 1 below and in [chapter 19](19-stello-1-against-egaroucid.md).
+The results of the 2.0 work are named by phase: `v2-p<phase>-*` and `match_v2-p<phase>-*` for phases 0 to 4; `match_v2x-*` for phase 5 and the second book recalculation, and `grid-*` for the trainer reports of the larger evaluation that was not pursued (these names are kept as they were made, because other documents link to them); `match_v2-final-*` and `v2-final-*` for the final measurements of [chapter 09](09-results-and-what-comes-next.md). The files without a prefix (`baseline-*`, `match_100ms_vs_200ms`, `match_stello-*`, `eval-compare`, `mid-quality`, `mid-bench_*`, `solve-bench_*`) are the measurements of Stello 1 below and in [chapter 04](04-stello-1-against-egaroucid.md).
 
 ## The baseline before 2.0
 
@@ -209,7 +209,7 @@ These are the numbers the 2.0 work started from. They were measured on 29 Octobe
 - **Twice the time is worth about +90 Elo at 100 ms per move and about +65 Elo at 500 ms per move**: almost one ply deeper in the midgame (0.9 and 0.75 plies) and the solver taking over about one empty square earlier. So any change that makes the engine twice as fast (a faster evaluation, a faster solver, more threads) is worth roughly this much. The value falls with longer thinking times, as in other games, but slowly: five times more time still leaves two thirds of it.
 - About 6 % of the games are drawn, and the 95 % interval of 1 180 games is about ±2.5 % of score (±19 Elo).
 - The reports are in `Plans/benchmark-results/match_100ms_vs_100ms`, `match_100ms_vs_200ms` and `match_500ms_vs_1000ms` (35 minutes for 1 180 games).
-- Stello 2.0 was measured the same way at the end of phase 5: twice the time is worth +84 Elo at 100 ms and +38 Elo at 500 ms ([100 against 200 ms](../Plans/benchmark-results/match_v2x-timeodds-100-vs-200ms.md), [500 against 1,000 ms](../Plans/benchmark-results/match_v2x-timeodds-500-vs-1000ms.md), [chapter 23](23-phase-5-the-search.md)).
+- Stello 2.0 was measured the same way at the end of phase 5: twice the time is worth +84 Elo at 100 ms and +38 Elo at 500 ms ([100 against 200 ms](../../Plans/benchmark-results/match_v2x-timeodds-100-vs-200ms.md), [500 against 1,000 ms](../../Plans/benchmark-results/match_v2x-timeodds-500-vs-1000ms.md), [chapter 08](08-phase-5-the-search.md)).
 
 ### Endgame: `solve-bench --to 49`
 
@@ -227,7 +227,7 @@ These are the numbers the 2.0 work started from. They were measured on 29 Octobe
 | 49 | 26 | +16 | e1 | 1,720,545,278 | 87.6 s | 19.6M |
 | **Total** | | | | **7,408,489,119** | **369.3 s** | **20.1M** |
 
-All scores and moves are correct. #40–#44 take 19.2 s, with about the node counts of [Stello 1's solver chapter](stello-1/08-endgame-solver.md#worked-example-the-ffo-positions). #45–#49 take 5 minutes, mostly #48 (3.5 billion nodes). Saved as `Plans/benchmark-results/baseline-solve-bench.json`.
+All scores and moves are correct. #40–#44 take 19.2 s, with about the node counts of [Stello 1's solver chapter](../stello-1/08-endgame-solver.md). #45–#49 take 5 minutes, mostly #48 (3.5 billion nodes). Saved as `Plans/benchmark-results/baseline-solve-bench.json`.
 
 ### Midgame: `mid-bench` (depth 10)
 
@@ -242,7 +242,7 @@ All scores and moves are correct. #40–#44 take 19.2 s, with about the node cou
 
 Saved as `Plans/benchmark-results/baseline-mid-bench.json`, for `--compare`.
 
-The midgame search visits about **3.3 million nodes per second**, the solver about **20 million**. Most midgame nodes are leaves, which are evaluated, and Stello 1's evaluation (the edge tables, the two-ply edge search, corner stability and mobility, [Stello 1 documentation](stello-1/04-evaluation.md)) costs much more than the solver's work per node.
+The midgame search visits about **3.3 million nodes per second**, the solver about **20 million**. Most midgame nodes are leaves, which are evaluated, and Stello 1's evaluation (the edge tables, the two-ply edge search, corner stability and mobility, [Stello 1 documentation](../stello-1/04-evaluation.md)) costs much more than the solver's work per node.
 
 **Timing noise.** Times on this machine vary by up to about 8 % between runs (a single pass against the best of three in the example above), so a speed change of a few per cent needs several passes, and the same number of passes on both sides.
 
@@ -250,23 +250,23 @@ The midgame search visits about **3.3 million nodes per second**, the solver abo
 
 | File | Main members |
 |---|---|
-| [Program.cs](../Stello.Net/tools/Stello.Benchmark/Program.cs) | `Main`, `DataFile`, `RepositoryFolder`, `Cancellable` |
-| [MatchCommands.cs](../Stello.Net/tools/Stello.Benchmark/MatchCommands.cs) | `Match`, `MakeStarts`, `ParseSide` |
-| [MatchReport.cs](../Stello.Net/tools/Stello.Benchmark/MatchReport.cs) | `MatchReport.Of`, `Markdown`, `EloOf`, `SideSummary` |
-| [BenchCommands.cs](../Stello.Net/tools/Stello.Benchmark/BenchCommands.cs) | `SolveBench`, `MidBench`, `MakePositions`, `Run` (the interleaved passes), `Compare` |
-| [BenchSearcher.cs](../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs) | `Create`: the engine of `solve-bench` and `mid-bench` (`--engine`, `--eval`, `--side`, `--mpc`, `--level`) |
-| [EvalCommands.cs](../Stello.Net/tools/Stello.Benchmark/EvalCommands.cs) | `EvalCompare` |
-| [QualityCommands.cs](../Stello.Net/tools/Stello.Benchmark/QualityCommands.cs) | `MakeExact`, `MidQuality` |
-| [EgaroucidPlayer.cs](../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | the Egaroucid port as a match player |
-| [V1MatchPlayer.cs](../Stello.Net/Stello.Engine.V1/V1MatchPlayer.cs) | Stello 1 with its book as a match player |
-| [BookMatch.cs](../Stello.Net/Stello.Engine/BookMatch.cs) | `EngineMatch.Play` (the games), `MatchSide`, `SideStats`, `MatchSummary.Of` |
-| [BenchmarkPosition.cs](../Stello.Net/Stello.Engine/Benchmark/BenchmarkPosition.cs) | `Read`, `Parse`, `Format` (the position files) |
-| [ReportCommand.cs](../Stello.Net/tools/Stello.Trainer/ReportCommand.cs), [MpcCommand.cs](../Stello.Net/tools/Stello.Trainer/MpcCommand.cs) | the trainer's `report`, `mpc` and `mpc-end` |
+| [Program.cs](../../Stello.Net/tools/Stello.Benchmark/Program.cs) | `Main`, `DataFile`, `RepositoryFolder`, `Cancellable` |
+| [MatchCommands.cs](../../Stello.Net/tools/Stello.Benchmark/MatchCommands.cs) | `Match`, `MakeStarts`, `ParseSide` |
+| [MatchReport.cs](../../Stello.Net/tools/Stello.Benchmark/MatchReport.cs) | `MatchReport.Of`, `Markdown`, `EloOf`, `SideSummary` |
+| [BenchCommands.cs](../../Stello.Net/tools/Stello.Benchmark/BenchCommands.cs) | `SolveBench`, `MidBench`, `MakePositions`, `Run` (the interleaved passes), `Compare` |
+| [BenchSearcher.cs](../../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs) | `Create`: the engine of `solve-bench` and `mid-bench` (`--engine`, `--eval`, `--side`, `--mpc`, `--level`) |
+| [EvalCommands.cs](../../Stello.Net/tools/Stello.Benchmark/EvalCommands.cs) | `EvalCompare` |
+| [QualityCommands.cs](../../Stello.Net/tools/Stello.Benchmark/QualityCommands.cs) | `MakeExact`, `MidQuality` |
+| [EgaroucidPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | the Egaroucid port as a match player |
+| [V1MatchPlayer.cs](../../Stello.Net/Stello.Engine.V1/V1MatchPlayer.cs) | Stello 1 with its book as a match player |
+| [BookMatch.cs](../../Stello.Net/Stello.Engine/BookMatch.cs) | `EngineMatch.Play` (the games), `MatchSide`, `SideStats`, `MatchSummary.Of` |
+| [BenchmarkPosition.cs](../../Stello.Net/Stello.Engine/Benchmark/BenchmarkPosition.cs) | `Read`, `Parse`, `Format` (the position files) |
+| [ReportCommand.cs](../../Stello.Net/tools/Stello.Trainer/ReportCommand.cs), [MpcCommand.cs](../../Stello.Net/tools/Stello.Trainer/MpcCommand.cs) | the trainer's `report`, `mpc` and `mpc-end` |
 
 ## Tests
 
-[BenchmarkTests.cs](../Stello.Net/Stello.Engine.Tests/BenchmarkTests.cs) checks the position format, that the three data files are valid (FFO #40–#59 with their scores and legal best moves, 100 midgame positions with at least two moves, distinct legal start lines), that an engine match plays its pairs and records each side's depth and nodes, that a side with a game clock stays within its time, and which moves count as searched.
+[BenchmarkTests.cs](../../Stello.Net/Stello.Engine.Tests/BenchmarkTests.cs) checks the position format, that the three data files are valid (FFO #40–#59 with their scores and legal best moves, 100 midgame positions with at least two moves, distinct legal start lines), that an engine match plays its pairs and records each side's depth and nodes, that a side with a game clock stays within its time, and which moves count as searched.
 
 ---
 
-Previous: [16 The goal and the plan](16-the-goal-and-the-plan.md) · Next: [18 The Egaroucid port](18-the-egaroucid-port.md)
+Previous: [01 The goal and the plan](01-the-goal-and-the-plan.md) · Next: [03 The Egaroucid port](03-the-egaroucid-port.md)
