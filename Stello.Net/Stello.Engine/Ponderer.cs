@@ -28,9 +28,11 @@ internal static class Ponderer
     /// the normal end, so it does not throw.
     /// </summary>
     /// <param name="opponent">The side to move in <paramref name="board"/>.</param>
+    /// <param name="guessTime">The time for guessing the reply, or null for the usual 100 ms (games at a fraction of a second per move need less).</param>
     /// <returns>The last thing it knew, or null if it was cancelled before it knew anything.</returns>
     public static PonderInfo? Run(
-        SearchEngine engine, Board board, Player opponent, int threads, IProgress<PonderInfo>? progress, CancellationToken cancellationToken)
+        SearchEngine engine, Board board, Player opponent, int threads, IProgress<PonderInfo>? progress, CancellationToken cancellationToken,
+        TimeSpan? guessTime = null)
     {
         Player us = opponent.Opponent();
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -54,7 +56,7 @@ internal static class Ponderer
                 return last;
             }
 
-            Search(board, opponent, GuessTime);
+            Search(board, opponent, guessTime ?? GuessTime);
             if (expected is { } guess)
             {
                 SearchAfter(guess);

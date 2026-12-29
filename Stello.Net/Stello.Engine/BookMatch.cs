@@ -115,16 +115,76 @@ internal interface IMatchPlayer
     SearchResult ChooseMove(Board board, Player player, SearchLimits limits, CancellationToken cancellationToken);
 }
 
-/// <summary>Stello's engine with its opening book as a match player.</summary>
-internal sealed class StelloMatchPlayer(int hashBits, OpeningBook? book, SearchOptions? options = null) : IMatchPlayer
+/// <summary>What a side of a match does while the other side thinks.</summary>
+internal enum MatchPonder
 {
+    /// <summary>Nothing.</summary>
+    Off,
+
+    /// <summary>It ponders, as Stello does on GGS (<see cref="Ponderer"/>).</summary>
+    On,
+
+    /// <summary>
+    /// It ponders with a second engine whose results are never used. Against a side that ponders this makes the processor
+    /// equally busy for both, so the match measures what pondering finds, not that it slows the other side down.
+    /// </summary>
+    Busy,
+}
+
+/// <summary>A match player that can search while the other side thinks.</summary>
+internal interface IPonderingMatchPlayer : IMatchPlayer
+{
+    /// <summary>The other side starts thinking about its move in <paramref name="board"/>.</summary>
+    /// <param name="limits">The limits of this player.</param>
+    void StartPonder(Board board, Player opponent, SearchLimits limits);
+
+    /// <summary>The other side has moved. Returns when the search has stopped.</summary>
+    void StopPonder();
+}
+
+/// <summary>Stello's engine with its opening book as a match player.</summary>
+internal sealed class StelloMatchPlayer(int hashBits, OpeningBook? book, SearchOptions? options = null, MatchPonder ponder = MatchPonder.Off) : IPonderingMatchPlayer
+{
+    private readonly SearchEngine? _ponderEngine = ponder == MatchPonder.Busy ? new(hashBits, options ?? SearchOptions.Default) : null;
+    private CancellationTokenSource? _stopPonder;
+    private Task _ponder = Task.CompletedTask;
+
     private readonly SearchEngine _engine = new(hashBits, options ?? SearchOptions.Default);
     private ComputerPlayer? _player;
 
     public void NewGame()
     {
         _engine.ClearHash();
+        _ponderEngine?.ClearHash();
         _player = new ComputerPlayer(_engine, book, new Random(0));
+    }
+
+    public void StartPonder(Board board, Player opponent, SearchLimits limits)
+    {
+        if (ponder == MatchPonder.Off)
+        {
+            return;
+        }
+
+        StopPonder();
+        var stop = _stopPonder = new CancellationTokenSource();
+        // At most a tenth of the time per move goes to the guess, or it would take all of a fast game's pondering.
+        TimeSpan? guess = limits.Mode == TimeControlMode.TimePerMove && limits.Time < TimeSpan.FromSeconds(1) ? limits.Time / 10 : null;
+        SearchEngine engine = _ponderEngine ?? _engine;
+        // Its own thread: the match workers block the pool's.
+        _ponder = Task.Factory.StartNew(
+            () => Ponderer.Run(engine, board, opponent, limits.Threads, null, stop.Token, guess), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    public void StopPonder()
+    {
+        if (_stopPonder is { } stop)
+        {
+            _stopPonder = null;
+            stop.Cancel();
+            _ponder.GetAwaiter().GetResult();
+            stop.Dispose();
+        }
     }
 
     public SearchResult ChooseMove(Board board, Player player, SearchLimits limits, CancellationToken cancellationToken) =>
@@ -141,6 +201,7 @@ internal sealed class StelloMatchPlayer(int hashBits, OpeningBook? book, SearchO
 /// <param name="CreatePlayer">Makes the engine of the side; null for Stello's engine with <paramref name="Book"/>.</param>
 /// <param name="Description">What the side is, for the report; null for Stello's limits and hash size.</param>
 /// <param name="Options">The search options, if the side has any other than the defaults (for the benchmarks).</param>
+/// <param name="Ponder">What the side does while the other side thinks (Stello's engine only).</param>
 internal sealed record MatchSide(
     string Name,
     SearchLimits Limits,
@@ -148,9 +209,10 @@ internal sealed record MatchSide(
     OpeningBook? Book = null,
     Func<IMatchPlayer>? CreatePlayer = null,
     string? Description = null,
-    Search.SearchOptions? Options = null)
+    Search.SearchOptions? Options = null,
+    MatchPonder Ponder = MatchPonder.Off)
 {
-    public IMatchPlayer NewPlayer() => CreatePlayer?.Invoke() ?? new StelloMatchPlayer(HashBits, Book, Options);
+    public IMatchPlayer NewPlayer() => CreatePlayer?.Invoke() ?? new StelloMatchPlayer(HashBits, Book, Options, Ponder);
 }
 
 /// <summary>
@@ -320,9 +382,21 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
                 : side.Limits;
 
             int empties = board.EmptyCount;
-            long started = System.Diagnostics.Stopwatch.GetTimestamp();
-            SearchResult result = (isB ? playerB : playerA).ChooseMove(board, toMove, limits, cancellationToken);
-            TimeSpan used = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            var waiting = (isB ? playerA : playerB) as IPonderingMatchPlayer;
+            waiting?.StartPonder(board, toMove, isB ? A.Limits : B.Limits);
+            SearchResult result;
+            TimeSpan used;
+            try
+            {
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                result = (isB ? playerB : playerA).ChooseMove(board, toMove, limits, cancellationToken);
+                used = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            }
+            finally
+            {
+                waiting?.StopPonder();
+            }
+
             if (isB)
             {
                 usedB += used;

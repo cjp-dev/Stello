@@ -471,7 +471,13 @@ every reply, then the best three in turn.
   positions. This depends on the processor; `ponder-load` and `ponder-replay --synchro` measure it on another machine.
 - **Clock.** With 20 s left for the game, the longest search was 6.12 s with a ponder and 6.15 s without. A warm table does
   not make Stello start endgame searches it can't finish in time.
-- Not measured: what this gives in points. That needs a match.
+- **In points:** a match of 1,174 games (all start positions, 100 ms per move, 1 thread, no book), Stello with pondering against
+  Stello without: **57.4 %, Elo +52** (+36 to +67), +561 =225 −388. The average midgame depth was 20.89 against 19.33. Report:
+  [match_v7_ponder_100ms_1t.md](benchmark-results/match_v7_ponder_100ms_1t.md).
+  - The side without pondering used `ponder=busy`: it does the same work on a second engine and throws it away. So the
+    pondering side gained nothing from slowing the other one down.
+  - The guess took 10 ms here instead of 100 ms, which would have been all of the opponent's time.
+  - On GGS expect less: the times are longer, and most strong opponents ponder too. Not measured.
 
 **How it works**
 - `Ponderer` (`Stello.Engine`): 100 ms on the opponent's position for the guess, then the position after it until the

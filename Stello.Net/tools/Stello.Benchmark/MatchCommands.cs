@@ -120,7 +120,9 @@ internal static class MatchCommands
             return options.Number("workers", 1, 1, 256);
         }
 
-        return Math.Max(1, physicalCores() / Math.Max(a.Limits.Threads, b.Limits.Threads));
+        // While one side thinks, the other may ponder.
+        static int Busy(MatchSide thinks, MatchSide waits) => thinks.Limits.Threads + (waits.Ponder == MatchPonder.Off ? 0 : waits.Limits.Threads);
+        return Math.Max(1, physicalCores() / Math.Max(Busy(a, b), Busy(b, a)));
     }
 
     public static int MakeStarts(Options options)
@@ -205,6 +207,7 @@ internal static class MatchCommands
         int? stdLevel = null;
         int? solveEmpties = null;
         int threads = 1;
+        MatchPonder ponder = MatchPonder.Off;
         bool selective = true;
         bool ybwc = true;
         var keys = new HashSet<string>();
@@ -221,6 +224,15 @@ internal static class MatchCommands
 
             switch (key)
             {
+                case "ponder":
+                    ponder = value switch
+                    {
+                        "off" => MatchPonder.Off,
+                        "on" => MatchPonder.On,
+                        "busy" => MatchPonder.Busy,
+                        _ => throw new ArgumentException($"ponder must be on, off or busy in the side \"{text}\"."),
+                    };
+                    break;
                 case "engine":
                     engine = value switch
                     {
@@ -432,6 +444,7 @@ internal static class MatchCommands
             ("eval", engine == EngineKind.Stello || (engine is (EngineKind.StelloV5 or EngineKind.StelloV6) && stdLevel is <= 6), "engine=stello"),
             ("book-file", !egaroucid && engine is not (EngineKind.Kuroobi or EngineKind.NeuralReversi), "engine=stello, stello-v2, stello-v1, edax, edax-avx and edax-fm"),
             ("soft-pct", engine == EngineKind.Stello, "engine=stello"),
+            ("ponder", engine == EngineKind.Stello && stdLevel is null && mode != TimeControlMode.FixedDepth, "engine=stello with time-ms or game-s"),
             ("mpc", engine == EngineKind.Stello, "engine=stello"),
             ("selective", (engine == EngineKind.Stello || engine == EngineKind.Kuroobi) && stdLevel is null, "engine=stello and kuroobi"),
         })
@@ -464,6 +477,12 @@ internal static class MatchCommands
                 _ => egaroucid ? $"level {amount}" : $"depth {amount}",
             };
         limitText += threads > 1 ? $", {threads} threads" : "";
+        limitText += ponder switch
+        {
+            MatchPonder.On => ", ponders",
+            MatchPonder.Busy => ", keeps the processor busy in the other side's time",
+            _ => "",
+        };
 
         if (engine is EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EdaxFm)
         {
@@ -594,7 +613,7 @@ internal static class MatchCommands
             EngineKind.StelloLibrary => StelloLibrarySide(name ?? text, limits, stelloBits, description, libraryFile!, librarySha256!),
             _ => stdLevel is int stelloStdLevel
                 ? StdLevelStelloSide(name ?? text, limits, stelloBits, book, description, evalFile, softTimePercent, probCutPercent, ybwc, stelloStdLevel)
-                : StelloSide(name ?? text, limits, stelloBits, book, description, evalFile, softTimePercent, probCutPercent, selective, ybwc),
+                : StelloSide(name ?? text, limits, stelloBits, book, description, evalFile, softTimePercent, probCutPercent, selective, ybwc, ponder),
         };
 
         void SetLimit(TimeControlMode value, int number)
@@ -810,7 +829,7 @@ internal static class MatchCommands
 
     /// <summary>A Stello side with its evaluation file and search switches.</summary>
     private static MatchSide StelloSide(string name, SearchLimits limits, int bits, OpeningBook? book, string description,
-        string? evalFile, int? softTimePercent, int? probCutPercent, bool selective, bool ybwc)
+        string? evalFile, int? softTimePercent, int? probCutPercent, bool selective, bool ybwc, MatchPonder ponder)
     {
         SearchOptions options = (evalFile is null or "default" ? SearchOptions.Default : PatternOptions(evalFile)) with
         {
@@ -822,7 +841,7 @@ internal static class MatchCommands
         string evalDesc = FormatEvalDescription(evalFile);
         if (options == SearchOptions.Default)
         {
-            return new MatchSide(name, limits, bits, book, Description: $"Stello, {description}{evalDesc}");
+            return new MatchSide(name, limits, bits, book, Description: $"Stello, {description}{evalDesc}", Ponder: ponder);
         }
 
         string extra = evalDesc
@@ -830,8 +849,8 @@ internal static class MatchCommands
             + (probCutPercent is null ? "" : $", Multi-ProbCut t = {probCutPercent / 100.0:0.00}")
             + (selective ? "" : ", Multi-ProbCut off")
             + (ybwc ? "" : ", YBWC off (Lazy SMP alone)");
-        return new MatchSide(name, limits, bits, book, CreatePlayer: () => new StelloMatchPlayer(bits, book, options),
-            Description: $"Stello, {description}{extra}", Options: options);
+        return new MatchSide(name, limits, bits, book, CreatePlayer: () => new StelloMatchPlayer(bits, book, options, ponder),
+            Description: $"Stello, {description}{extra}", Options: options, Ponder: ponder);
     }
 
     private static readonly Dictionary<string, SearchOptions> LoadedOptions = [];

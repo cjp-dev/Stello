@@ -27,6 +27,20 @@ public class MatchWorkerTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData("time-ms=100", "time-ms=100,ponder=on", 8)]
+    [InlineData("time-ms=100,ponder=busy", "time-ms=100,ponder=on", 8)]
+    [InlineData("time-ms=100,threads=4", "time-ms=100,threads=2,ponder=on", 2)]
+    public void WorkerCount_LeavesRoomForAPonder(string sideA, string sideB, int expected) =>
+        Assert.Equal(expected, MatchCommands.WorkerCount(Options.Parse([]), MatchCommands.ParseSide(sideA), MatchCommands.ParseSide(sideB), () => 16));
+
+    [Theory]
+    [InlineData("time-ms=100,ponder=maybe")]
+    [InlineData("depth=8,ponder=on")]
+    [InlineData("engine=stello-v2,time-ms=100,ponder=on")]
+    public void ParseSide_RejectsAPonderThatCannotWork(string side) =>
+        Assert.Contains("ponder", Assert.Throws<ArgumentException>(() => MatchCommands.ParseSide(side)).Message);
+
+    [Theory]
     [InlineData("1", 1)]
     [InlineData("9", 9)]
     [InlineData("256", 256)]

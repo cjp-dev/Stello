@@ -357,6 +357,60 @@ public class BenchmarkTests
         Assert.Equal(1.0, clamped.High, 10);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_pondering_side_searches_only_while_the_other_side_thinks(bool useful)
+    {
+        MatchPonder ponder = useful ? MatchPonder.On : MatchPonder.Busy;
+        SearchLimits limits = SearchLimits.TimePerMove(TimeSpan.FromMilliseconds(10), useOpeningBook: false);
+        var spy = new PonderSpyPlayer(ponder);
+        var match = new EngineMatch(
+            new MatchSide("plain", limits, HashBits: 12),
+            new MatchSide("ponders", limits, HashBits: 12, CreatePlayer: () => spy, Ponder: ponder), workers: 1);
+
+        MatchPair pair = Assert.Single(match.Play(["d3c3"], null, CancellationToken.None));
+
+        Assert.True(spy.Ponders > 40);
+        Assert.False(spy.Pondering);
+        foreach (MatchGame game in new[] { pair.AFirst, pair.BFirst })
+        {
+            Assert.InRange(game.StatsB.Longest, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private sealed class PonderSpyPlayer(MatchPonder ponder) : IPonderingMatchPlayer
+    {
+        private readonly StelloMatchPlayer _inner = new(12, null, ponder: ponder);
+
+        public int Ponders { get; private set; }
+
+        public bool Pondering { get; private set; }
+
+        public void NewGame() => _inner.NewGame();
+
+        public SearchResult ChooseMove(Board board, Player player, SearchLimits limits, CancellationToken cancellationToken)
+        {
+            Assert.False(Pondering);
+            return _inner.ChooseMove(board, player, limits, cancellationToken);
+        }
+
+        public void StartPonder(Board board, Player opponent, SearchLimits limits)
+        {
+            Assert.False(Pondering);
+            Assert.True(board.HasLegalMove(opponent));
+            Pondering = true;
+            Ponders++;
+            _inner.StartPonder(board, opponent, limits);
+        }
+
+        public void StopPonder()
+        {
+            _inner.StopPonder();
+            Pondering = false;
+        }
+    }
+
     private static MatchSide RecordedSide(string name, RecordingMatchPlayer player) =>
         new(name, SearchLimits.FixedDepth(3, useOpeningBook: false), HashBits: 10, CreatePlayer: () => player);
 

@@ -22,7 +22,9 @@ internal static class Program
                                     game-s (per game), depth (Stello/Edax/Kuroobi), solve-empties (Kuroobi: exact solve threshold),
                                     or level (Egaroucid), eval (Stello: another pattern evaluation file), soft-pct (1-100),
                                     mpc (Multi-ProbCut t × 100), and opt (repeatable Stello search switches, e.g. opt=selective=off,
-                                    opt=soft-pct=80, opt=mpc=150, opt=ybwc=off), threads (native engines: 1-256 threads sharing the
+                                    opt=soft-pct=80, opt=mpc=150, opt=ybwc=off), ponder (current Stello:
+                                    on = search in the other side's time as on GGS; busy = the same work without using it, a fair
+                                    opponent for on; off), threads (native engines: 1-256 threads sharing the
                                     hash tables, 1), ybwc (current Stello: on/off, on; off = Lazy SMP alone), hash-bits (Stello 19;
                                     Edax 21; Egaroucid 20 = 32 MiB), book (on/off, off), book-file (Stello: another text book,
                                     turns the book on), name.
