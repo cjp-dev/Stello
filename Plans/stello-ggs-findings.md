@@ -477,6 +477,10 @@ every reply, then the best three in turn.
   - The side without pondering used `ponder=busy`: it does the same work on a second engine and throws it away. So the
     pondering side gained nothing from slowing the other one down.
   - The guess took 10 ms here instead of 100 ms, which would have been all of the opponent's time.
+- **At 500 ms per move** (same setup, guess 50 ms, 1,174 games): **56.0 %, Elo +42** (+28 to +56), +501 =313 −360, average
+  midgame depth 25.11 against 23.65. Report: [match_v7_ponder_500ms_1t.md](benchmark-results/match_v7_ponder_500ms_1t.md).
+  - The gain is 10 Elo smaller than at 100 ms, but the uncertainty of that difference is about ±21, so the two matches don't
+    prove that it shrinks with more time.
   - On GGS expect less: the times are longer, and most strong opponents ponder too. Not measured.
 
 **How it works**
