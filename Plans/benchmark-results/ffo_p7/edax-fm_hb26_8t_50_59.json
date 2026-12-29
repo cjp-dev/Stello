@@ -1,0 +1,112 @@
+{
+  "Command": "solve-bench",
+  "Date": "2026-12-29 14:30",
+  "ProcessorCount": 16,
+  "Limits": "solve, 8 threads",
+  "HashBits": 26,
+  "Passes": 1,
+  "Results": [
+    {
+      "Id": "50",
+      "Empties": 26,
+      "Move": "d8",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 26,
+      "Nodes": 999171913,
+      "Ms": 2700.9522
+    },
+    {
+      "Id": "51",
+      "Empties": 27,
+      "Move": "e2",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 27,
+      "Nodes": 256919132,
+      "Ms": 689.5913
+    },
+    {
+      "Id": "52",
+      "Empties": 27,
+      "Move": "a3",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 27,
+      "Nodes": 369275136,
+      "Ms": 952.2114
+    },
+    {
+      "Id": "53",
+      "Empties": 28,
+      "Move": "d8",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 28,
+      "Nodes": 2959918447,
+      "Ms": 6150.095
+    },
+    {
+      "Id": "54",
+      "Empties": 28,
+      "Move": "c7",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 28,
+      "Nodes": 4824280488,
+      "Ms": 9165.2501
+    },
+    {
+      "Id": "55",
+      "Empties": 29,
+      "Move": "g6",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 29,
+      "Nodes": 11205685359,
+      "Ms": 25135.5314
+    },
+    {
+      "Id": "56",
+      "Empties": 29,
+      "Move": "h5",
+      "Score": 2,
+      "Kind": "Exact",
+      "Depth": 29,
+      "Nodes": 1325395627,
+      "Ms": 3186.0006
+    },
+    {
+      "Id": "57",
+      "Empties": 30,
+      "Move": "a6",
+      "Score": -10,
+      "Kind": "Exact",
+      "Depth": 30,
+      "Nodes": 1522012039,
+      "Ms": 4889.1064
+    },
+    {
+      "Id": "58",
+      "Empties": 30,
+      "Move": "g1",
+      "Score": 4,
+      "Kind": "Exact",
+      "Depth": 30,
+      "Nodes": 2222398918,
+      "Ms": 5400.8535
+    },
+    {
+      "Id": "59",
+      "Empties": 34,
+      "Move": "g8",
+      "Score": 64,
+      "Kind": "Exact",
+      "Depth": 34,
+      "Nodes": 1288233,
+      "Ms": 90.0624
+    }
+  ],
+  "Engine": "edax-fm",
+  "LargePages": null
+}

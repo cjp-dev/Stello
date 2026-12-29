@@ -1,0 +1,112 @@
+{
+  "Command": "solve-bench",
+  "Date": "2026-12-29 12:47",
+  "ProcessorCount": 16,
+  "Limits": "solve, 8 threads",
+  "HashBits": 25,
+  "Passes": 2,
+  "Results": [
+    {
+      "Id": "40",
+      "Empties": 20,
+      "Move": "a2",
+      "Score": 38,
+      "Kind": "Exact",
+      "Depth": 20,
+      "Nodes": 9933268,
+      "Ms": 21.4292
+    },
+    {
+      "Id": "41",
+      "Empties": 22,
+      "Move": "h4",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 22,
+      "Nodes": 11223630,
+      "Ms": 35.8007
+    },
+    {
+      "Id": "42",
+      "Empties": 22,
+      "Move": "g2",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 22,
+      "Nodes": 14815082,
+      "Ms": 54.6086
+    },
+    {
+      "Id": "43",
+      "Empties": 23,
+      "Move": "g3",
+      "Score": -12,
+      "Kind": "Exact",
+      "Depth": 23,
+      "Nodes": 53427835,
+      "Ms": 147.9184
+    },
+    {
+      "Id": "44",
+      "Empties": 23,
+      "Move": "d2",
+      "Score": -14,
+      "Kind": "Exact",
+      "Depth": 23,
+      "Nodes": 7988310,
+      "Ms": 37.9392
+    },
+    {
+      "Id": "45",
+      "Empties": 24,
+      "Move": "b2",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 24,
+      "Nodes": 201951089,
+      "Ms": 379.4939
+    },
+    {
+      "Id": "46",
+      "Empties": 24,
+      "Move": "b3",
+      "Score": -8,
+      "Kind": "Exact",
+      "Depth": 24,
+      "Nodes": 33584416,
+      "Ms": 90.8019
+    },
+    {
+      "Id": "47",
+      "Empties": 25,
+      "Move": "g2",
+      "Score": 4,
+      "Kind": "Exact",
+      "Depth": 25,
+      "Nodes": 10088312,
+      "Ms": 33.0775
+    },
+    {
+      "Id": "48",
+      "Empties": 25,
+      "Move": "f6",
+      "Score": 28,
+      "Kind": "Exact",
+      "Depth": 25,
+      "Nodes": 86104971,
+      "Ms": 263.7104
+    },
+    {
+      "Id": "49",
+      "Empties": 26,
+      "Move": "e1",
+      "Score": 16,
+      "Kind": "Exact",
+      "Depth": 26,
+      "Nodes": 121513213,
+      "Ms": 328.2592
+    }
+  ],
+  "Engine": "egaroucid8-cpp",
+  "LargePages": null
+}

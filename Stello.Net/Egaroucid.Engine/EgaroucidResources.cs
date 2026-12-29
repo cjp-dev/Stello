@@ -6,7 +6,7 @@ namespace Stello.Egaroucid;
 /// <summary>
 /// Finds and loads Egaroucid's resource files: the evaluation (<c>eval.egev2</c>, <c>eval_move_ordering_end.egev</c>)
 /// and the hash numbers (<c>hash/hash25.eghs</c> .. <c>hash27.eghs</c>). They are not part of this repository; by
-/// default they are read from <c>Egaroucid-main/bin/resources</c> in the repository root (see THIRD-PARTY-NOTICES.md).
+/// default they are read from <c>Egaroucid-main 7.8.2/bin/resources</c> in the repository root (see THIRD-PARTY-NOTICES.md).
 /// </summary>
 internal static class EgaroucidResources
 {
@@ -38,7 +38,7 @@ internal static class EgaroucidResources
     }
 
     /// <summary>
-    /// The resource directory: <see cref="EnvironmentVariable"/> if set, otherwise <c>Egaroucid-main/bin/resources</c> in
+    /// The resource directory: <see cref="EnvironmentVariable"/> if set, otherwise <c>Egaroucid-main 7.8.2/bin/resources</c> in
     /// the first parent of the application directory that has it; null when there is none.
     /// </summary>
     public static string? FindDirectory()
@@ -51,7 +51,7 @@ internal static class EgaroucidResources
 
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            string candidate = Path.Combine(directory.FullName, "Egaroucid-main", "bin", "resources");
+            string candidate = Path.Combine(directory.FullName, "Egaroucid-main 7.8.2", "bin", "resources");
             if (IsResourceDirectory(candidate))
             {
                 return candidate;
@@ -62,7 +62,9 @@ internal static class EgaroucidResources
     }
 
     public static bool IsResourceDirectory(string directory) =>
-        File.Exists(Path.Combine(directory, "eval.egev2")) && File.Exists(Path.Combine(directory, "eval_move_ordering_end.egev"));
+        File.Exists(Path.Combine(directory, "eval.egev2")) &&
+        File.Exists(Path.Combine(directory, "eval_move_ordering_end.egev")) &&
+        !File.Exists(Path.Combine(directory, "nnue.egnn"));
 
     /// <summary>Loads the resources once; later calls with the same directory and hash level do nothing.</summary>
     /// <param name="directory">The resource directory, or null for <see cref="FindDirectory"/>.</param>
@@ -71,7 +73,7 @@ internal static class EgaroucidResources
     public static void Load(string? directory = null, int hashLevel = HashTables.DefaultHashLevel)
     {
         directory ??= FindDirectory() ?? throw new DirectoryNotFoundException(
-            $"Egaroucid's resources were not found. Put Egaroucid in <repo>/Egaroucid-main or set {EnvironmentVariable}.");
+            $"Egaroucid 7.8's resources were not found. Put Egaroucid 7.8 in <repo>/Egaroucid-main 7.8.2 or set {EnvironmentVariable}.");
         directory = Path.GetFullPath(directory);
         lock (Gate)
         {

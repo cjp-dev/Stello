@@ -1,0 +1,112 @@
+{
+  "Command": "solve-bench",
+  "Date": "2026-12-29 12:43",
+  "ProcessorCount": 16,
+  "Limits": "solve, 8 threads",
+  "HashBits": 20,
+  "Passes": 1,
+  "Results": [
+    {
+      "Id": "50",
+      "Empties": 26,
+      "Move": "d8",
+      "Score": 10,
+      "Kind": "Exact",
+      "Depth": 26,
+      "Nodes": 477591918,
+      "Ms": 1351.6287
+    },
+    {
+      "Id": "51",
+      "Empties": 27,
+      "Move": "e2",
+      "Score": 6,
+      "Kind": "Exact",
+      "Depth": 27,
+      "Nodes": 297882717,
+      "Ms": 647.8931
+    },
+    {
+      "Id": "52",
+      "Empties": 27,
+      "Move": "a3",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 27,
+      "Nodes": 222049978,
+      "Ms": 525.3243
+    },
+    {
+      "Id": "53",
+      "Empties": 28,
+      "Move": "d8",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 28,
+      "Nodes": 2053694666,
+      "Ms": 4142.2165
+    },
+    {
+      "Id": "54",
+      "Empties": 28,
+      "Move": "c7",
+      "Score": -2,
+      "Kind": "Exact",
+      "Depth": 28,
+      "Nodes": 2228028883,
+      "Ms": 4701.4925
+    },
+    {
+      "Id": "55",
+      "Empties": 29,
+      "Move": "g6",
+      "Score": 0,
+      "Kind": "Exact",
+      "Depth": 29,
+      "Nodes": 7589933176,
+      "Ms": 15665.6437
+    },
+    {
+      "Id": "56",
+      "Empties": 29,
+      "Move": "h5",
+      "Score": 2,
+      "Kind": "Exact",
+      "Depth": 29,
+      "Nodes": 669490124,
+      "Ms": 1565.1337
+    },
+    {
+      "Id": "57",
+      "Empties": 30,
+      "Move": "a6",
+      "Score": -10,
+      "Kind": "Exact",
+      "Depth": 30,
+      "Nodes": 1533507118,
+      "Ms": 3493.9362
+    },
+    {
+      "Id": "58",
+      "Empties": 30,
+      "Move": "g1",
+      "Score": 4,
+      "Kind": "Exact",
+      "Depth": 30,
+      "Nodes": 1089257418,
+      "Ms": 2282.8633
+    },
+    {
+      "Id": "59",
+      "Empties": 34,
+      "Move": "h4",
+      "Score": 64,
+      "Kind": "Exact",
+      "Depth": 34,
+      "Nodes": 2679208,
+      "Ms": 33.2729
+    }
+  ],
+  "Engine": "egaroucid8-cpp",
+  "LargePages": null
+}

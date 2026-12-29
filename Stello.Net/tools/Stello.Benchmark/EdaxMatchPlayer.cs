@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
 using Stello.Engine;
 
@@ -12,15 +13,18 @@ internal enum EdaxVariant
 {
     Standard,
     Avx,
+    Fm,
 }
 
 /// <summary>
-/// Native C Edax (<c>edax-reversi-master</c> or <c>edax-reversi-AVX-master</c>) as a persistent per-worker
-/// subprocess <see cref="IMatchPlayer"/> speaking <c>-xboard -q -book-usage off -ponder off</c>.
+/// Native C Edax (<c>edax-reversi-master</c>, <c>edax-reversi-AVX-master</c>, or <c>edax-fm-reversi-master</c>) as a
+/// persistent per-worker subprocess <see cref="IMatchPlayer"/> speaking <c>-xboard -q -book-usage off -ponder off</c>.
 /// </summary>
 internal sealed class EdaxMatchPlayer : IMatchPlayer, IDisposable
 {
     public const int DefaultHashBits = 21;
+    public const long FmEvalFileBytes = 42_500_724;
+    public const string FmEvalFileSha256 = "f81461e05b41f5aed12a7df7d3b3cb0d3795f46124f76c7b0cdc965716d9ccdc";
 
     private readonly int _hashBits;
     private readonly int _threads;
@@ -37,6 +41,11 @@ internal sealed class EdaxMatchPlayer : IMatchPlayer, IDisposable
     private bool _disposed;
 
     public EdaxMatchPlayer(int hashBits = DefaultHashBits, int threads = 1, EdaxVariant variant = EdaxVariant.Standard)
+        : this(hashBits, threads, variant, ResolveExecutable(variant), ResolveEvalFile(variant))
+    {
+    }
+
+    internal EdaxMatchPlayer(int hashBits, int threads, EdaxVariant variant, string exePath, string evalPath)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(hashBits, 10);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(hashBits, 26);
@@ -45,14 +54,19 @@ internal sealed class EdaxMatchPlayer : IMatchPlayer, IDisposable
 
         _hashBits = hashBits;
         _threads = threads;
-        _exePath = ResolveExecutable(variant);
-        _evalPath = ResolveEvalFile();
+        _exePath = exePath;
+        _evalPath = variant == EdaxVariant.Fm ? ValidateFmEvalFile(evalPath) : evalPath;
         StartProcess();
     }
 
     public static string? FindExecutable(EdaxVariant variant = EdaxVariant.Standard)
     {
-        string envVar = variant == EdaxVariant.Avx ? "EDAX_AVX_BIN" : "EDAX_BIN";
+        string envVar = variant switch
+        {
+            EdaxVariant.Avx => "EDAX_AVX_BIN",
+            EdaxVariant.Fm => "EDAX_FM_BIN",
+            _ => "EDAX_BIN",
+        };
         string? fromEnv = Environment.GetEnvironmentVariable(envVar);
         if (!string.IsNullOrWhiteSpace(fromEnv))
         {
@@ -61,25 +75,51 @@ internal sealed class EdaxMatchPlayer : IMatchPlayer, IDisposable
         }
 
         string repo = Program.RepositoryFolder();
-        string folder = variant == EdaxVariant.Avx ? "edax-reversi-AVX-master" : "edax-reversi-master";
-        string prefix = variant == EdaxVariant.Avx ? "avx-" : "";
-        string file = OperatingSystem.IsWindows()
-            ? $"wEdax-{prefix}native.exe"
-            : OperatingSystem.IsMacOS() ? $"mEdax-{prefix}native" : $"lEdax-{prefix}native";
+        string folder = variant switch
+        {
+            EdaxVariant.Avx => "edax-reversi-AVX-master",
+            EdaxVariant.Fm => "edax-fm-reversi-master",
+            _ => "edax-reversi-master",
+        };
+        string file = variant switch
+        {
+            EdaxVariant.Fm => OperatingSystem.IsWindows()
+                ? "wEdax-x86-64-v4.exe"
+                : OperatingSystem.IsMacOS() ? "mEdax-x86-64-v4" : "lEdax-x86-64-v4",
+            EdaxVariant.Avx => OperatingSystem.IsWindows()
+                ? "wEdax-avx-native.exe"
+                : OperatingSystem.IsMacOS() ? "mEdax-avx-native" : "lEdax-avx-native",
+            _ => OperatingSystem.IsWindows()
+                ? "wEdax-native.exe"
+                : OperatingSystem.IsMacOS() ? "mEdax-native" : "lEdax-native",
+        };
         string candidate = Path.Combine(repo, folder, "bin", file);
         return File.Exists(candidate) ? candidate : null;
     }
 
     public static string ResolveExecutable(EdaxVariant variant = EdaxVariant.Standard) =>
         FindExecutable(variant) ?? throw new ArgumentException(
-            variant == EdaxVariant.Avx
-                ? "Could not find native Edax AVX executable for engine=edax-avx. Build edax-reversi-AVX-master into " +
-                  "edax-reversi-AVX-master/bin/wEdax-avx-native.exe (or set EDAX_AVX_BIN)."
-                : "Could not find native Edax executable for engine=edax. Build edax-reversi-master into " +
-                  "edax-reversi-master/bin/wEdax-native.exe (or set EDAX_BIN).");
+            variant switch
+            {
+                EdaxVariant.Avx => "Could not find native Edax AVX executable for engine=edax-avx. Build edax-reversi-AVX-master into " +
+                                   "edax-reversi-AVX-master/bin/wEdax-avx-native.exe (or set EDAX_AVX_BIN).",
+                EdaxVariant.Fm => "Could not find native Edax FM executable for engine=edax-fm. Build edax-fm-reversi-master (ARCH=x86-64-v4) into " +
+                                  "edax-fm-reversi-master/bin/wEdax-x86-64-v4.exe (or set EDAX_FM_BIN).",
+                _ => "Could not find native Edax executable for engine=edax. Build edax-reversi-master into " +
+                     "edax-reversi-master/bin/wEdax-native.exe (or set EDAX_BIN).",
+            });
 
-    public static string ResolveEvalFile()
+    public static string ResolveEvalFile(EdaxVariant variant = EdaxVariant.Standard)
     {
+        if (variant == EdaxVariant.Fm)
+        {
+            string? fmEnv = Environment.GetEnvironmentVariable("EDAX_FM_EVAL_FILE");
+            string fmPath = !string.IsNullOrWhiteSpace(fmEnv)
+                ? Path.GetFullPath(fmEnv)
+                : Path.Combine(Program.RepositoryFolder(), "edax-fm-reversi-master", "bin", "data", "eval.dat");
+            return ValidateFmEvalFile(fmPath);
+        }
+
         string? fromEnv = Environment.GetEnvironmentVariable("EDAX_EVAL_FILE");
         if (!string.IsNullOrWhiteSpace(fromEnv))
         {
@@ -98,6 +138,34 @@ internal sealed class EdaxMatchPlayer : IMatchPlayer, IDisposable
         return File.Exists(candidate)
             ? candidate
             : throw new ArgumentException($"Could not find Edax eval.dat at {candidate} (or set EDAX_EVAL_FILE).");
+    }
+
+    internal static string ValidateFmEvalFile(string path)
+    {
+        string full = Path.GetFullPath(path);
+        if (!File.Exists(full))
+        {
+            throw new ArgumentException(
+                $"Edax FM eval.dat is missing at {full} (or set EDAX_FM_EVAL_FILE). " +
+                $"Download the fork's v4.6 eval.dat ({FmEvalFileBytes:N0} bytes, SHA-256 {FmEvalFileSha256}); no fallback is allowed.");
+        }
+
+        long length = new FileInfo(full).Length;
+        if (length != FmEvalFileBytes)
+        {
+            throw new ArgumentException(
+                $"Edax FM eval.dat at {full} has wrong size {length:N0} bytes (expected {FmEvalFileBytes:N0} bytes, SHA-256 {FmEvalFileSha256}); no fallback is allowed.");
+        }
+
+        using FileStream stream = File.OpenRead(full);
+        string sha256 = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        if (!string.Equals(sha256, FmEvalFileSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                $"Edax FM eval.dat at {full} has wrong SHA-256 {sha256} (expected {FmEvalFileSha256}); no fallback is allowed.");
+        }
+
+        return full;
     }
 
     public void NewGame()

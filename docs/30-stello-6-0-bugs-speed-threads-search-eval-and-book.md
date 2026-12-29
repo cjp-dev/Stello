@@ -222,8 +222,8 @@ Inspired by [FlipMind 1.0.0](https://othelloclub.com/en/notice_en/46), `Stello.B
 - [Chapter 29](29-stello-5-0-speed-threads-search-and-book.md): Stello 5.0 baseline that Stello 6.0 builds upon.
 - [Plans/making-stello-6-0-plan.md](../Plans/making-stello-6-0-plan.md) & [Plans/making-stello-6-0-findings.md](../Plans/making-stello-6-0-findings.md): full phase logs and benchmark links.
 - [Plans/making-stello-7-0-plan.md](../Plans/making-stello-7-0-plan.md): roadmap for Stello 7.0 (super-minimaxed evaluation, NNUE, play-time book features, and `10,000`-position book expansion).
-- [References](32-references.md#30-stello-60-bugs-speed-threads-search-evaluation-and-book): Edax 4.7, Okuhara Edax AVX, Egaroucid 7.8.4, FlipMind, Hyatt lockless XOR hashing, and EVEX references.
+- [References](33-references.md#30-stello-60-bugs-speed-threads-search-evaluation-and-book): Edax 4.7, Okuhara Edax AVX, Egaroucid 7.8.4, FlipMind, Hyatt lockless XOR hashing, and EVEX references.
 
 ---
 
-Previous: [29 Stello 5.0: speed, threads, search and book](29-stello-5-0-speed-threads-search-and-book.md) · Next: [31 Glossary](31-glossary.md)
+Previous: [29 Stello 5.0: speed, threads, search and book](29-stello-5-0-speed-threads-search-and-book.md) · Next: [31 Stello 7.0: speed, search, evaluation, GGS, book and matches](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md)

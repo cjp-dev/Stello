@@ -24,8 +24,8 @@ int register_test(const char* name, void (*fn)()) {
 }
 
 STELLO_TEST(phase0_version_and_embedded_eval_smoke) {
-    STELLO_CHECK(std::string_view(kEngineVersion) == "6.0.0");
-    STELLO_CHECK_EQ(kEngineVersionCode, 60000u);
+    STELLO_CHECK(std::string_view(kEngineVersion) == "7.0.0");
+    STELLO_CHECK_EQ(kEngineVersionCode, 70000u);
     STELLO_CHECK_EQ(kAbiVersion, 3u);
 
     const auto eval_bytes = eval::detail::embedded_eval_bytes();

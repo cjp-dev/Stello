@@ -40,6 +40,7 @@ internal static class MatchCommands
         string startsFileSha256 = FileSha256(resolvedStartsPath);
         List<string> starts = LoadStarts(startsArg);
         starts = starts.Take(options.Number("max-starts", starts.Count, 1, int.MaxValue)).ToList();
+        StartLineRegistry.RegisterRange(starts);
         int workers = WorkerCount(options, a, b, ProcessorTopology.PhysicalCores);
         string name = options.Text("name") ?? $"{FileName(a.Name)}_vs_{FileName(b.Name)}";
         string basePath = Path.Combine(folder, $"match_{name}");
@@ -186,7 +187,7 @@ internal static class MatchCommands
     /// default), <c>stello-v6</c> (Stello 6.0 in C++, preserved), <c>stello-v5</c> (Stello 5.0 in C++, preserved), <c>stello-v4</c> (Stello 4.0 in C++, preserved),
     /// <c>stello-v3</c> (Stello 3.1 in Rust, preserved), <c>stello-v2</c> (Stello 2.0's C# engine, frozen),
     /// <c>stello-v1</c> (Stello 1, frozen), <c>stello-lib</c> (a separate native library), <c>edax</c> (native C Edax),
-    /// <c>egaroucid</c> (the C# port) and <c>egaroucid-cpp</c> (native C++ Egaroucid).
+    /// <c>egaroucid</c> (the C# port), <c>egaroucid-cpp</c> (native C++ Egaroucid 7.8.4) and <c>egaroucid8-cpp</c> (native C++ Egaroucid 8.0.0).
     /// </summary>
     /// <exception cref="ArgumentException">The text is not a valid side.</exception>
     public static MatchSide ParseSide(string text, bool allowLibrary = true)
@@ -206,6 +207,7 @@ internal static class MatchCommands
         int? softTimePercent = null;
         int? probCutPercent = null;
         int? stdLevel = null;
+        int? solveEmpties = null;
         int threads = 1;
         bool selective = true;
         bool ybwc = true;
@@ -237,9 +239,13 @@ internal static class MatchCommands
                         "stello-lib" => EngineKind.StelloLibrary,
                         "edax" => EngineKind.Edax,
                         "edax-avx" => EngineKind.EdaxAvx,
+                        "edax-fm" => EngineKind.EdaxFm,
+                        "kuroobi" => EngineKind.Kuroobi,
+                        "neural-reversi" => EngineKind.NeuralReversi,
                         "egaroucid" => EngineKind.Egaroucid,
                         "egaroucid-cpp" => EngineKind.EgaroucidCpp,
-                        _ => throw new ArgumentException($"engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, stello-lib, edax, edax-avx, egaroucid or egaroucid-cpp in the side \"{text}\"."),
+                        "egaroucid8-cpp" => EngineKind.Egaroucid8Cpp,
+                        _ => throw new ArgumentException($"engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, stello-lib, edax, edax-avx, edax-fm, kuroobi, neural-reversi, egaroucid, egaroucid-cpp or egaroucid8-cpp in the side \"{text}\"."),
                     };
                     break;
                 case "lib":
@@ -262,6 +268,9 @@ internal static class MatchCommands
                     int parsedStdLevel = Number(key, value, 1, 20);
                     SetLimit(TimeControlMode.FixedDepth, parsedStdLevel);
                     stdLevel = parsedStdLevel;
+                    break;
+                case "solve-empties":
+                    solveEmpties = Number(key, value, 0, 60);
                     break;
                 case "hash-bits":
                     hashBits = Number(key, value, 10, 27);
@@ -323,10 +332,10 @@ internal static class MatchCommands
         }
 
         bool egaroucid = engine == EngineKind.Egaroucid;
-        bool egaroucidAny = engine is EngineKind.Egaroucid or EngineKind.EgaroucidCpp;
+        bool egaroucidAny = engine is EngineKind.Egaroucid or EngineKind.EgaroucidCpp or EngineKind.Egaroucid8Cpp;
         bool library = engine == EngineKind.StelloLibrary;
         bool nativeRef = engine is EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5 or EngineKind.StelloV6;
-        bool externalNative = engine is EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EgaroucidCpp;
+        bool externalNative = engine is EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EdaxFm or EngineKind.Kuroobi or EngineKind.NeuralReversi or EngineKind.EgaroucidCpp or EngineKind.Egaroucid8Cpp;
         if (mode is null)
         {
             throw new ArgumentException($"The side \"{text}\" needs time-ms, game-s, {(egaroucidAny ? "level" : "depth")}.");
@@ -368,15 +377,45 @@ internal static class MatchCommands
             {
                 EngineKind.Edax => "edax",
                 EngineKind.EdaxAvx => "edax-avx",
+                EngineKind.EdaxFm => "edax-fm",
+                EngineKind.Kuroobi => "kuroobi",
+                EngineKind.NeuralReversi => "neural-reversi",
+                EngineKind.Egaroucid8Cpp => "egaroucid8-cpp",
                 _ => "egaroucid-cpp",
             };
-            bool allowEvalForGap = engine == EngineKind.StelloV5 && stdLevel is <= 6;
+            bool allowSelective = engine == EngineKind.Kuroobi && stdLevel is null;
             string? unsupported = new[] { "book-file", "book-acc", "seed", "time-strict", "eval", "soft-pct", "mpc", "selective", "ybwc", "opt" }
-                .Where(k => !(allowEvalForGap && k == "eval"))
+                .Where(k => !(allowSelective && k == "selective"))
                 .FirstOrDefault(keys.Contains);
             if (unsupported is not null || useBook)
             {
                 throw new ArgumentException($"engine={label} supports no book or search switches (side \"{text}\").");
+            }
+        }
+
+        if (engine == EngineKind.NeuralReversi)
+        {
+            if (mode == TimeControlMode.TimePerMove && (amount < 1000 || amount % 1000 != 0))
+            {
+                throw new ArgumentException($"engine=neural-reversi only accepts whole-second time-ms (>= 1000 and multiple of 1000); got {amount} (side \"{text}\").");
+            }
+
+            if (mode == TimeControlMode.FixedDepth)
+            {
+                throw new ArgumentException($"engine=neural-reversi does not support depth or std-level (side \"{text}\").");
+            }
+        }
+
+        if (engine == EngineKind.Kuroobi)
+        {
+            if (keys.Contains("hash-bits"))
+            {
+                throw new ArgumentException($"engine=kuroobi (kuroobi-gtp) has no hash-bits option (fixed {GtpMatchPlayer.DefaultKuroobiTotalHashMb} MiB: 64 MiB midgame + 128 MiB solver) (side \"{text}\").");
+            }
+
+            if (stdLevel is not null && keys.Contains("solve-empties"))
+            {
+                throw new ArgumentException($"solve-empties cannot be overridden when std-level is set for engine=kuroobi (side \"{text}\").");
             }
         }
 
@@ -386,9 +425,9 @@ internal static class MatchCommands
         }
 
         // Only native engines search with threads; the frozen C# engines and Egaroucid port use 1.
-        if (keys.Contains("threads") && engine is not (EngineKind.Stello or EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5 or EngineKind.StelloV6 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EgaroucidCpp))
+        if (keys.Contains("threads") && engine is not (EngineKind.Stello or EngineKind.StelloLibrary or EngineKind.StelloV3 or EngineKind.StelloV4 or EngineKind.StelloV5 or EngineKind.StelloV6 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EdaxFm or EngineKind.Kuroobi or EngineKind.NeuralReversi or EngineKind.EgaroucidCpp or EngineKind.Egaroucid8Cpp))
         {
-            throw new ArgumentException($"threads is only for engine=stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-lib, edax, edax-avx or egaroucid-cpp (side \"{text}\").");
+            throw new ArgumentException($"threads is only for engine=stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-lib, edax, edax-avx, edax-fm, kuroobi, neural-reversi, egaroucid-cpp or egaroucid8-cpp (side \"{text}\").");
         }
 
         if (keys.Contains("ybwc") && engine != EngineKind.Stello)
@@ -403,18 +442,19 @@ internal static class MatchCommands
 
         foreach ((string key, bool allowed, string owner) in new[]
         {
-            ("depth", !egaroucidAny, "engine=stello, stello-v2, stello-v1, edax and edax-avx"),
-            ("level", egaroucidAny, "engine=egaroucid and egaroucid-cpp"),
-            ("std-level", engine is EngineKind.Stello or EngineKind.StelloV6 or EngineKind.StelloV5 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.Egaroucid or EngineKind.EgaroucidCpp,
-                "engine=stello, stello-v6, stello-v5, edax, edax-avx, egaroucid and egaroucid-cpp"),
+            ("depth", !egaroucidAny && engine != EngineKind.NeuralReversi, "engine=stello, stello-v2, stello-v1, edax, edax-avx, edax-fm and kuroobi"),
+            ("level", egaroucidAny, "engine=egaroucid, egaroucid-cpp and egaroucid8-cpp"),
+            ("std-level", engine is EngineKind.Stello or EngineKind.StelloV6 or EngineKind.StelloV5 or EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EdaxFm or EngineKind.Kuroobi or EngineKind.Egaroucid or EngineKind.EgaroucidCpp or EngineKind.Egaroucid8Cpp,
+                "engine=stello, stello-v6, stello-v5, edax, edax-avx, edax-fm, kuroobi, egaroucid, egaroucid-cpp and egaroucid8-cpp"),
+            ("solve-empties", engine == EngineKind.Kuroobi, "engine=kuroobi"),
             ("book-acc", egaroucid, "engine=egaroucid"),
             ("seed", egaroucid, "engine=egaroucid"),
             ("eval", engine == EngineKind.Stello || (engine is (EngineKind.StelloV5 or EngineKind.StelloV6) && stdLevel is <= 6), "engine=stello"),
-            ("book-file", !egaroucidAny, "engine=stello, stello-v2, stello-v1, edax and edax-avx"),
+            ("book-file", !egaroucidAny && engine is not (EngineKind.Kuroobi or EngineKind.NeuralReversi), "engine=stello, stello-v2, stello-v1, edax, edax-avx and edax-fm"),
             ("time-strict", egaroucid, "engine=egaroucid"),
             ("soft-pct", engine == EngineKind.Stello, "engine=stello"),
             ("mpc", engine == EngineKind.Stello, "engine=stello"),
-            ("selective", engine == EngineKind.Stello && stdLevel is null, "engine=stello"),
+            ("selective", (engine == EngineKind.Stello || engine == EngineKind.Kuroobi) && stdLevel is null, "engine=stello and kuroobi"),
         })
         {
             if (keys.Contains(key) && !allowed)
@@ -446,31 +486,116 @@ internal static class MatchCommands
             };
         limitText += threads > 1 ? $", {threads} threads" : "";
 
-        if (engine is EngineKind.Edax or EngineKind.EdaxAvx)
+        if (engine is EngineKind.Edax or EngineKind.EdaxAvx or EngineKind.EdaxFm)
         {
-            EdaxVariant variant = engine == EngineKind.EdaxAvx ? EdaxVariant.Avx : EdaxVariant.Standard;
+            EdaxVariant variant = engine switch
+            {
+                EngineKind.EdaxAvx => EdaxVariant.Avx,
+                EngineKind.EdaxFm => EdaxVariant.Fm,
+                _ => EdaxVariant.Standard,
+            };
             int bits = hashBits ?? EdaxMatchPlayer.DefaultHashBits;
             if (bits > 26)
             {
-                throw new ArgumentException($"hash-bits for engine={(variant == EdaxVariant.Avx ? "edax-avx" : "edax")} is at most 26 (side \"{text}\").");
+                string variantName = variant switch
+                {
+                    EdaxVariant.Avx => "edax-avx",
+                    EdaxVariant.Fm => "edax-fm",
+                    _ => "edax",
+                };
+                throw new ArgumentException($"hash-bits for engine={variantName} is at most 26 (side \"{text}\").");
             }
 
-            _ = EdaxMatchPlayer.ResolveExecutable(variant);
-            _ = EdaxMatchPlayer.ResolveEvalFile();
-            string label = variant == EdaxVariant.Avx ? "Edax AVX 4.5.7 (native C)" : "Edax 4.7 (native C)";
+            string exePath = EdaxMatchPlayer.ResolveExecutable(variant);
+            string evalPath = EdaxMatchPlayer.ResolveEvalFile(variant);
+            string label = variant switch
+            {
+                EdaxVariant.Avx => "Edax AVX 4.5.7 (native C)",
+                EdaxVariant.Fm => "Edax FM 4.6 (native C, AVX-512)",
+                _ => "Edax 4.7 (native C)",
+            };
+            string prov = variant == EdaxVariant.Fm
+                ? $", bin SHA-256 {CachedFileSha256(exePath)[..12]}, eval SHA-256 {CachedFileSha256(evalPath)[..12]}"
+                : "";
             return new MatchSide(name ?? text, limits, bits,
-                CreatePlayer: () => new EdaxMatchPlayer(bits, threads, variant),
-                Description: $"{label}, {limitText}, hash bits {bits}, no book");
+                CreatePlayer: () => new EdaxMatchPlayer(bits, threads, variant, exePath, evalPath),
+                Description: $"{label}, {limitText}, hash bits {bits}, no book{prov}");
         }
 
-        if (engine == EngineKind.EgaroucidCpp)
+        if (engine == EngineKind.Kuroobi)
         {
-            int bits = hashBits ?? EgaroucidCppMatchPlayer.DefaultHashBits;
-            _ = EgaroucidCppMatchPlayer.ResolveRunnerExecutable();
-            _ = EgaroucidResources.FindDirectory() ?? throw new ArgumentException(
-                $"Egaroucid's resources were not found. Put Egaroucid in <repo>/Egaroucid-main or set {EgaroucidResources.EnvironmentVariable}.");
+            string exePath = GtpMatchPlayer.ResolveExecutable(GtpEngineKind.Kuroobi);
+            (string evalPath, string endgamePath) = GtpMatchPlayer.ResolveKuroobiWeights();
+            int resolvedDepth = stdLevel ?? (mode == TimeControlMode.FixedDepth ? amount : 60);
+            int resolvedSolveEmpties = stdLevel is int stdL
+                ? StdLevelMatchPlayer.ExactSolveThreshold(stdL)
+                : solveEmpties ?? (mode == TimeControlMode.FixedDepth ? amount : 20);
+            bool resolvedSelective = stdLevel is int sl ? sl > 10 : selective;
+            int? timePerMoveMs = mode == TimeControlMode.TimePerMove ? amount : null;
+            var gtpOptions = new GtpEngineOptions(
+                GtpEngineKind.Kuroobi,
+                exePath,
+                threads,
+                HashSizeMb: GtpMatchPlayer.DefaultKuroobiTotalHashMb,
+                EvalPath: evalPath,
+                EndgamePath: endgamePath,
+                FixedDepth: resolvedDepth,
+                SolveEmpties: resolvedSolveEmpties,
+                TimePerMoveMs: timePerMoveMs,
+                Selective: resolvedSelective);
+            string mpcNote = resolvedSelective ? "" : ", MPC off";
+            string binSha = CachedFileSha256(exePath)[..12];
+            string evalSha = CachedFileSha256(evalPath)[..12];
+            string endSha = CachedFileSha256(endgamePath)[..12];
+            return new MatchSide(name ?? text, limits, GtpMatchPlayer.DefaultKuroobiMidHashBits,
+                CreatePlayer: () => new GtpMatchPlayer(gtpOptions),
+                Description: $"Kuroobi (native Rust, GTP), {limitText}, solve-empties {resolvedSolveEmpties}{mpcNote}, " +
+                             $"hash {GtpMatchPlayer.DefaultKuroobiTotalHashMb} MiB fixed (64 MiB mid + 128 MiB solve), no book, " +
+                             $"bin SHA-256 {binSha}, eval SHA-256 {evalSha}/{endSha}");
+        }
+
+        if (engine == EngineKind.NeuralReversi)
+        {
+            string exePath = GtpMatchPlayer.ResolveExecutable(GtpEngineKind.NeuralReversi);
+            int bits = hashBits ?? GtpMatchPlayer.DefaultNeuralReversiHashBits;
+            int hashMb = GtpMatchPlayer.HashBitsToMb(bits);
+            (string? evalFileNr, string? smallFileNr) = GtpMatchPlayer.FindNeuralReversiWeightFiles();
+            var gtpOptions = new GtpEngineOptions(
+                GtpEngineKind.NeuralReversi,
+                exePath,
+                threads,
+                HashSizeMb: hashMb);
+            string binSha = CachedFileSha256(exePath)[..12];
+            string evalNote = evalFileNr is not null && smallFileNr is not null
+                ? $", eval SHA-256 {CachedFileSha256(evalFileNr)[..12]}/{CachedFileSha256(smallFileNr)[..12]}"
+                : ", eval embedded";
             return new MatchSide(name ?? text, limits, bits,
-                CreatePlayer: () => new EgaroucidCppMatchPlayer(bits, threads),
+                CreatePlayer: () => new GtpMatchPlayer(gtpOptions),
+                Description: $"neural-reversi 6.4.0 (native Rust, GTP), {limitText}, hash {hashMb} MiB, no book, bin SHA-256 {binSha}{evalNote}");
+        }
+
+        if (engine is EngineKind.EgaroucidCpp or EngineKind.Egaroucid8Cpp)
+        {
+            bool isV80 = engine == EngineKind.Egaroucid8Cpp;
+            EgaroucidCppVersion version = isV80 ? EgaroucidCppVersion.V80 : EgaroucidCppVersion.V78;
+            int bits = hashBits ?? (isV80 ? EgaroucidCppMatchPlayer.DefaultHashBitsV80 : EgaroucidCppMatchPlayer.DefaultHashBits);
+            string runnerPath = EgaroucidCppMatchPlayer.ResolveRunnerExecutable(version);
+            string resDir = EgaroucidCppMatchPlayer.ResolveResourceDirectory(version);
+            if (isV80)
+            {
+                string binSha = CachedFileSha256(runnerPath)[..12];
+                string evalSha = CachedFileSha256(Path.Combine(resDir, "eval.egev2"))[..12];
+                string nnueSha = CachedFileSha256(Path.Combine(resDir, "nnue.egnn"))[..12];
+                string mpcSha = CachedFileSha256(Path.Combine(resDir, "nnue_mpc.egnh"))[..12];
+                string lazyLabel = stdLevel is not null ? ", MPC-off, lazy leaves" : "";
+                return new MatchSide(name ?? text, limits, bits,
+                    CreatePlayer: () => new EgaroucidCppMatchPlayer(bits, threads, version),
+                    Description: $"Egaroucid 8.0.0 (native C++), {limitText}, table bits {bits}, no book{lazyLabel}, " +
+                                 $"bin SHA-256 {binSha}, eval SHA-256 {evalSha}/{nnueSha}/{mpcSha}");
+            }
+
+            return new MatchSide(name ?? text, limits, bits,
+                CreatePlayer: () => new EgaroucidCppMatchPlayer(bits, threads, version),
                 Description: $"Egaroucid 7.8.4 (native C++), {limitText}, table bits {bits}, no book");
         }
 
@@ -590,6 +715,16 @@ internal static class MatchCommands
             Description: $"Stello {resolved.VersionText} (C++), {description}, SHA-256 {resolved.Hash}");
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, long Length, long LastWriteTicks), string> Sha256Cache = new();
+
+    internal static string CachedFileSha256(string path)
+    {
+        string full = Path.GetFullPath(path);
+        var info = new FileInfo(full);
+        var key = (full, info.Length, info.LastWriteTimeUtc.Ticks);
+        return Sha256Cache.GetOrAdd(key, static k => FileSha256(k.Path));
+    }
+
     internal static string FileSha256(string path)
     {
         using FileStream stream = File.OpenRead(path);
@@ -652,6 +787,31 @@ internal static class MatchCommands
         {
             string full = Path.GetFullPath(evalFile == "default" ? Program.DataFile("stello-eval.bin") : evalFile);
             return FileSha256(full);
+        }
+
+        if (engine == "edax-fm")
+        {
+            return CachedFileSha256(EdaxMatchPlayer.ResolveEvalFile(EdaxVariant.Fm));
+        }
+
+        if (engine == "kuroobi")
+        {
+            (string kEval, string kEnd) = GtpMatchPlayer.ResolveKuroobiWeights();
+            return $"{CachedFileSha256(kEval)[..16]}/{CachedFileSha256(kEnd)[..16]}";
+        }
+
+        if (engine == "neural-reversi")
+        {
+            (string? nrEval, string? nrSmall) = GtpMatchPlayer.FindNeuralReversiWeightFiles();
+            return nrEval is not null && nrSmall is not null
+                ? $"{CachedFileSha256(nrEval)[..16]}/{CachedFileSha256(nrSmall)[..16]}"
+                : "embedded";
+        }
+
+        if (engine == "egaroucid8-cpp")
+        {
+            string resDir = EgaroucidCppMatchPlayer.ResolveResourceDirectory(EgaroucidCppVersion.V80);
+            return $"{CachedFileSha256(Path.Combine(resDir, "eval.egev2"))[..16]}/{CachedFileSha256(Path.Combine(resDir, "nnue.egnn"))[..16]}/{CachedFileSha256(Path.Combine(resDir, "nnue_mpc.egnh"))[..16]}";
         }
 
         return engine == "stello" ? "embedded" : null;
@@ -757,6 +917,7 @@ internal static class MatchCommands
 
     /// <summary>The transposition table size of an Egaroucid side: as much memory as Stello 2.0's default hash size (48 MB; 3.0's slots of 64 bytes take 64 MB).</summary>
     public const int EgaroucidDefaultTableBits = 21;
+    public const int Egaroucid8DefaultTableBits = 20;
 
     /// <summary>Loads Egaroucid's resources (see <see cref="EgaroucidResources.FindDirectory"/>) before the first Egaroucid search.</summary>
     /// <exception cref="ArgumentException">They were not found.</exception>
@@ -833,9 +994,21 @@ internal enum EngineKind
     /// <summary>Native C Edax AVX (<c>edax-reversi-AVX-master</c>).</summary>
     EdaxAvx,
 
+    /// <summary>Native C Edax FM 4.6 (<c>edax-fm-reversi-master</c>).</summary>
+    EdaxFm,
+
+    /// <summary>Native Rust Kuroobi (<c>kuroobi-main</c> via <c>kuroobi-gtp</c>).</summary>
+    Kuroobi,
+
+    /// <summary>Native Rust neural-reversi (<c>neural-reversi-main</c> via <c>cli gtp</c>).</summary>
+    NeuralReversi,
+
     /// <summary>Egaroucid.Engine: the port of Egaroucid 7.9.</summary>
     Egaroucid,
 
-    /// <summary>Native C++ Egaroucid (<c>Egaroucid-main</c> via <c>Egaroucid.Runner</c>).</summary>
+    /// <summary>Native C++ Egaroucid 7.8.4 (<c>Egaroucid-main 7.8.2</c> via <c>Egaroucid.Runner</c>).</summary>
     EgaroucidCpp,
+
+    /// <summary>Native C++ Egaroucid 8.0.0 (<c>Egaroucid-main</c> via <c>Egaroucid.Runner</c>).</summary>
+    Egaroucid8Cpp,
 }

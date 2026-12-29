@@ -6,11 +6,11 @@
 #   bin/egaroucid-ref      reference.cpp, which prints evaluations, perft, search results and node counts
 # and copies Egaroucid's resources next to them, where both programs look for them.
 #
-# Usage: build.sh [path to Egaroucid-main]   (default: <repo>/Egaroucid-main)
+# Usage: build.sh [path to Egaroucid-main 7.8.2]   (default: <repo>/Egaroucid-main 7.8.2)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-egaroucid="${1:-$here/../../../Egaroucid-main}"
+egaroucid="${1:-$here/../../../Egaroucid-main 7.8.2}"
 egaroucid="$(cd "$egaroucid" && pwd)"
 out="$here/bin"
 

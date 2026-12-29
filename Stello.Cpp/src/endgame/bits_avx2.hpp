@@ -343,23 +343,28 @@ struct DiagSpec {
     uint16_t ofs2{0};
 };
 
-constexpr std::array<uint64_t, 4> diag_rays(uint32_t square) noexcept {
-    constexpr std::array<std::pair<int32_t, int32_t>, 4> kDirs = {{{-1, -1}, {1, 1}, {-1, 1}, {1, -1}}};
+struct DiagRays {
+    uint64_t r[4]{};
+};
+
+constexpr DiagRays diag_rays(uint32_t square) noexcept {
+    constexpr int32_t kDr[4] = {-1, 1, -1, 1};
+    constexpr int32_t kDc[4] = {-1, 1, 1, -1};
     const int32_t row = static_cast<int32_t>(square >> 3U);
     const int32_t col = static_cast<int32_t>(square & 7U);
-    std::array<uint64_t, 4> masks{};
+    DiagRays masks{};
     for (size_t d = 0; d < 4U; ++d) {
-        int32_t r = row + kDirs[d].first;
-        int32_t c = col + kDirs[d].second;
+        int32_t r = row + kDr[d];
+        int32_t c = col + kDc[d];
         uint64_t ray = 0;
         uint32_t len = 0;
         while (r >= 0 && r < 8 && c >= 0 && c < 8) {
             ray |= uint64_t{1} << static_cast<uint32_t>(r * 8 + c);
             ++len;
-            r += kDirs[d].first;
-            c += kDirs[d].second;
+            r += kDr[d];
+            c += kDc[d];
         }
-        masks[d] = (len >= 2U) ? ray : 0ULL;
+        masks.r[d] = (len >= 2U) ? ray : 0ULL;
     }
     return masks;
 }
@@ -370,13 +375,14 @@ struct RayBitChain {
 };
 
 struct Bmi2LastTable {
-    std::array<DiagSpec, 64> diag{};
-    std::array<uint16_t, 5120> cf{};
+    DiagSpec diag[64]{};
+    uint16_t cf[5120]{};
     uint32_t used{2048};
 };
 
 constexpr Bmi2LastTable make_bmi2_last_table() noexcept {
-    constexpr std::array<std::pair<int32_t, int32_t>, 4> kDirs = {{{-1, -1}, {1, 1}, {-1, 1}, {1, -1}}};
+    constexpr int32_t kDr[4] = {-1, 1, -1, 1};
+    constexpr int32_t kDc[4] = {-1, 1, 1, -1};
     Bmi2LastTable tbl{};
     for (uint32_t place = 0; place < 8U; ++place) {
         for (uint32_t pat = 0; pat < 256U; ++pat) {
@@ -384,16 +390,18 @@ constexpr Bmi2LastTable make_bmi2_last_table() noexcept {
         }
     }
 
-    std::array<uint16_t, 128> starts{};
-    std::array<uint16_t, 128> sizes{};
+    uint16_t starts[128]{};
+    uint16_t sizes[128]{};
     uint32_t subtable_count = 0;
 
-    auto append_subtable = [&](uint32_t sq, const std::array<uint64_t, 4>& rays, uint64_t mask) noexcept -> uint16_t {
+    auto append_subtable = [&](uint32_t sq, const DiagRays& rays, uint64_t mask) noexcept -> uint16_t {
         if (mask == 0ULL) {
             return 0U;
         }
-        std::array<int8_t, 64> bit_of_sq{};
-        bit_of_sq.fill(-1);
+        int8_t bit_of_sq[64]{};
+        for (uint32_t b = 0; b < 64U; ++b) {
+            bit_of_sq[b] = -1;
+        }
         uint32_t nbits = 0;
         for (uint32_t b = 0; b < 64U; ++b) {
             if (((mask >> b) & 1ULL) != 0ULL) {
@@ -403,23 +411,23 @@ constexpr Bmi2LastTable make_bmi2_last_table() noexcept {
 
         const int32_t row = static_cast<int32_t>(sq >> 3U);
         const int32_t col = static_cast<int32_t>(sq & 7U);
-        std::array<RayBitChain, 4> chains{};
+        RayBitChain chains[4]{};
         for (size_t d = 0; d < 4U; ++d) {
-            if ((rays[d] & mask) == 0ULL) {
+            if ((rays.r[d] & mask) == 0ULL) {
                 continue;
             }
-            int32_t r = row + kDirs[d].first;
-            int32_t c = col + kDirs[d].second;
+            int32_t r = row + kDr[d];
+            int32_t c = col + kDc[d];
             while (r >= 0 && r < 8 && c >= 0 && c < 8) {
                 chains[d].bit_indices[chains[d].len++] =
                     static_cast<uint8_t>(bit_of_sq[static_cast<uint32_t>(r * 8 + c)]);
-                r += kDirs[d].first;
-                c += kDirs[d].second;
+                r += kDr[d];
+                c += kDc[d];
             }
         }
 
         const uint32_t size = 1U << nbits;
-        std::array<uint16_t, 128> tmp{};
+        uint16_t tmp[128]{};
         for (uint32_t pat = 0; pat < size; ++pat) {
             uint32_t p_flips = 0;
             uint32_t o_flips = 0;
@@ -471,9 +479,9 @@ constexpr Bmi2LastTable make_bmi2_last_table() noexcept {
     };
 
     for (uint32_t sq = 0; sq < 64U; ++sq) {
-        const auto rays = diag_rays(sq);
-        const uint64_t d1 = rays[0] | rays[1];
-        const uint64_t d2 = rays[2] | rays[3];
+        const DiagRays rays = diag_rays(sq);
+        const uint64_t d1 = rays.r[0] | rays.r[1];
+        const uint64_t d2 = rays.r[2] | rays.r[3];
         const bool inner_box = ((0x0000'3C3C'3C3C'0000ULL & (uint64_t{1} << sq)) != 0ULL);
         if (!inner_box) {
             tbl.diag[sq].mask1 = d1 | d2;

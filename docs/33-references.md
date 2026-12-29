@@ -1,4 +1,4 @@
-# 32 – References
+# 33 – References
 
 [Back to the index](README.md)
 
@@ -228,4 +228,14 @@ Articles, papers and source code on the internet that explain the techniques use
 
 ---
 
-Previous: [31 Glossary](31-glossary.md) · Next: [Index](README.md)
+## 31 Stello 7.0: speed, search, evaluation, GGS, book and matches
+
+| Link | What you find there |
+|---|---|
+| [Edax FM (`edax-fm-reversi`) on GitHub](https://github.com/okuhara/edax-fm-reversi) | Factorization Machine (`4.6`, `42.5 MB` `eval.dat`) Edax fork benchmarked as `engine=edax-fm`. |
+| [Kuroobi on GitHub](https://github.com/t-kubo/kuroobi) | Open-source MIT Rust Othello engine (`0.1.0`, `kuroobi-gtp`) benchmarked as `engine=kuroobi`. |
+| [neural-reversi on GitHub](https://github.com/neural-reversi/neural-reversi) | Open-source GPL-3.0 Rust NNUE Othello engine (`6.4.0`, `cli gtp`) benchmarked as `engine=neural-reversi`. |
+| [Egaroucid 8.0.0 release & benchmarks](https://www.egaroucid.nyanyan.dev/en/technology/benchmarks/8_0_0/) | Hybrid pattern + residual NNUE Egaroucid release (`8.0.0`) benchmarked as `engine=egaroucid8-cpp`. |
+| [Generic Game Server (GGS)](https://skatgame.net/mburo/ggs/) | Michael Buro's online Othello game server supported by `Stello.Ggs` / `Stello.Ggs.App`. |
+
+Previous: [32 Glossary](32-glossary.md) · Next: [Index](README.md)

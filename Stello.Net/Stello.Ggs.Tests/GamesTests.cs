@@ -1,3 +1,4 @@
+using System.Globalization;
 using Stello.Engine;
 using Stello.Ggs.App.ViewModels;
 
@@ -49,7 +50,8 @@ public class GamesTests
         MatchRow first = Assert.Single(games.Rows);
         Assert.Same(first, games.Selected);
         Assert.Equal(("stello vs ant", "8 · unrated · .8", "running", true), (first.Title, first.Info, first.StateText, first.IsRunning));
-        Assert.Equal(("+1.5", true), (first.ValueText, first.IsGood));
+        string sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+        Assert.Equal(($"+1{sep}5", true), (first.ValueText, first.IsGood));
         GameViewModel game = Assert.Single(first.Games);
         Assert.Equal(("stello", "ant", "1800"), (game.Stello.Name, game.Opponent.Name, game.Opponent.Rating));
         Assert.Equal(("02:00", true, false), (game.Opponent.Clock, game.Stello.IsToMove, game.Opponent.IsToMove));
@@ -169,30 +171,32 @@ public class GamesTests
     [Fact]
     public void Evaluations_belong_to_the_player_who_made_the_move()
     {
+        string sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
         // White begins, and Black passes.
         GgsGameView view = View(Player.White, Player.White, "d3/1.25/3.0 c3/-2.5/1.0 e3/2.0 pass f4/-3.5");
         Assert.Equal([Player.White, Player.Black, Player.White, Player.Black, Player.White], Enumerable.Range(0, 5).Select(view.MoverOf));
         var game = new GameViewModel(view, "stello");
-        Assert.Equal(("Eval −3.5", "Eval −2.5"), (game.Stello.Eval, game.Opponent.Eval));
+        Assert.Equal(($"Eval −3{sep}5", $"Eval −2{sep}5"), (game.Stello.Eval, game.Opponent.Eval));
         Assert.Equal(-3.5, game.Value);
         Assert.Equal("d3 c3 e3 pass f4", game.MoveList);
         Assert.StartsWith("Black 2 – 2 White · 5 moves · opponent to move", game.Status);
 
         // Only the opponent sends evaluations: the value is turned to Stello's side.
         game = new GameViewModel(View(Player.White, Player.Black, "d3/2.5 c3 e3"), "stello");
-        Assert.Equal(("", "Eval +2.5", -2.5), (game.Stello.Eval, game.Opponent.Eval, game.Value));
+        Assert.Equal(("", $"Eval +2{sep}5", -2.5), (game.Stello.Eval, game.Opponent.Eval, game.Value));
         Assert.Null(new GameViewModel(View(Player.White, Player.Black, "d3 c3"), "stello").Value);
     }
 
     [Fact]
     public void The_best_move_is_on_the_board_while_Stello_thinks()
     {
+        string sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
         GgsSearchStatus search = new(true, new Move(Square.Parse("d3")), 4.37, ScoreKind.Heuristic, 27, 1000, TimeSpan.FromSeconds(1), 40);
         var game = new GameViewModel(View(Player.Black, Player.Black, "", search), "stello");
         SquareViewModel best = Assert.Single(game.Squares, s => s.BestValue != "");
-        Assert.Equal(("D3", "+4.4", "depth 27", true), (best.Name, best.BestValue, best.BestNote, best.IsLegal));
+        Assert.Equal(("D3", $"+4{sep}4", "depth 27", true), (best.Name, best.BestValue, best.BestNote, best.IsLegal));
         Assert.Equal(["C4", "D3", "E6", "F5"], game.Squares.Where(s => s.IsLegal).Select(s => s.Name).Order());
-        Assert.Equal("Eval +4.4", game.Stello.Eval);
+        Assert.Equal($"Eval +4{sep}4", game.Stello.Eval);
 
         game.Update(View(Player.Black, Player.Black, "", search with { Kind = ScoreKind.Exact, EvalDiscs = 18 }));
         Assert.Equal(("+18", "solved"), (best.BestValue, best.BestNote));
@@ -202,7 +206,7 @@ public class GamesTests
 
         // Nothing found yet: the evaluation of Stello's last move stays.
         game.Update(View(Player.Black, Player.Black, "d3/1.5 c3", new GgsSearchStatus(true, null, 0, ScoreKind.None, 0, 0, TimeSpan.Zero, 40)));
-        Assert.Equal("Eval +1.5", game.Stello.Eval);
+        Assert.Equal($"Eval +1{sep}5", game.Stello.Eval);
         Assert.DoesNotContain(game.Squares, s => s.BestValue != "");
     }
 }

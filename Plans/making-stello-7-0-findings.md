@@ -1393,3 +1393,193 @@ Claude reviewed `e2637a7` and `4bb311f` on the i7-12850HX laptop (no AVX-512), i
 1. **Large pages ON by default:** neutral at single-engine `32 MiB`, **`+2.58 %` NPS** with 8 concurrent `32 MiB` engines (`256 MiB` total TT), and **`−3.5 %` to `−7.9 %`** midgame time (`−0.4 %` to `−1.1 %` FFO `1t`) at `64 MiB–1 GiB`. At `64 MiB` (`mid 1t`), `off` lost `7.6 %` vs `32 MiB` while `on` recovered most of that (`1.974 → 1.895 s`), confirming TLB/address-lookup pressure caused the `64 MiB` drop.
 2. **Default hash size for timed games stays `32 MiB` (`hash-bits=19`):** no larger size met the `2 %` speedup threshold with large pages (every larger size was slower on `midgame-deep d20` with identical `1t` nodes). Hash-size matches skipped.
 3. **Default hash size for solving & analysis stays `32 MiB` (`hash-bits=19`):** on FFO `#40–59`, `1 GiB` saves only `1.07 %` `1t` nodes (`13,444.9M → 13,300.9M`) while losing `1.70 %` NPS (`+0.64 %` slower overall); `64 MiB` is within noise (`−0.20 %` `1t`, `−1.88 %` `8t`, `−0.16 %` `16t`). Explicit larger `--hash-bits` runs automatically benefit from large pages.
+
+---
+
+## Phase 7: Final Matches, Equal-Hash Solver Comparison, & Level `1/5/10` Evaluation Matches
+
+Executed **Phase 7 Part A** on branch `feature/stello-7.0` on a Ryzen 7 7800X3D host (`Windows 11`, Control Panel power plan **`Høj ydeevne`**, `PERFEPP=0%`, `SeLockMemoryPrivilege` enabled). All Stello 7.0 runs used staged `clang-release\stello_engine.dll` (SHA-256 `5164318BB00DCE7929DA932FFB3E3EB0FF996D96C9163C62A083104A2C1ED6BF`, `Large memory pages: yes`, `hb=19` = `32 MiB`, `book=off`, `starts-v6.txt` SHA-256 `0A67360AA392D05D6A2C000EDDFC1BDA53384ED35454D86400C46B8EE10D4C3D`). Earlier matches affected by Windows `Balanceret` screen-off throttling (`#10` tail, `#11–#18`, `#22–#23`) were cleanly rerun at full speed. By owner request, Match `#33` (`neural-reversi 15s 1t`) was dropped and native **Egaroucid `8.0.0`** (`engine=egaroucid8-cpp`) was added across the full 6-clock matrix, equal-hash FFO `#40–59`, and `std-level` `1/5/10`.
+
+### 1. External Engine Provenance & Verified Configurations
+
+| Engine ID | Version / Source | Binary / Eval SHA-256 (prefix) | Hash Config (`32 MiB` / `1 GiB`) | Large Pages |
+|---|---|---|---|---|
+| `stello` (`v70`) | Stello `7.0` (`clang-release`, AVX-512 EVEX 256-bit zero-ZMM) | DLL `5164318BB00D`, eval embedded (`6840E3C0...`) | `hb=19` / `hb=24` (`64 B` buckets) | **yes** |
+| `stello-v6` | Preserved Stello `6.0.0` (`stello_engine_v6.dll`) | DLL `A822E13BE712`, `std-level 1/5` eval `C56FC7CFE6F9` | `hb=19` (`32 MiB`) | no |
+| `egaroucid-cpp` | Egaroucid `7.8.4` (`Egaroucid-main 7.8.2`, Clang `-O3 -march=native -flto -DHAS_AVX512 -DHAS_AMD_PROCESSOR`) | `egaroucid-runner.exe`, `eval.egev2` `0A8ACBCBC230` | `hb=21` (`~48 MiB`) / `hb=26` (`~1.5 GiB`)* | no |
+| `egaroucid8-cpp` | Egaroucid `8.0.0` (`Egaroucid-main`, Clang `-O3 -march=native -flto -DHAS_AVX512 -DHAS_AMD_PROCESSOR`) | `egaroucid8-runner.exe` `11FC9E0115F1`, `eval` `B4744CE60EA7` / `nnue` `B1598631F803` / `mpc` `325E9B8C3B5C` | `hb=20` / `hb=25` (`32 B` entries) | no |
+| `edax` | Edax `4.7` (`edax-reversi-master/bin/wEdax-native.exe`) | Stock `eval.dat` | `hb=21` / `hb=26` | no |
+| `edax-avx` | Edax AVX `4.5.7` (`edax-reversi-AVX-master/bin/wEdax-avx-native.exe`) | Stock AVX `eval.dat` | `hb=21` / `hb=26` | no |
+| `edax-fm` | Edax FM `4.6` (`ARCH=x86-64-v4`, `wEdax-x86-64-v4.exe`) | bin `9A2FC18243F4`, eval `F81461E05B41` (`42,500,724` B) | `hb=21` / `hb=26` | no |
+| `kuroobi` | Kuroobi `0.1.0` (`kuroobi-gtp.exe`, MIT; external `kuroobi_ffo.exe` for FFO) | bin `F069DBA10EB0`, `eval.zst` `589330B0C777`, `endgame.zst` `5F2837CF1B26` | Match: `192 MiB` fixed (`64+128`); FFO: `bits=20` / `25` | no |
+| `neural-reversi` | neural-reversi `6.4.0` (`target/release/cli.exe`, GPL-3.0) | bin `A5C3637A26AD`, embedded `eval` `BFC7E581500B` / `eval_sm` `AF43393D3C0B` | `--hash-size 32` / `1024` | yes (auto) |
+
+*\*Egaroucid `7.8.4` uses 24-byte entries plus two guard entries; power-of-two `hb=21/26` allocate `~48 MiB / ~1.5 GiB` active rather than exact `32 MiB / 1 GiB`.*
+
+### 2. Timed Matches (`38` Matches, `starts-v6.txt`, `book=off`, Standard Elo)
+
+All matches use `587` starts (`1,174` games) except `2000 ms 8t` (`--max-starts 300`, `600` games). `1t` ran `--workers 8` (`kuroobi 1t` `--workers 4`), `8t` ran `--workers 1`. `B` = Stello `7.0` (`v70`).
+
+| # | Opponent (`A`) | Clock / Threads | Games | Score `B` | W / D / L (`B`) | Std Elo (95 % CI) | LOS | Discs/g | Pair-Disc (Elo) | NPS `A / B` | Wall |
+|---:|---|---|---:|---:|---|---:|---:|---:|---|---|---:|
+| 1 | `stello-v6` | `100 ms 1t` | 1,174 | 54.6 % | `+499 =284 −391` | **+32** (`+17..+47`) | 100.0 % | `+0.5 ± 0.2` | 57.7 % (`+54`) | `37.41M / 35.33M` | 5m 55s |
+| 2 | `stello-v6` | `100 ms 8t` | 1,174 | 53.4 % | `+466 =323 −385` | **+24** (`+10..+38`) | 100.0 % | `+0.3 ± 0.1` | 56.1 % (`+43`) | `239.86M / 242.02M` | 43m 03s |
+| 3 | `stello-v6` | `500 ms 1t` | 1,174 | 53.3 % | `+461 =330 −383` | **+23** (`+10..+37`) | 100.0 % | `+0.3 ± 0.1` | 55.6 % (`+39`) | `42.84M / 40.89M` | 27m 01s |
+| 4 | `stello-v6` | `500 ms 8t` | 1,174 | 54.5 % | `+449 =382 −343` | **+31** (`+19..+44`) | 100.0 % | `+0.2 ± 0.1` | 56.6 % (`+46`) | `334.96M / 334.26M` | 3h 15m |
+| 5 | `stello-v6` | `2000 ms 1t` | 1,174 | 53.5 % | `+457 =342 −375` | **+24** (`+12..+37`) | 100.0 % | `+0.2 ± 0.1` | 55.4 % (`+37`) | `49.58M / 47.50M` | 1h 40m |
+| 6 | `stello-v6` | `2000 ms 8t` | 600 | 52.4 % | `+217 =195 −188` | **+17** (`+2..+32`) | 98.4 % | `+0.2 ± 0.1` | 54.0 % (`+28`) | `401.93M / 398.94M` | 6h 08m |
+| 7 | `egaroucid-cpp` (`7.8.4`) | `100 ms 1t` | 1,174 | 83.7 % | `+909 =148 −117` | **+285** (`+262..+309`) | 100.0 % | `+4.8 ± 0.3` | 93.4 % (`+459`) | `11.62M / 33.51M` | 6m 32s |
+| 8 | `egaroucid-cpp` (`7.8.4`) | `100 ms 8t` | 1,174 | 69.4 % | `+688 =254 −232` | **+142** (`+126..+159`) | 100.0 % | `+1.9 ± 0.2` | 80.4 % (`+245`) | `84.26M / 236.42M` | 46m 53s |
+| 9 | `egaroucid-cpp` (`7.8.4`) | `500 ms 1t` | 1,174 | 69.9 % | `+693 =256 −225` | **+147** (`+130..+164`) | 100.0 % | `+2.0 ± 0.2` | 82.0 % (`+264`) | `14.68M / 39.48M` | 28m 38s |
+| 10 | `egaroucid-cpp` (`7.8.4`) | `500 ms 8t` | 1,174 | 58.6 % | `+518 =340 −316` | **+60** (`+47..+74`) | 100.0 % | `+0.7 ± 0.1` | 66.6 % (`+120`) | `105.54M / 329.00M` | 1h 03m* |
+| 11 | `egaroucid-cpp` (`7.8.4`) | `2000 ms 1t` | 1,174 | 59.9 % | `+530 =346 −298` | **+70** (`+56..+83`) | 100.0 % | `+0.8 ± 0.1` | 69.1 % (`+140`) | `17.67M / 47.16M` | 1h 44m |
+| 12 | `egaroucid-cpp` (`7.8.4`) | `2000 ms 8t` | 600 | 59.1 % | `+257 =195 −148` | **+64** (`+45..+83`) | 100.0 % | `+0.7 ± 0.2` | 67.0 % (`+123`) | `121.91M / 401.38M` | 6h 26m |
+| 33a | `egaroucid8-cpp` (`8.0.0`) | `100 ms 1t` | 1,174 | 72.0 % | `+747 =197 −230` | **+164** (`+146..+183`) | 100.0 % | `+2.5 ± 0.2` | 81.7 % (`+260`) | `13.49M / 31.93M` | 6m 37s |
+| 33b | `egaroucid8-cpp` (`8.0.0`) | `100 ms 8t` | 1,174 | 46.6 % | `+397 =299 −478` | **−24** (`−39..−9`) | 0.1 % | `−0.4 ± 0.2` | 44.2 % (`−40`) | `116.59M / 232.33M` | 46m 08s |
+| 33c | `egaroucid8-cpp` (`8.0.0`) | `500 ms 1t` | 1,174 | 55.7 % | `+514 =280 −380` | **+40** (`+24..+56`) | 100.0 % | `+0.4 ± 0.2` | 58.1 % (`+57`) | `16.53M / 39.54M` | 28m 39s |
+| 33d | `egaroucid8-cpp` (`8.0.0`) | `500 ms 8t` | 1,174 | 39.8 % | `+281 =372 −521` | **−72** (`−84..−60`) | 0.0 % | `−0.8 ± 0.1` | 28.6 % (`−159`) | `153.01M / 330.06M` | 3h 20m |
+| 33e | `egaroucid8-cpp` (`8.0.0`) | `2000 ms 1t` | 1,174 | 41.2 % | `+304 =360 −510` | **−62** (`−74..−49`) | 0.0 % | `−0.7 ± 0.1` | 33.5 % (`−119`) | `18.02M / 45.69M` | 1h 43m |
+| 33f | `egaroucid8-cpp` (`8.0.0`) | `2000 ms 8t` | 600 | 39.8 % | `+134 =210 −256` | **−72** (`−87..−57`) | 0.0 % | `−0.8 ± 0.2` | 26.3 % (`−179`) | `217.67M / 396.53M` | 6h 08m |
+| 13 | `edax-avx` (`4.5.7`) | `100 ms 1t` | 1,174 | 55.5 % | `+519 =264 −391` | **+38** (`+22..+54`) | 100.0 % | `+0.6 ± 0.2` | 59.8 % (`+69`) | `40.76M / 33.77M` | 6m 10s |
+| 14 | `edax-avx` (`4.5.7`) | `100 ms 8t` | 1,174 | 52.8 % | `+474 =291 −409` | **+19** (`+5..+34`) | 99.5 % | `+0.4 ± 0.2` | 55.2 % (`+36`) | `239.43M / 244.72M` | 44m 48s |
+| 15 | `edax-avx` (`4.5.7`) | `500 ms 1t` | 1,174 | 53.6 % | `+469 =320 −385` | **+25** (`+11..+39`) | 100.0 % | `+0.3 ± 0.2` | 57.5 % (`+52`) | `44.30M / 40.29M` | 27m 52s |
+| 16 | `edax-avx` (`4.5.7`) | `500 ms 8t` | 1,174 | 50.3 % | `+408 =365 −401` | **+2** (`−11..+15`) | 62.6 % | `+0.1 ± 0.1` | 53.0 % (`+21`) | `315.19M / 331.84M` | 3h 10m |
+| 17 | `edax-avx` (`4.5.7`) | `2000 ms 1t` | 1,174 | 51.6 % | `+440 =332 −402` | **+11** (`−2..+24`) | 95.4 % | `+0.2 ± 0.1` | 53.7 % (`+26`) | `47.45M / 46.36M` | 1h 43m |
+| 18 | `edax-avx` (`4.5.7`) | `2000 ms 8t` | 600 | 51.2 % | `+201 =212 −187` | **+8** (`−7..+23`) | 85.3 % | `+0.1 ± 0.1` | 52.7 % (`+19`) | `376.70M / 396.75M` | 6h 20m |
+| 19 | `edax-fm` (`4.6`) | `100 ms 1t` | 1,174 | 47.7 % | `+432 =255 −487` | **−16** (`−32..−1`) | 2.1 % | `−0.3 ± 0.2` | 47.0 % (`−21`) | `23.65M / 33.48M` | 6m 14s |
+| 20 | `edax-fm` (`4.6`) | `100 ms 8t` | 1,174 | 48.1 % | `+411 =307 −456` | **−13** (`−27..0`) | 2.7 % | `−0.2 ± 0.2` | 45.7 % (`−30`) | `133.96M / 241.46M` | 45m 16s |
+| 21 | `edax-fm` (`4.6`) | `500 ms 1t` | 1,174 | 47.3 % | `+393 =325 −456` | **−19** (`−32..−6`) | 0.3 % | `−0.2 ± 0.2` | 46.7 % (`−23`) | `26.01M / 40.19M` | 28m 04s |
+| 22 | `edax-fm` (`4.6`) | `500 ms 8t` | 1,174 | 46.3 % | `+365 =358 −451` | **−25** (`−38..−13`) | 0.0 % | `−0.3 ± 0.1` | 43.6 % (`−45`) | `181.74M / 334.56M` | 3h 21m |
+| 23 | `edax-fm` (`4.6`) | `2000 ms 1t` | 1,174 | 44.4 % | `+331 =380 −463` | **−39** (`−51..−27`) | 0.0 % | `−0.4 ± 0.1` | 39.0 % (`−78`) | `28.32M / 46.57M` | 1h 45m |
+| 24 | `edax-fm` (`4.6`) | `2000 ms 8t` | 600 | 45.8 % | `+177 =196 −227` | **−29** (`−44..−14`) | 0.0 % | `−0.3 ± 0.1` | 43.3 % (`−47`) | `223.84M / 403.12M` | 6h 24m |
+| 25 | `kuroobi` (`0.1.0`, `se=18`) | `100 ms 1t` | 1,174 | 35.1 % | `+290 =245 −639` | **−106** (`−123..−90`) | 0.0 % | `−1.5 ± 0.2` | 26.1 % (`−181`) | `— / 34.28M` | 10m 07s |
+| 26 | `kuroobi` (`0.1.0`, `se=22`) | `100 ms 8t` | 1,174 | 37.0 % | `+274 =321 −579` | **−92** (`−107..−78`) | 0.0 % | `−1.1 ± 0.2` | 28.3 % (`−162`) | `— / 242.06M` | 34m 14s |
+| 27 | `kuroobi` (`0.1.0`, `se=24`) | `500 ms 1t` | 1,174 | 39.0 % | `+292 =331 −551` | **−78** (`−92..−64`) | 0.0 % | `−1.0 ± 0.1` | 31.3 % (`−136`) | `— / 43.67M` | 43m 12s |
+| 28 | `kuroobi` (`0.1.0`, `se=26`) | `500 ms 8t` | 1,174 | 42.2 % | `+321 =349 −504` | **−55** (`−67..−42`) | 0.0 % | `−0.6 ± 0.1` | 34.2 % (`−113`) | `— / 333.41M` | 35m 43s* |
+| 29 | `kuroobi` (`0.1.0`, `se=26`) | `2000 ms 1t` | 1,174 | 43.2 % | `+310 =394 −470` | **−48** (`−60..−35`) | 0.0 % | `−0.6 ± 0.1` | 34.5 % (`−111`) | `— / 49.70M` | 2h 25m |
+| 30 | `kuroobi` (`0.1.0`, `se=26`) | `2000 ms 8t` | 600 | 48.7 % | `+192 =200 −208` | **−9** (`−25..+6`) | 12.3 % | `−0.1 ± 0.2` | 45.3 % (`−33`) | `— / 403.45M` | 3h 59m |
+| 31 | `neural-reversi` (`6.4.0`) | `2000 ms 1t` | 1,174 | 38.9 % | `+277 =359 −538` | **−79** (`−91..−66`) | 0.0 % | `−0.8 ± 0.1` | 29.6 % (`−151`) | `— / 43.59M` | 1h 40m |
+| 32 | `neural-reversi` (`6.4.0`) | `2000 ms 8t` | 600 | 41.4 % | `+150 =197 −253` | **−60** (`−75..−45`) | 0.0 % | `−0.6 ± 0.1` | 32.8 % (`−124`) | `— / 395.30M` | 2h 41m* |
+
+*\*Resumed final segment wall time shown.*
+- **First-`300`-start `2000 ms 8t` comparison vs Stello `6.0`:** On the identical first `300` starts (`600` games) of `starts-v6.txt`, Stello `6.0` scored `49.7 %` (`+198 =200 −202`, `−2` Elo; Pair-Disc `48.3 %`, `−12`) vs `edax-avx` and `60.7 %` (`+270 =188 −142`, `+75` Elo; Pair-Disc `70.3 %`, `+150`) vs `egaroucid-cpp` (`7.8.4`). Stello `7.0` scored `51.2 %` (`+8` Elo, `+10` vs 6.0) vs `edax-avx` and `59.1 %` (`+64` Elo) vs `7.8.4`, while beating `stello-v6` directly by **`+17` to `+32` Elo** across all six clocks (`98.4 %–100.0 %` LOS).
+- **Note on Egaroucid `7.8.4` vs `8.0.0`:** Differences between `#7–#12` and `#33a–#33f` are **indirect** comparisons through Stello `7.0`, not a direct `8.0.0` vs `7.8.4` match. Egaroucid `8.0.0` substantially closed the gap at every clock and led `v70` at `100 ms 8t` (`−24`), `500 ms 8t` (`−72`), `2000 ms 1t` (`−62`), and `2000 ms 8t` (`−72`).
+
+### 3. Final Stello `7.0` FFO `#40–59` (`#34`)
+
+All scores and moves `100 %` exact (`Large memory pages: yes`, `Plans/benchmark-results/ffo_p7/stello_*`). Whole-pass times (range of `3` passes for `#40–49`; single pass for `#50–59`):
+
+| Hash (`hb`) | Threads | `#40–49` (`3` passes) | `#50–59` (`1` pass) | Total `#40–59` |
+|---|---:|---|---|---|
+| `32 MiB` (`19`) | `1t` | `7.59–7.73 s` (`553.6M`) | `190.31 s` (`12.891B`) | **`197.90–198.04 s`** |
+| `32 MiB` (`19`) | `8t` | `1.41–1.43 s` (`638–658M`) | `28.38 s` (`13.833B`) | **`29.79–29.81 s`** |
+| `32 MiB` (`19`) | `16t` | `1.18–1.23 s` (`650–651M`) | `24.66 s` (`15.299B`) | **`25.84–25.89 s`** |
+| `1 GiB` (`24`) | `1t` | `7.63–7.65 s` (`553.6M`) | `192.30 s` (`12.747B`) | **`199.93–199.95 s`** |
+| `1 GiB` (`24`) | `8t` | `1.44–1.48 s` (`634–645M`) | `29.77 s` (`13.987B`) | **`31.21–31.25 s`** |
+| `1 GiB` (`24`) | `16t` | `1.27–1.30 s` (`693–702M`) | `25.00 s` (`15.432B`) | **`26.27–26.30 s`** |
+
+### Equal-hash solver comparison
+
+Whole-pass FFO `#40–59` totals (`pass 1` of `#40–49` + `pass 1` of `#50–59`; `neural-reversi` solves all 20 positions in one invocation). Every score and move checked against `ffo-40-59.txt` (`0` wrong scores across all 48 runs). Engines count nodes differently, so compare **seconds** first.
+
+| Engine | Hash | Threads | Time (s) | Nodes | NPS | Speedup vs `1t` | Ratio vs Edax `4.7` | Large Pages |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `neural-reversi 6.4.0` | `32 MiB` | `1t` | **119.48** | 12.299B | 102.94M | 1.00× | 2.33× | yes (auto) |
+| `neural-reversi 6.4.0` | `32 MiB` | `8t` | **16.51** | 12.198B | 738.75M | 7.24× | 2.51× | yes (auto) |
+| `neural-reversi 6.4.0` | `32 MiB` | `16t` | **12.67** | 12.611B | 995.18M | 9.43× | 2.46× | yes (auto) |
+| `neural-reversi 6.4.0` | `1 GiB` | `1t` | **116.95** | 11.734B | 100.33M | 1.00× | 2.54× | yes (auto) |
+| `neural-reversi 6.4.0` | `1 GiB` | `8t` | **15.72** | 11.142B | 708.66M | 7.44× | 2.89× | yes (auto) |
+| `neural-reversi 6.4.0` | `1 GiB` | `16t` | **12.36** | 11.645B | 942.11M | 9.46× | 2.72× | yes (auto) |
+| `kuroobi 0.1.0` | `32 MiB` (`bits=20`) | `1t` | 124.28 | 11.140B | 89.64M | 1.00× | 2.24× | no |
+| `kuroobi 0.1.0` | `32 MiB` (`bits=20`) | `8t` | 17.74 | 11.713B | 660.13M | 7.00× | 2.33× | no |
+| `kuroobi 0.1.0` | `32 MiB` (`bits=20`) | `16t` | 15.15 | 12.384B | 817.47M | 8.20× | 2.05× | no |
+| `kuroobi 0.1.0` | `1 GiB` (`bits=25`) | `1t` | 119.53 | 10.247B | 85.73M | 1.00× | 2.49× | no |
+| `kuroobi 0.1.0` | `1 GiB` (`bits=25`) | `8t` | 18.21 | 10.801B | 593.08M | 6.56× | 2.49× | no |
+| `kuroobi 0.1.0` | `1 GiB` (`bits=25`) | `16t` | 14.94 | 11.253B | 753.16M | 8.00× | 2.25× | no |
+| `stello 7.0` | `32 MiB` (`hb=19`) | `1t` | 197.90 | 13.445B | 67.94M | 1.00× | 1.41× | yes |
+| `stello 7.0` | `32 MiB` (`hb=19`) | `8t` | 29.81 | 14.473B | 485.51M | 6.64× | 1.39× | yes |
+| `stello 7.0` | `32 MiB` (`hb=19`) | `16t` | 25.89 | 15.950B | 616.07M | 7.64× | 1.20× | yes |
+| `stello 7.0` | `1 GiB` (`hb=24`) | `1t` | 199.95 | 13.301B | 66.52M | 1.00× | 1.49× | yes |
+| `stello 7.0` | `1 GiB` (`hb=24`) | `8t` | 31.25 | 14.628B | 468.09M | 6.40× | 1.45× | yes |
+| `stello 7.0` | `1 GiB` (`hb=24`) | `16t` | 26.30 | 16.125B | 613.11M | 7.60× | 1.28× | yes |
+| `egaroucid 8.0.0` | `32 MiB` (`hb=20`) | `1t` | 231.47 | 15.103B | 65.25M | 1.00× | 1.20× | no |
+| `egaroucid 8.0.0` | `32 MiB` (`hb=20`) | `8t` | 35.83 | 16.706B | 466.26M | 6.46× | 1.15× | no |
+| `egaroucid 8.0.0` | `32 MiB` (`hb=20`) | `16t` | 27.35 | 17.400B | 636.18M | 8.46× | 1.14× | no |
+| `egaroucid 8.0.0` | `1 GiB` (`hb=25`) | `1t` | 220.54 | 13.425B | 60.87M | 1.00× | 1.35× | no |
+| `egaroucid 8.0.0` | `1 GiB` (`hb=25`) | `8t` | 32.93 | 13.929B | 423.00M | 6.70× | 1.38× | no |
+| `egaroucid 8.0.0` | `1 GiB` (`hb=25`) | `16t` | 25.88 | 14.780B | 571.11M | 8.52× | 1.30× | no |
+| `edax-avx 4.5.7` | `32 MiB` (`hb=21`) | `1t` | 261.37 | 24.571B | 94.01M | 1.00× | 1.06× | no |
+| `edax-avx 4.5.7` | `32 MiB` (`hb=21`) | `8t` | 38.59 | 25.639B | 664.40M | 6.77× | 1.07× | no |
+| `edax-avx 4.5.7` | `32 MiB` (`hb=21`) | `16t` | 27.60 | 26.069B | 944.53M | 9.47× | 1.13× | no |
+| `edax-avx 4.5.7` | `1 GiB` (`hb=26`) | `1t` | 285.88 | 24.570B | 85.95M | 1.00× | 1.04× | no |
+| `edax-avx 4.5.7` | `1 GiB` (`hb=26`) | `8t` | 42.30 | 25.540B | 603.78M | 6.76× | 1.07× | no |
+| `edax-avx 4.5.7` | `1 GiB` (`hb=26`) | `16t` | 30.74 | 26.453B | 860.53M | 9.30× | 1.09× | no |
+| `edax 4.7` | `32 MiB` (`hb=21`) | `1t` | 278.24 | 25.026B | 89.94M | 1.00× | 1.00× | no |
+| `edax 4.7` | `32 MiB` (`hb=21`) | `8t` | 41.37 | 26.285B | 635.37M | 6.73× | 1.00× | no |
+| `edax 4.7` | `32 MiB` (`hb=21`) | `16t` | 31.13 | 27.349B | 878.53M | 8.94× | 1.00× | no |
+| `edax 4.7` | `1 GiB` (`hb=26`) | `1t` | 297.38 | 25.034B | 84.18M | 1.00× | 1.00× | no |
+| `edax 4.7` | `1 GiB` (`hb=26`) | `8t` | 45.37 | 26.197B | 577.42M | 6.55× | 1.00× | no |
+| `edax 4.7` | `1 GiB` (`hb=26`) | `16t` | 33.64 | 26.925B | 800.39M | 8.84× | 1.00× | no |
+| `egaroucid 7.8.4` | `~48 MiB` (`hb=21`)* | `1t` | 325.46 | 16.056B | 49.33M | 1.00× | 0.85× | no |
+| `egaroucid 7.8.4` | `~48 MiB` (`hb=21`)* | `8t` | 58.30 | 18.386B | 315.37M | 5.58× | 0.71× | no |
+| `egaroucid 7.8.4` | `~48 MiB` (`hb=21`)* | `16t` | 46.24 | 21.375B | 462.26M | 7.04× | 0.67× | no |
+| `egaroucid 7.8.4` | `~1.5 GiB` (`hb=26`)* | `1t` | 247.71 | 11.860B | 47.88M | 1.00× | 1.20× | no |
+| `egaroucid 7.8.4` | `~1.5 GiB` (`hb=26`)* | `8t` | 42.04 | 12.497B | 297.25M | 5.89× | 1.08× | no |
+| `egaroucid 7.8.4` | `~1.5 GiB` (`hb=26`)* | `16t` | 31.59 | 13.241B | 419.16M | 7.84× | 1.06× | no |
+| `edax-fm 4.6` | `32 MiB` (`hb=21`) | `1t` | 401.86 | 32.250B | 80.25M | 1.00× | 0.69× | no |
+| `edax-fm 4.6` | `32 MiB` (`hb=21`) | `8t` | 48.78 | 27.284B | 559.32M | 8.24× | 0.85× | no |
+| `edax-fm 4.6` | `32 MiB` (`hb=21`) | `16t` | 39.14 | 27.865B | 711.93M | 10.27× | 0.80× | no |
+| `edax-fm 4.6` | `1 GiB` (`hb=26`) | `1t` | 495.42 | 31.654B | 63.89M | 1.00× | 0.60× | no |
+| `edax-fm 4.6` | `1 GiB` (`hb=26`) | `8t` | 61.48 | 26.509B | 431.18M | 8.06× | 0.74× | no |
+| `edax-fm 4.6` | `1 GiB` (`hb=26`) | `16t` | 46.11 | 27.001B | 585.57M | 10.74× | 0.73× | no |
+
+### 4. Level `1 / 5 / 10` (`std-level`) Evaluation Matches (`18` Matches, `1,174` Games Each)
+
+Non-selective fixed-depth midgame with equal exact-solve thresholds (`2`, `10`, `20` empties; `neural-reversi` cannot turn off selective search). Default `egaroucid8-cpp` builds use the `±6` disc lazy-leaf shortcut even at `100 %` MPC-off, labeled **"MPC-off, lazy leaves"**.
+
+| Opponent (`A`) | Level | Score `B` (`v70`) | W / D / L (`B`) | Std Elo (95 % CI) | Discs/g | Pair-Disc W/D/L (`%`) | Pair-Disc Elo | Wall |
+|---|---:|---:|---|---:|---:|---|---:|---:|
+| `stello-v6` | `L1` | 50.8 % | `+579 =35 −560` | **+6** (`−10..+22`) | `+0.1 ± 1.0` | `+220 =154 −213` (50.6 %) | **+4** | 0m 00s |
+| `stello-v6` | `L5` | 50.0 % | `+553 =67 −554` | **0** (`−16..+15`) | `+0.2 ± 0.7` | `+219 =165 −203` (51.4 %) | **+9** | 0m 01s |
+| `stello-v6` | `L10` | 49.9 % | `+509 =154 −511` | **−1** (`−14..+13`) | `−0.1 ± 0.3` | `+193 =203 −191` (50.2 %) | **+1** | 2m 13s |
+| `egaroucid-cpp` (`7.8.4`) | `L1` | 62.1 % | `+718 =21 −435` | **+85** (`+66..+106`) | `+6.5 ± 1.3` | `+385 =15 −187` (66.9 %) | **+122** | 0m 03s |
+| `egaroucid-cpp` (`7.8.4`) | `L5` | 59.4 % | `+662 =70 −442` | **+66** (`+47..+85`) | `+3.0 ± 0.8` | `+353 =23 −211` (62.1 %) | **+86** | 0m 04s |
+| `egaroucid-cpp` (`7.8.4`) | `L10` | 55.7 % | `+580 =148 −446` | **+40** (`+23..+57`) | `+1.1 ± 0.4` | `+314 =62 −211` (58.8 %) | **+62** | 2m 26s |
+| `egaroucid8-cpp` (`8.0.0`, MPC-off, lazy leaves) | `L1` | 45.0 % | `+514 =28 −632` | **−35** (`−55..−16`) | `−3.1 ± 1.4` | `+236 =13 −338` (41.3 %) | **−61** | 0m 03s |
+| `egaroucid8-cpp` (`8.0.0`, MPC-off, lazy leaves) | `L5` | 36.1 % | `+387 =73 −714` | **−99** (`−119..−80`) | `−5.4 ± 0.8` | `+159 =19 −409` (28.7 %) | **−158** | 0m 03s |
+| `egaroucid8-cpp` (`8.0.0`, MPC-off, lazy leaves) | `L10` | 38.5 % | `+380 =143 −651` | **−82** (`−100..−64`) | `−2.1 ± 0.4` | `+164 =50 −373` (32.2 %) | **−129** | 2m 16s |
+| `edax-avx` (`4.5.7`) | `L1` | 65.8 % | `+756 =34 −384` | **+114** (`+94..+135`) | `+10.0 ± 1.4` | `+421 =15 −151` (73.0 %) | **+173** | 0m 03s |
+| `edax-avx` (`4.5.7`) | `L5` | 64.4 % | `+726 =60 −388` | **+103** (`+83..+123`) | `+5.8 ± 0.9` | `+400 =21 −166` (69.9 %) | **+147** | 0m 04s |
+| `edax-avx` (`4.5.7`) | `L10` | 59.7 % | `+628 =145 −401` | **+68** (`+50..+86`) | `+1.6 ± 0.4` | `+356 =48 −183` (64.7 %) | **+106** | 4m 34s |
+| `edax-fm` (`4.6`) | `L1` | 48.8 % | `+556 =34 −584` | **−8** (`−29..+12`) | `−0.2 ± 1.4` | `+286 =11 −290` (49.7 %) | **−2** | 0m 02s |
+| `edax-fm` (`4.6`) | `L5` | 44.8 % | `+495 =63 −616` | **−36** (`−55..−17`) | `−2.1 ± 0.8` | `+234 =20 −333` (41.6 %) | **−59** | 0m 05s |
+| `edax-fm` (`4.6`) | `L10` | 41.4 % | `+402 =167 −605` | **−61** (`−79..−42`) | `−1.5 ± 0.4` | `+191 =51 −345` (36.9 %) | **−93** | 8m 07s |
+| `kuroobi` (`0.1.0`) | `L1` | 17.5 % | `+188 =34 −952` | **−270** (`−297..−245`) | `−20.3 ± 1.2` | `+49 =10 −528` (9.2 %) | **−398** | 0m 12s |
+| `kuroobi` (`0.1.0`) | `L5` | 20.8 % | `+217 =55 −902` | **−232** (`−256..−209`) | `−10.6 ± 0.7` | `+58 =8 −521` (10.6 %) | **−371** | 0m 14s |
+| `kuroobi` (`0.1.0`) | `L10` | 26.6 % | `+245 =134 −795` | **−177** (`−196..−158`) | `−4.0 ± 0.3` | `+66 =44 −477` (15.0 %) | **−301** | 4m 27s |
+
+### 5. Version `7.0.0` (`70000`) Verification & Exact Artifact Sizes (Part B)
+
+- **Linux clang 21 / libstdc++ 15 build fixes:** Added `<cstddef>` to [bits.hpp](../Stello.Cpp/src/endgame/bits.hpp) and converted `bmi2_last_detail` tables/locals in [bits_avx2.hpp](../Stello.Cpp/src/endgame/bits_avx2.hpp) from `std::array` to plain C arrays (`DiagRays`, `Bmi2LastTable`).
+- **Version bump:** `7.0.0` (`70000`, `kAbiVersion = 3` unchanged) across `CMakeLists.txt`, `version.hpp`, `ffi_tests.cpp`, `test_main.cpp`, `engine.test.mjs`, `AboutInfo.cs` (`10,010 opening positions`), `NativeEngineTests.cs`, and `ViewModelTests.cs`.
+- **All `5/5` C++ presets** (`clang-release`, `clang-native`, `msvc-release`, `msvc-native`, `clang-sanitized`): **`0` warnings, `5/5` CTest targets passed** each (including `stello_isa_checker` and `stello_isa_containment`). `stello-cpp.exe version` → **`stello-cpp 7.0.0 (70000)`**.
+- **Zero-ZMM audit (`llvm-objdump -d`):** **`zmm = 0`** on `windows-ffi/stello_engine.dll`, `clang-release/stello_engine.dll`, and `clang-native/stello_engine.dll`.
+- **`.NET` Release build (`-warnaserror -p:NuGetAudit=false -p:StelloWasmThreads=required`):** **`0` warnings, `0` errors** *(without `-p:NuGetAudit=false`, only pre-existing transitive `NU1903` on `Microsoft.Extensions.Validation 10.0.12` failed)*.
+- **All `4` `.NET` test suites + WASM + Book:**
+  - `Stello.Engine.Tests`: **`566/566`** passed
+  - `Stello.Net.Tests`: **`131/131`** passed *(incl. desktop stop test)*
+  - `Egaroucid.Engine.Tests`: **`177`** passed / `0` failed / `8` optional skipped
+  - `Stello.Ggs.Tests`: **`339/339`** passed *(after pulling `d63cd2e` and making `EvalPlotTests.cs` / `GamesTests.cs` use `CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator` for non-US locales)*
+  - WASM Node (`engine.test.mjs`, `engine-mt.test.mjs`): **`20/20`** passed
+  - `Stello.BookTool verify`: **`10,010` positions, `16,944` moves, `9,984/9,984` deviations (`0` missing)**, exit `0`
+- **Exact `7.0.0` artifact sizes (`node` `zlib`, gzip-9 / brotli-11):**
+  - `clang-release/stello_engine.dll`: `10,039,808` B raw | `9,535,050` B gz9 | `9,415,373` B br11 | SHA-256 `099A43DCE9A84076D4BD56A2471AA1213D2D3ACC70464D9646E52DB0767CF1D1`
+  - `windows-ffi/stello_engine.dll`: `10,039,808` B raw | `9,535,050` B gz9 | `9,415,305` B br11 | SHA-256 `0266512497732A25E2479BBFFF6393DB3B6CB9E7408D2CB3AE0849F2AE18DBC1`
+  - `Stello.Net/Book/stello-eval.bin`: `9,154,938` B raw | `9,141,814` B gz9 | `9,143,930` B br11 | SHA-256 `6840E3C0EFD96715165074BE6709C2A7BBF2CDA6AAFE841F1E1D8256396DB3AE`
+  - `Stello.Net/Book/opening-book.bin`: `234,645` B raw | `88,793` B gz9 | `74,338` B br11 | SHA-256 `1580DF8B5B5487938868122B34B8667316ECAE7B25E7DC979821033C6A88B728`
+  - `wwwroot/engine/stello_wasm.js`: `10,543` B raw | `2,757` B gz9 | `2,459` B br11
+  - `wwwroot/engine/stello_wasm_bg.wasm`: `9,532,175` B raw | `9,260,697` B gz9 | `9,236,780` B br11
+  - `wwwroot/engine-mt/stello_wasm.js`: `10,543` B raw | `2,757` B gz9 | `2,459` B br11
+  - `wwwroot/engine-mt/stello_wasm_bg.wasm`: `9,567,554` B raw | `9,275,060` B gz9 | `9,247,475` B br11
+- **Pending user checks before Part D release:** Windows `StelloGGS.exe` live bot check (`8`, `s8`, `8k`, `s8r20`) + i7-12850HX non-AVX-512 check, and explicit release approval.
+- **Pulled `origin/feature/stello-7.0` (`8bd4452..d63cd2e`, 2026-12-29):** Cleanly merged `16` Stello GGS commits (tournaments, players/saved opponents, challenge window & decline formulas, adjourn/resign/resume, chat, results & rating/evaluation graphs, dark sidebar UI, game page with match list, console filter/search/copy/save/commands) and `2` Stello 8.0/9.0 planning commits.

@@ -1930,7 +1930,7 @@ internal static class GenerateA1Command
 
     private static string? FindEgaroucidResources()
     {
-        string p = Path.Combine(TrainerProgram.RepositoryFolder(), "Egaroucid-main", "bin", "resources");
+        string p = Path.Combine(TrainerProgram.RepositoryFolder(), "Egaroucid-main 7.8.2", "bin", "resources");
         return Directory.Exists(p) ? p : null;
     }
 
@@ -1955,7 +1955,7 @@ internal static class GenerateA1Command
             _proc.StandardInput.WriteLine(string.Create(CultureInfo.InvariantCulture, $"init 1 {hashBits} {resDir}"));
             _proc.StandardInput.Flush();
             string? ready = _proc.StandardOutput.ReadLine();
-            if (ready?.Trim() != "ready")
+            if (ready is null || !ready.Trim().StartsWith("ready", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"egaroucid-runner init failed: {ready}");
             }

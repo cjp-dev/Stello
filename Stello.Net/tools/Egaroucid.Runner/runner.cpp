@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Persistent subprocess runner for native C++ Egaroucid (Egaroucid-main/src/engine,
-// (c) Takuto Yamana, GPL-3.0-or-later) used by Stello.Benchmark (engine=egaroucid-cpp).
+// Persistent subprocess runner for native C++ Egaroucid (7.8.4 in Egaroucid-main 7.8.2 or 8.0.0 in
+// Egaroucid-main, (c) Takuto Yamana, GPL-3.0-or-later) used by Stello.Benchmark (engine=egaroucid-cpp /
+// engine=egaroucid8-cpp).
 
 #include <algorithm>
 #include <chrono>
@@ -73,6 +74,7 @@ int main() {
 
     bool initialized = false;
     bool use_mt = false;
+    int worker_count = 0;
 
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -104,6 +106,7 @@ int main() {
 
             if (!initialized) {
                 const int workers = std::max(0, threads - 1);
+                worker_count = workers;
                 thread_pool.resize(workers);
                 use_mt = (threads > 1);
 
@@ -136,13 +139,33 @@ int main() {
                 }
                 initialized = true;
             }
-            std::cout << "ready\n" << std::flush;
+            int nnue_enabled = 0;
+            int lazy_threshold = 0;
+#ifdef EGAROUCID_NNUE
+            nnue_enabled = 1;
+#ifdef EGAROUCID_NNUE_LAZY
+            lazy_threshold = EGAROUCID_NNUE_LAZY;
+#endif
+#endif
+            std::cout << "ready engine=" << EGAROUCID_ENGINE_VERSION
+                      << " mpc100=" << MPC_100_LEVEL
+                      << " nnue=" << nnue_enabled
+                      << " lazy=" << lazy_threshold
+                      << '\n' << std::flush;
         } else if (cmd == "clear") {
             if (!initialized) {
                 std::cerr << "[ERROR] not initialized" << std::endl;
                 return 1;
             }
             transposition_table.init();
+            for (auto &row : lttable) {
+                for (auto &entry : row) {
+                    entry = LocalTTEntry{};
+                }
+            }
+            if (worker_count > 0) {
+                thread_pool.resize(worker_count);
+            }
             std::cout << "ok\n" << std::flush;
         } else if (cmd == "go") {
             if (!initialized) {
@@ -179,6 +202,11 @@ int main() {
                 int depth = 10;
                 int mpc_idx = MPC_100_LEVEL;
                 iss >> depth >> mpc_idx;
+                if (mpc_idx < 0 || mpc_idx >= N_SELECTIVITY_LEVEL) {
+                    std::cerr << "[ERROR] invalid selectivity index " << mpc_idx
+                              << " (expected 0.." << (N_SELECTIVITY_LEVEL - 1) << ")" << std::endl;
+                    return 1;
+                }
                 res = tree_search_legal(b, -SCORE_MAX, SCORE_MAX, depth, static_cast<uint_fast8_t>(mpc_idx), false, b.get_legal(), use_mt, TIME_LIMIT_INF, THREAD_ID_NONE, &searching);
             } else if (mode == "solve") {
                 res = ai(b, MAX_LEVEL, false, 0, use_mt, false);
@@ -191,7 +219,9 @@ int main() {
 
             uint64_t legal = b.get_legal();
             if (legal != 0ULL && (!is_valid_policy(res.policy) || (legal & (1ULL << res.policy)) == 0ULL)) {
-                res.policy = static_cast<int_fast8_t>(first_bit(&legal));
+                std::cerr << "[ERROR] illegal engine policy " << static_cast<int>(res.policy)
+                          << " for board " << std::hex << own << " " << opp << std::dec << std::endl;
+                return 1;
             }
 
             const uint64_t total_nodes = res.nodes + res.clog_nodes;

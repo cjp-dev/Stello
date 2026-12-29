@@ -40,9 +40,9 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
     public static BenchSearcher Create(Options options, SearchLimits limits, string limitText)
     {
         string engine = options.Text("engine") ?? "stello";
-        if (engine is not ("stello" or "stello-v3" or "stello-v4" or "stello-v5" or "stello-v6" or "edax" or "edax-avx" or "egaroucid-cpp") && options.Text("threads") is not null)
+        if (engine is not ("stello" or "stello-v3" or "stello-v4" or "stello-v5" or "stello-v6" or "edax" or "edax-avx" or "edax-fm" or "egaroucid-cpp" or "egaroucid8-cpp") && options.Text("threads") is not null)
         {
-            throw new ArgumentException("--threads is only for --engine stello, stello-v6, stello-v5, stello-v4, stello-v3, edax, edax-avx or egaroucid-cpp.");
+            throw new ArgumentException("--threads is only for --engine stello, stello-v6, stello-v5, stello-v4, stello-v3, edax, edax-avx, edax-fm, egaroucid-cpp or egaroucid8-cpp.");
         }
 
         switch (engine)
@@ -50,7 +50,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
             case "stello":
                 if (options.Text("mpc") is not null || options.Text("level") is not null)
                 {
-                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid or egaroucid-cpp.");
+                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid, egaroucid-cpp or egaroucid8-cpp.");
                 }
 
                 int bits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
@@ -105,13 +105,19 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
 
             case "edax":
             case "edax-avx":
+            case "edax-fm":
                 if (options.Text("mpc") is not null || options.Text("level") is not null || options.Text("eval") is not null
                     || options.Text("side") is not null || options.Text("selective") is not null || options.Text("probcut-pct") is not null)
                 {
                     throw new ArgumentException($"--mpc, --level, --eval, --side, --selective and --probcut-pct are not supported by --engine {engine}.");
                 }
 
-                EdaxVariant edaxVariant = engine == "edax-avx" ? EdaxVariant.Avx : EdaxVariant.Standard;
+                EdaxVariant edaxVariant = engine switch
+                {
+                    "edax-avx" => EdaxVariant.Avx,
+                    "edax-fm" => EdaxVariant.Fm,
+                    _ => EdaxVariant.Standard,
+                };
                 int edaxBits = options.Number("hash-bits", EdaxMatchPlayer.DefaultHashBits, 10, 26);
                 int edaxThreads = options.Number("threads", 1, 1, SearchLimits.MaxThreads);
                 if (edaxThreads > 1)
@@ -128,13 +134,18 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                 }, edax);
 
             case "egaroucid-cpp":
+            case "egaroucid8-cpp":
+            {
+                bool isV80 = engine == "egaroucid8-cpp";
+                EgaroucidCppVersion version = isV80 ? EgaroucidCppVersion.V80 : EgaroucidCppVersion.V78;
                 if (options.Text("eval") is not null || options.Text("side") is not null
                     || options.Text("selective") is not null || options.Text("probcut-pct") is not null)
                 {
-                    throw new ArgumentException("--eval, --side, --selective and --probcut-pct are not supported by --engine egaroucid-cpp.");
+                    throw new ArgumentException($"--eval, --side, --selective and --probcut-pct are not supported by --engine {engine}.");
                 }
 
-                int cppBits = options.Number("hash-bits", EgaroucidCppMatchPlayer.DefaultHashBits, 10, 27);
+                int defaultBits = isV80 ? EgaroucidCppMatchPlayer.DefaultHashBitsV80 : EgaroucidCppMatchPlayer.DefaultHashBits;
+                int cppBits = options.Number("hash-bits", defaultBits, 10, 27);
                 int cppThreads = options.Number("threads", 1, 1, SearchLimits.MaxThreads);
                 if (cppThreads > 1)
                 {
@@ -142,7 +153,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                     limitText += $", {cppThreads} threads";
                 }
 
-                var cppPlayer = new EgaroucidCppMatchPlayer(cppBits, cppThreads);
+                var cppPlayer = new EgaroucidCppMatchPlayer(cppBits, cppThreads, version);
                 if (limits.Mode == TimeControlMode.Solve)
                 {
                     return new BenchSearcher(engine, limitText, cppBits, position =>
@@ -164,18 +175,19 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                     }, cppPlayer);
                 }
 
-                int cppMpc = MpcLevel(options.Text("mpc") ?? "100");
-                limitText += $", MPC {Level.SelectivityPercentage[cppMpc].ToString(System.Globalization.CultureInfo.InvariantCulture)} %";
+                (int cppMpc, double cppPct) = EgaroucidCppMatchPlayer.MapMpcLevel(version, options.Text("mpc") ?? "100");
+                limitText += $", MPC {cppPct.ToString(System.Globalization.CultureInfo.InvariantCulture)} %";
                 return new BenchSearcher(engine, limitText, cppBits, position =>
                 {
                     cppPlayer.NewGame();
                     return cppPlayer.SearchDepth(position.Board, position.Player, limits.Depth, cppMpc);
                 }, cppPlayer);
+            }
 
             case "stello-v1":
                 if (options.Text("mpc") is not null || options.Text("level") is not null || options.Text("eval") is not null)
                 {
-                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid or egaroucid-cpp, --eval only for --engine stello.");
+                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid, egaroucid-cpp or egaroucid8-cpp, --eval only for --engine stello.");
                 }
 
                 int v1Bits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
@@ -189,7 +201,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
             case "stello-v2":
                 if (options.Text("mpc") is not null || options.Text("level") is not null || options.Text("side") is not null)
                 {
-                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid or egaroucid-cpp, --side only for --engine stello.");
+                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid, egaroucid-cpp or egaroucid8-cpp, --side only for --engine stello.");
                 }
 
                 int v2Bits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
@@ -251,7 +263,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                 });
 
             default:
-                throw new ArgumentException("--engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, edax, edax-avx, egaroucid or egaroucid-cpp.");
+                throw new ArgumentException("--engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, edax, edax-avx, edax-fm, egaroucid, egaroucid-cpp or egaroucid8-cpp.");
         }
     }
 

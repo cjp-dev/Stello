@@ -1,4 +1,4 @@
-# 31 – Glossary
+# 32 – Glossary
 
 [Back to the index](README.md)
 
@@ -6,6 +6,11 @@ The terms used in these documents. The last column gives the chapter that explai
 
 | Term | Meaning | Chapter |
 |---|---|---|
+| Book format v3 / deviation | `OpeningBook` text format 3 / `STBK` v3 (`EngineVersion = 7`): stores at most one unbooked best move (`BookDeviation`) per incomplete position (`~move:value:origin:...`) so repeated-opponent learning and `calclib` avoid redundant searches and maintain deviations bottom-up. | [10](10-opening-book.md), [11](11-book-learning.md), [31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) |
+| ISA containment | Build-time link ordering plus the automated `stello_isa_containment` check (`check_isa_containment.py`) guaranteeing `zmm = 0`, zero AVX-512 leaks outside V4, and zero AVX/AVX2/BMI/SSE4.2 leaks outside V3/V4/BMI2 across every runtime-dispatched binary. | [14](14-app-integration.md), [31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) |
+| Large memory pages | Windows `2 MiB` page allocation (`MEM_LARGE_PAGES` via `SeLockMemoryPrivilege`) used by default for Stello 7.0's hash table when enabled (silent fallback otherwise; `STELLO_LARGE_PAGES=off` disables it), cutting TLB pressure at `64 MiB–1 GiB` and under 8-worker load. | [07](07-transposition-table.md), [31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) |
+| `std-level` | Equal-rules non-selective benchmark mode matching Edax / Egaroucid / FlipMind levels (`1..10` non-selective midgame, exact solve at `<= 2*L` empties) to isolate evaluation and move-ranking quality across engines. | [17](17-measuring-the-engine.md), [31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) |
+| Stello GGS | Separate headless/WPF client (`Stello.Ggs` / `Stello.Ggs.App`) connecting Stello to the Generic Game Server with match clocks, GGF archiving, new-game hold, and deviation-aware post-game book learning. | [14](14-app-integration.md), [31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) |
 | Alpha | The score the side to move is already sure to get; worse moves need not be searched exactly. | [06](06-midgame-search.md#negamax-with-alpha-beta) |
 | Beta | The score the opponent will allow at most; a move that reaches beta is good enough to stop (a cutoff). | [06](06-midgame-search.md#negamax-with-alpha-beta) |
 | Bitboard | A 64-bit number with one bit per square, for example "all black discs". | [02](02-board-and-squares.md) |
@@ -123,4 +128,4 @@ The terms used in these documents. The last column gives the chapter that explai
 
 ---
 
-Previous: [30 Stello 6.0: bugs, speed, threads, search, evaluation and book](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md) · Next: [32 References](32-references.md)
+Previous: [31 Stello 7.0: speed, search, evaluation, GGS, book and matches](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) · Next: [33 References](33-references.md)

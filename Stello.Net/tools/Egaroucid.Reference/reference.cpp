@@ -2,7 +2,7 @@
 //
 // Reference driver for the C# port of Egaroucid (Stello.Net/Egaroucid.Engine).
 //
-// It includes Egaroucid's engine unchanged (Egaroucid-main/src/engine, (c) Takuto Yamana, GPL-3.0-or-later) and prints
+// It includes Egaroucid's engine unchanged (Egaroucid-main 7.8.2/src/engine, (c) Takuto Yamana, GPL-3.0-or-later) and prints
 // what the port must reproduce exactly: feature indices, evaluations, hash codes, stable discs, perft counts, the
 // Multi-ProbCut error table, book values, and search results with node counts. See README.md for how to build and run it.
 //

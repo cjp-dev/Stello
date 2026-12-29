@@ -58,9 +58,10 @@ public class EvalPlotTests
     [Fact]
     public void Pointing_shows_the_nearest_move()
     {
+        string sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
         var plot = new EvalPlot(History("d3/2.5/4.25 c3/9.25/73.5 e3"), 400, 200);
-        Assert.Equal(("Move 1: d3 by ant", "−2.5 for stello", $"{4.3.ToString("0.0", CultureInfo.CurrentCulture)} s"), plot.Describe(plot.Nearest(0)!));
-        Assert.Equal(("Move 2: c3 by stello", "+9.3 for stello", "1:13"), plot.Describe(plot.Nearest(plot.X(2) + 1)!));
+        Assert.Equal(("Move 1: d3 by ant", $"−2{sep}5 for stello", $"{4.3.ToString("0.0", CultureInfo.CurrentCulture)} s"), plot.Describe(plot.Nearest(0)!));
+        Assert.Equal(("Move 2: c3 by stello", $"+9{sep}3 for stello", "1:13"), plot.Describe(plot.Nearest(plot.X(2) + 1)!));
         Assert.Equal(("Move 3: e3 by ant", "no evaluation", ""), plot.Describe(plot.Nearest(399)!));
     }
 

@@ -68,7 +68,7 @@ function checkSignature(line, files) {
 }
 
 test('the version is 6.x', () => {
-    assert.match(engine.version(), /^6\.\d+\.\d+$/);
+    assert.match(engine.version(), /^7\.\d+\.\d+$/);
 });
 
 test('midgame searches equal the baseline node for node', () => {

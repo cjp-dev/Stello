@@ -271,7 +271,7 @@ Once, when the evaluation was ported, both evaluated the whole test split of the
 - [Technical explanation – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/explanation/): Egaroucid's pattern evaluation, where the four 10-square patterns come from.
 - [Training data – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/train-data/): the data the weights were trained on.
 - [Phases 0–2: the evaluation](20-phases-0-2-the-evaluation.md), [Phase 5: the search](23-phase-5-the-search.md), [Phases 0–4: the engine in Rust](25-phases-0-4-the-engine-in-rust.md), [Stello 5.0](29-stello-5-0-speed-threads-search-and-book.md), and [Stello 6.0](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md).
-- [Glossary](31-glossary.md) and [References](32-references.md).
+- [Glossary](32-glossary.md) and [References](33-references.md).
 
 ---
 

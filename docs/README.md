@@ -1,7 +1,7 @@
 # The Stello brain
 
 > [!IMPORTANT]
-> **Stello 6.0 milestone:** After thirty-four years since the 1992 C++ original, Stello 6.0 finally achieves a release playing as strongly as — or stronger than — the current best Othello programs in the world. Without opening books across 42,264 timed games, Stello 6.0 defeats Egaroucid 7.8.4 on both 1 and 8 threads (`+49` to `+274` Elo, `100 %` LOS), leads Edax 4.7 and Edax AVX 4.5.7 on 1 thread (`+5` to `+17` Elo), stands at full parity on 8 threads, solves FFO `#40–59` faster than all three baselines, and leads all of them in non-selective evaluation matches.
+> **Stello 7.0 milestone:** Building on Stello 6.0, **Stello 7.0** adds `SP01`–`SP05` search/speed/eval gains (`+17` to `+32` Elo directly over Stello 6.0 across all six timed clocks, `98.4–100.0 %` LOS), the `P5.1` linear evaluation, permanent AVX-512/AVX2 ISA containment (`zmm = 0`), Windows `2 MiB` large memory pages by default, **Stello GGS**, and the **`10,010`-position** Format `v3` opening book with deviation-aware learning. Across `38` final timed matches without books, Stello 7.0 leads `Stello 6.0` (`+17` to `+32`), `Egaroucid 7.8.4` (`+60` to `+285`), and `Edax AVX 4.5.7` (`+2` to `+38`), and records complete equal-clock baselines against the newest neural/FM engines (`Edax FM 4.6`, `Kuroobi 0.1.0`, `neural-reversi 6.4.0`, and `Egaroucid 8.0.0`).
 
 Stello is an Othello program. Its "brain" is the engine, which decides the computer's move: the search core in C++20 (`Stello.Cpp`), called from the C# library `Stello.Engine`, which also holds the rules, the game record and the opening book (while preserved `stello-v5`, C++ 4.0, and Rust 3.1 binaries are kept for comparisons). The brain consists of:
 
@@ -9,15 +9,15 @@ Stello is an Othello program. Its "brain" is the engine, which decides the compu
 - **the evaluation**: `stello16` pattern + joint 2D legal-mobility evaluation (`STELLOEV` v4) trained on a `237.45M`-sample deep-minimax corpus across 60 single-disc stages, updated incrementally via `PatternState`;
 - **the search**: alpha-beta with PVS, recursive Multi-ProbCut, unified `32 MiB` 4-way lockless Hyatt-XOR transposition table, shallow null-window static ordering, `TpgMoveState` game-clock management, and dynamic `SplitNode` Helpful Master YBWC + diversified Lazy SMP;
 - **the endgame solver**: selective endgame passes, selective pre-search + `±2` aspiration in exact solves, Edax-fast local mobility ordering, and incremental `PatternState` ordering;
-- **the opening book**: 6,000 canonical opening positions recalculated at `60 s/leaf` (`EngineVersion = 6`) with verified `[lo, hi]` interval proof provenance (`0` unsupported proofs).
+- **the opening book**: `10,010` canonical opening positions (`Format v3`, `EngineVersion = 7`) recalculated at `60 s/leaf` with best unbooked moves (`BookDeviation`), `10` verified offline bridges, unified deviation-aware learning, and verified `[lo, hi]` interval proof provenance (`0` unsupported proofs).
 
-These documents explain how the parts work, how they fit together and how they came to be. They describe **Stello 6.0**, the current code: the search core in C++20 in [Stello.Cpp](../Stello.Cpp), the engine library, the apps and the tools in C# in [Stello.Net](../Stello.Net), and the preserved Rust 3.1 engine in [Stello.Rust](../Stello.Rust).
+These documents explain how the parts work, how they fit together and how they came to be. They describe **Stello 7.0**, the current code: the search core in C++20 in [Stello.Cpp](../Stello.Cpp), the engine library, the apps (including Stello GGS) and the tools in C# in [Stello.Net](../Stello.Net), and the preserved Rust 3.1 engine in [Stello.Rust](../Stello.Rust).
 
 ## Chapters
 
 <!-- GameShell lists chapters in the order of their first link; keep these tables before other chapter links. -->
 
-### Part 1: How Stello 6.0 works
+### Part 1: How Stello 7.0 works
 
 | # | Chapter | Content |
 |---|---|---|
@@ -77,14 +77,20 @@ These documents explain how the parts work, how they fit together and how they c
 |---|---|---|
 | 30 | [Stello 6.0: bugs, speed, threads, search, evaluation and book](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md) | 19 bugs + 14 hardenings, zero-ZMM EVEX `v4`, dynamic `SplitNode` Helpful Master, unified 4-way TT, shallow NWS & recursive ProbCut, endgame local mobility & selective pre-search, `stello16` + 2D mobility Tier 2 eval, `60 s` `v6` book, and 36 final matches |
 
+### Part 7: From Stello 6.0 to 7.0
+
+| # | Chapter | Content |
+|---|---|---|
+| 31 | [Stello 7.0: speed, search, evaluation, GGS, book and matches](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md) | `SP01`–`SP05` search/speed/eval, `P5.1` linear eval, ISA containment fix, large memory pages, Stello GGS, Format `v3` `10,010`-position book, and `38` timed + equal-hash FFO + `18` `std-level` matches (incl. `Edax FM 4.6`, `Kuroobi`, `neural-reversi`, and `Egaroucid 8.0.0`) |
+
 ### Reference
 
 | # | Chapter | Content |
 |---|---|---|
-| 31 | [Glossary](31-glossary.md) | The terms used in these documents |
-| 32 | [References](32-references.md) | Articles, papers and source code on the internet |
+| 32 | [Glossary](32-glossary.md) | The terms used in these documents |
+| 33 | [References](33-references.md) | Articles, papers and source code on the internet |
 
-## Eight versions
+## Nine versions
 
 | Version | When | What it is |
 |---|---|---|
@@ -95,7 +101,8 @@ These documents explain how the parts work, how they fit together and how they c
 | **Stello 3.1** | November 2026 | Fixes to stopped solves, clocks, search and browser workers; Computer vs Computer and an aligned desktop app; and more reliable match tools. The final comparisons with the actual 3.0 engine found no significant playing-strength difference ([chapter 27](27-stello-3-1-fixes-and-the-desktop-app.md)). Preserved natives (`engine=stello-v3`) remain testable alongside 4.0. |
 | **Stello 4.0** | November 2026 | The search core ported 1-to-1 from Rust 3.1 into C++20 ([`Stello.Cpp`](../Stello.Cpp)), matching every single-thread node count while gaining speed from zero-cost `throw Abort` exceptions (`+4.3–5.3%` natively through `.NET` FFI) and Emscripten `-fwasm-exceptions` / `-pthread` WebAssembly (`+6.8–17.3%` 1t, `+3.6–15.8%` 4–8t, `-20–25 KB` brotli, no Rust nightly required; [chapter 28](28-stello-4-0-the-engine-in-cpp.md)). |
 | **Stello 5.0** | November 2026 | Runtime `x86-64-v3` AVX2 `flips`, incremental `PatternState`, WASM `-msimd128`, YBWC root splits with brother cuts, scaled Lazy SMP helpers, selective endgame transition, `egaroucid16 + mobility × 60` (`4.97` MAE), and a `6,000`-position book (`recalc`, `trim`, `calclib`, DOE `expand`). Beats Stello 4.0 by **+58–84 Elo** across `100–2,000 ms` (`1t`/`8t`) and Egaroucid by **+211 Elo** (`100 ms`) and **+109 Elo** (`500 ms`; [chapter 29](29-stello-5-0-speed-threads-search-and-book.md)). Preserved as `stello-v5`. |
-| **Stello 6.0** | December 2026 | Zero-ZMM EVEX `v4` + GFNI bitboards and ternary `VPADDW` `PatternState`, dynamic `SplitNode` Helpful Master threads, unified `32 MiB` 4-way Hyatt-XOR TT, shallow NWS & recursive ProbCut, `TpgMoveState`, solver local mobility / incremental ordering / selective pre-search, `stello16` + 2D mobility evaluation trained on `237.45M` Tier 2 deep-minimax samples (`3.5655` `Split.Test` MAE), and provenance-verified `60 s` `v6` book. Beats `Egaroucid 7.8.4` (`+49` to `+274` Elo, `100 %` LOS), leads `Edax 4.7` and `Edax AVX 4.5.7` on `1t` (`+5` to `+17` Elo), matches both on `8t`, and solves FFO `#40–59` faster than all three baselines ([chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)). |
+| **Stello 6.0** | December 2026 | Zero-ZMM EVEX `v4` + GFNI bitboards and ternary `VPADDW` `PatternState`, dynamic `SplitNode` Helpful Master threads, unified `32 MiB` 4-way Hyatt-XOR TT, shallow NWS & recursive ProbCut, `TpgMoveState`, solver local mobility / incremental ordering / selective pre-search, `stello16` + 2D mobility evaluation trained on `237.45M` Tier 2 deep-minimax samples (`3.5655` `Split.Test` MAE), and provenance-verified `60 s` `v6` book. Beats `Egaroucid 7.8.4` (`+49` to `+274` Elo, `100 %` LOS), leads `Edax 4.7` and `Edax AVX 4.5.7` on `1t` (`+5` to `+17` Elo), matches both on `8t`, and solves FFO `#40–59` faster than all three baselines ([chapter 30](30-stello-6-0-bugs-speed-threads-search-eval-and-book.md)). Preserved as `stello-v6`. |
+| **Stello 7.0** | December 2026 | `SP01`–`SP05` search/speed/eval improvements (`+17` to `+32` Elo directly over `6.0`), `P5.1` linear evaluation, permanent AVX-512/AVX2 ISA containment (`stello_isa_containment`, `zmm = 0`), Windows `2 MiB` large memory pages by default, **Stello GGS** client, and the `10,010`-position Format `v3` book with deviation-aware learning. Beats `Egaroucid 7.8.4` (`+60` to `+285` Elo) and `Edax AVX 4.5.7` (`+2` to `+38` Elo), solves FFO `#40–59` faster than `Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, and `Egaroucid 8.0.0` at `32 MiB`, and records baselines against `Edax FM 4.6`, `Kuroobi 0.1.0`, `neural-reversi 6.4.0`, and `Egaroucid 8.0.0` ([chapter 31](31-stello-7-0-speed-search-eval-ggs-book-and-matches.md)). |
 
 The documentation of Stello 1 is kept as it was in the **[Stello 1 documentation](stello-1/README.md)** (archive).
 
@@ -127,7 +134,7 @@ The time limit can stop the search at any point; the best move found so far is t
 ## Reading paths
 
 - **Everything:** read the chapters in order.
-- **Just the engine:** 01, 02, 03, 04, 05, 06, 07, 08, 09; and 25 for how it moved to Rust, 26 for how it got threads, 27 for the 3.1 fixes, 28 for the C++20 engine of 4.0, 29 for Stello 5.0, and 30 for Stello 6.0.
+- **Just the engine:** 01, 02, 03, 04, 05, 06, 07, 08, 09; and 25 for how it moved to Rust, 26 for how it got threads, 27 for the 3.1 fixes, 28 for the C++20 engine of 4.0, 29 for Stello 5.0, 30 for Stello 6.0, and 31 for Stello 7.0.
 - **Just the opening book:** 01, 02 (square numbers), 10, 11, 12.
 - **UI and application architecture:** 01, 13, 14, 15.
 - **Tuning the engine:** 17 (how to measure a change), then 23, 29 and 30 for what has been tried, with its measurements, and 24 for the ideas that remain.
@@ -137,6 +144,7 @@ The time limit can stop the search at any point; the best move found so far is t
 - **The story of Stello 4.0:** 28, then [Stello 4.0 C++ implementation.md](../Plans/Stello%204.0%20C++%20implementation.md) and [Stello 4.0 C++ findings.md](../Plans/Stello%204.0%20C++%20findings.md).
 - **The story of Stello 5.0:** 29, then [making-stello-5-0-plan.md](../Plans/making-stello-5-0-plan.md) and [making-stello-5-0-findings.md](../Plans/making-stello-5-0-findings.md).
 - **The story of Stello 6.0:** 30, then [making-stello-6-0-plan.md](../Plans/making-stello-6-0-plan.md) and [making-stello-6-0-findings.md](../Plans/making-stello-6-0-findings.md).
+- **The story of Stello 7.0:** 31, then [making-stello-7-0-plan.md](../Plans/making-stello-7-0-plan.md) and [making-stello-7-0-findings.md](../Plans/making-stello-7-0-findings.md).
 
 ## How to view these documents
 

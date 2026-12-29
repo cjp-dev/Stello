@@ -12,7 +12,7 @@ public sealed class EgaroucidFactAttribute : FactAttribute
     {
         if (EgaroucidResources.FindDirectory() is null)
         {
-            Skip = "Egaroucid's resources were not found (Egaroucid-main/bin/resources or EGAROUCID_RESOURCES)";
+            Skip = "Egaroucid 7.8's resources were not found (Egaroucid-main 7.8.2/bin/resources or EGAROUCID_RESOURCES)";
         }
     }
 }
