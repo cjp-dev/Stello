@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using Stello.BookTool;
-using Stello.Egaroucid;
 using Stello.Engine;
 using Stello.Engine.Search;
 using Stello.Engine.Benchmark;
@@ -11,10 +10,10 @@ using SearchResult = Stello.Engine.SearchResult;
 namespace Stello.Benchmark;
 
 /// <summary>
-/// The engine a benchmark searches with (<c>--engine stello|stello-v1|egaroucid</c>): one search per position, each with empty hash
+/// The engine a benchmark searches with (<c>--engine stello|stello-v1|egaroucid8-cpp</c>): one search per position, each with empty hash
 /// tables, on 1 thread (Stello: <c>--threads N</c>).
 /// </summary>
-/// <param name="Engine">stello, stello-v1 or egaroucid.</param>
+/// <param name="Engine">stello, stello-v1, egaroucid8-cpp, …</param>
 /// <param name="Limits">The limits as text, for the report.</param>
 /// <param name="HashBits">Stello: two tables of 2^bits slots of two entries; Egaroucid: one table of 2^bits slots.</param>
 internal sealed record BenchSearcher(string Engine, string Limits, int HashBits, Func<BenchmarkPosition, SearchResult> Search, IDisposable? Resource = null) : IDisposable
@@ -40,9 +39,9 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
     public static BenchSearcher Create(Options options, SearchLimits limits, string limitText)
     {
         string engine = options.Text("engine") ?? "stello";
-        if (engine is not ("stello" or "stello-v3" or "stello-v4" or "stello-v5" or "stello-v6" or "edax" or "edax-avx" or "edax-fm" or "egaroucid-cpp" or "egaroucid8-cpp") && options.Text("threads") is not null)
+        if (engine is not ("stello" or "stello-v3" or "stello-v4" or "stello-v5" or "stello-v6" or "edax" or "edax-avx" or "edax-fm" or "egaroucid8-cpp") && options.Text("threads") is not null)
         {
-            throw new ArgumentException("--threads is only for --engine stello, stello-v6, stello-v5, stello-v4, stello-v3, edax, edax-avx, edax-fm, egaroucid-cpp or egaroucid8-cpp.");
+            throw new ArgumentException("--threads is only for --engine stello, stello-v6, stello-v5, stello-v4, stello-v3, edax, edax-avx, edax-fm or egaroucid8-cpp.");
         }
 
         switch (engine)
@@ -50,7 +49,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
             case "stello":
                 if (options.Text("mpc") is not null || options.Text("level") is not null)
                 {
-                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid, egaroucid-cpp or egaroucid8-cpp.");
+                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid8-cpp.");
                 }
 
                 int bits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
@@ -133,19 +132,15 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                     return edax.ChooseMove(position.Board, position.Player, limits, CancellationToken.None);
                 }, edax);
 
-            case "egaroucid-cpp":
             case "egaroucid8-cpp":
             {
-                bool isV80 = engine == "egaroucid8-cpp";
-                EgaroucidCppVersion version = isV80 ? EgaroucidCppVersion.V80 : EgaroucidCppVersion.V78;
                 if (options.Text("eval") is not null || options.Text("side") is not null
                     || options.Text("selective") is not null || options.Text("probcut-pct") is not null)
                 {
                     throw new ArgumentException($"--eval, --side, --selective and --probcut-pct are not supported by --engine {engine}.");
                 }
 
-                int defaultBits = isV80 ? EgaroucidCppMatchPlayer.DefaultHashBitsV80 : EgaroucidCppMatchPlayer.DefaultHashBits;
-                int cppBits = options.Number("hash-bits", defaultBits, 10, 27);
+                int cppBits = options.Number("hash-bits", EgaroucidCppMatchPlayer.DefaultHashBits, 10, 27);
                 int cppThreads = options.Number("threads", 1, 1, SearchLimits.MaxThreads);
                 if (cppThreads > 1)
                 {
@@ -153,7 +148,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                     limitText += $", {cppThreads} threads";
                 }
 
-                var cppPlayer = new EgaroucidCppMatchPlayer(cppBits, cppThreads, version);
+                var cppPlayer = new EgaroucidCppMatchPlayer(cppBits, cppThreads);
                 if (limits.Mode == TimeControlMode.Solve)
                 {
                     return new BenchSearcher(engine, limitText, cppBits, position =>
@@ -165,7 +160,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
 
                 if (options.Text("level") is not null)
                 {
-                    int cppLevel = options.Number("level", 21, 1, Level.MAX_LEVEL);
+                    int cppLevel = options.Number("level", 21, 1, EgaroucidCppMatchPlayer.MaxLevel);
                     limitText = $"level {cppLevel}" + (cppThreads > 1 ? $", {cppThreads} threads" : "");
                     SearchLimits levelLimits = SearchLimits.FixedDepth(cppLevel, useOpeningBook: false, hashBits: cppBits) with { Threads = cppThreads };
                     return new BenchSearcher(engine, limitText, cppBits, position =>
@@ -175,7 +170,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                     }, cppPlayer);
                 }
 
-                (int cppMpc, double cppPct) = EgaroucidCppMatchPlayer.MapMpcLevel(version, options.Text("mpc") ?? "100");
+                (int cppMpc, double cppPct) = EgaroucidCppMatchPlayer.MapMpcLevel(options.Text("mpc") ?? "100");
                 limitText += $", MPC {cppPct.ToString(System.Globalization.CultureInfo.InvariantCulture)} %";
                 return new BenchSearcher(engine, limitText, cppBits, position =>
                 {
@@ -187,7 +182,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
             case "stello-v1":
                 if (options.Text("mpc") is not null || options.Text("level") is not null || options.Text("eval") is not null)
                 {
-                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid, egaroucid-cpp or egaroucid8-cpp, --eval only for --engine stello.");
+                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid8-cpp, --eval only for --engine stello.");
                 }
 
                 int v1Bits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
@@ -201,7 +196,7 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
             case "stello-v2":
                 if (options.Text("mpc") is not null || options.Text("level") is not null || options.Text("side") is not null)
                 {
-                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid, egaroucid-cpp or egaroucid8-cpp, --side only for --engine stello.");
+                    throw new ArgumentException("--mpc and --level are only for --engine egaroucid8-cpp, --side only for --engine stello.");
                 }
 
                 int v2Bits = options.Number("hash-bits", SearchLimits.DefaultHashBits, 10, 26);
@@ -226,44 +221,8 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
                     return v2.Search(position.Board, position.Player, limits);
                 });
 
-            case "egaroucid":
-                if (options.Text("eval") is not null)
-                {
-                    throw new ArgumentException("--eval is only for --engine stello.");
-                }
-
-                MatchCommands.LoadEgaroucid();
-                int tableBits = options.Number("hash-bits", MatchCommands.EgaroucidDefaultTableBits, 10, HashTables.DefaultHashLevel);
-                var context = new SearchContext(tableBits);
-                Func<Stello.Egaroucid.Board, Stello.Egaroucid.SearchResult> search;
-                if (limits.Mode == TimeControlMode.Solve)
-                {
-                    search = board => Ai.Search(context, board, Level.MAX_LEVEL, useMultiThread: false);
-                }
-                else if (options.Text("level") is not null)
-                {
-                    int level = options.Number("level", 21, 1, Level.MAX_LEVEL);
-                    limitText = $"level {level}";
-                    search = board => Ai.Search(context, board, level, useMultiThread: false);
-                }
-                else
-                {
-                    int mpc = MpcLevel(options.Text("mpc") ?? "100");
-                    limitText += $", MPC {Level.SelectivityPercentage[mpc].ToString(System.Globalization.CultureInfo.InvariantCulture)} %";
-                    search = board => Ai.TreeSearchLegal(context, board, -Common.SCORE_MAX, Common.SCORE_MAX, limits.Depth, mpc, board.GetLegal(),
-                        useMultiThread: false, SearchConst.TIME_LIMIT_INF, new SearchingFlag(), log: null);
-                }
-
-                return new BenchSearcher(engine, limitText, tableBits, position =>
-                {
-                    context.Clear();
-                    long started = Stopwatch.GetTimestamp();
-                    Stello.Egaroucid.SearchResult result = search(EgaroucidPlayer.ToEgaroucid(position.Board, position.Player));
-                    return EgaroucidPlayer.ToStello(result, position.Board, position.Player, Stopwatch.GetElapsedTime(started));
-                });
-
             default:
-                throw new ArgumentException("--engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, edax, edax-avx, edax-fm, egaroucid, egaroucid-cpp or egaroucid8-cpp.");
+                throw new ArgumentException("--engine must be stello, stello-v6, stello-v5, stello-v4, stello-v3, stello-v2, stello-v1, edax, edax-avx, edax-fm or egaroucid8-cpp.");
         }
     }
 
@@ -295,13 +254,6 @@ internal sealed record BenchSearcher(string Engine, string Limits, int HashBits,
             player.NewGame();
             return player.ChooseMove(position.Board, position.Player, limits, CancellationToken.None);
         }, player);
-    }
-
-    private static int MpcLevel(string text)
-    {
-        string[] names = Level.SelectivityPercentage.ToArray().Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        int level = Array.IndexOf(names, text);
-        return level >= 0 ? level : throw new ArgumentException($"--mpc must be one of {string.Join(", ", names)}.");
     }
 
     private static (SearchOptions Options, string LimitText) SearchSwitches(Options options, SearchOptions searchOptions, string limitText)

@@ -5,11 +5,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Stello.BookTool;
-using Stello.Egaroucid;
 using Stello.Engine;
 using Stello.Engine.Benchmark;
-using Board = Stello.Engine.Board;
-using SearchResult = Stello.Engine.SearchResult;
 
 namespace Stello.Benchmark;
 
@@ -44,10 +41,9 @@ internal static class QualityCommands
         int depth = options.Number("depth", 6, 1, 20);
         int[] empties = BenchCommands.NumberList(options, "empties", "28,26,24", 1, 40);
         int workers = options.Number("workers", Math.Max(1, Environment.ProcessorCount / 2), 1, 256);
-        int tableBits = options.Number("hash-bits", 23, 10, HashTables.DefaultHashLevel);
+        int hashBits = options.Number("hash-bits", 21, 10, 26);
         string path = options.Text("out") ?? Program.DataFile("midgame-exact.txt");
 
-        MatchCommands.LoadEgaroucid();
         List<BenchmarkPosition> positions = BenchCommands.SelfPlayPositions(starts, from, games, depth, empties);
         var solved = new BenchmarkPosition?[positions.Count];
         if (File.Exists(path))
@@ -66,7 +62,7 @@ internal static class QualityCommands
         [
             $"# Positions for mid-quality: from start positions {from + 1} to {from + games} in starts.txt, Stello played itself at depth {depth}",
             $"# without the book; a position was taken when {string.Join(", ", empties)} squares were empty (or the first position after that",
-            "# with at least two legal moves). Every legal move is scored exactly by the Egaroucid port (level 60), best first.",
+            "# with at least two legal moves). Every legal move is scored exactly by Stello's endgame solver, best first.",
         ];
 
         int done = solved.Count(p => p is not null);
@@ -76,7 +72,7 @@ internal static class QualityCommands
         int next = -1;
         Program.Cancellable(token => ParallelWork.Run(workers, () =>
         {
-            var context = new SearchContext(tableBits);
+            var engine = new SearchEngine(hashBits);
             int index;
             while ((index = Interlocked.Increment(ref next)) < positions.Count)
             {
@@ -86,20 +82,12 @@ internal static class QualityCommands
                 }
 
                 BenchmarkPosition position = positions[index];
-                var scores = new List<(Square Move, int Score)>();
-                foreach (Square move in Square.InMask(position.Board.LegalMoves(position.Player)))
-                {
-                    token.ThrowIfCancellationRequested();
-                    scores.Add((move, ExactScore(context, position.Board.Play(position.Player, move), position.Player.Opponent())));
-                }
-
-                BenchmarkPosition result = position with { Score = scores.Max(s => s.Score) };
-                result = result with { MoveScores = scores.OrderByDescending(s => s.Score).ThenBy(s => s.Move.Index).ToList() };
+                BenchmarkPosition result = SolveMoves(engine, position, threads: 1, token);
                 lock (gate)
                 {
                     solved[index] = result;
                     done++;
-                    Console.WriteLine($"  [{done}/{positions.Count}] {result.Id}: {result.Score:+0;-0;0}, {scores.Count} moves, {Program.Duration(clock.Elapsed)}");
+                    Console.WriteLine($"  [{done}/{positions.Count}] {result.Id}: {result.Score:+0;-0;0}, {result.MoveScores.Count} moves, {Program.Duration(clock.Elapsed)}");
                     File.WriteAllLines(path, header.Concat(solved.OfType<BenchmarkPosition>().Select(p => p.Format())));
                 }
             }
@@ -109,20 +97,25 @@ internal static class QualityCommands
         return solved.All(p => p is not null) ? 0 : 2;
     }
 
-    /// <summary>
-    /// The exact score for the player who just moved, after the move: the position <paramref name="board"/> with
-    /// <paramref name="toMove"/> to move is solved, passing first if needed (Egaroucid's search does not pass at the root).
-    /// </summary>
-    private static int ExactScore(SearchContext context, Board board, Player toMove)
+    /// <summary>The position with the exact score of every legal move, best first, for the player to move.</summary>
+    internal static BenchmarkPosition SolveMoves(SearchEngine engine, BenchmarkPosition position, int threads, CancellationToken cancellationToken)
     {
-        context.Clear();
-        if (!board.HasLegalMove(toMove) && board.HasLegalMove(toMove.Opponent()))
+        SearchLimits limits = SearchLimits.Solve with { Threads = threads };
+        engine.ClearHash();
+        var scores = new List<(Square Move, int Score)>();
+        foreach (Square move in Square.InMask(position.Board.LegalMoves(position.Player)))
         {
-            return Ai.Search(context, EgaroucidPlayer.ToEgaroucid(board, toMove.Opponent()), Level.MAX_LEVEL, useMultiThread: false).Value;
+            SearchResult result = engine.Search(position.Board, position.Player, limits, cancellationToken: cancellationToken, onlyMoves: 1UL << move.Index);
+            scores.Add(result.Kind == ScoreKind.Exact && result.Move.Square == move
+                ? (move, result.Score)
+                : throw new InvalidDataException($"{position.Id}: {move} was not solved exactly ({result.Move}, {result.Kind})."));
         }
 
-        // For a finished game, ai gives the final score without searching.
-        return -Ai.Search(context, EgaroucidPlayer.ToEgaroucid(board, toMove), Level.MAX_LEVEL, useMultiThread: false).Value;
+        return position with
+        {
+            Score = scores.Max(s => s.Score),
+            MoveScores = scores.OrderByDescending(s => s.Score).ThenBy(s => s.Move.Index).ToList(),
+        };
     }
 
     public static int MidQuality(Options options)
@@ -135,10 +128,10 @@ internal static class QualityCommands
         // --sides: match sides separated by ';' (their time is replaced), named by their name= key; --engines: plain engines.
         string[] sideTexts = options.Text("sides") is { } sidesText
             ? sidesText.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            : (options.Text("engines") ?? "stello,egaroucid").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Select(engine => engine is "stello" or "stello-v2" or "stello-v1" or "egaroucid"
+            : (options.Text("engines") ?? "stello,stello-v2").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(engine => engine is "stello" or "stello-v2" or "stello-v1"
                     ? $"engine={engine},name={engine}"
-                    : throw new ArgumentException("--engines must be a list of stello, stello-v2, stello-v1 and egaroucid."))
+                    : throw new ArgumentException("--engines must be a list of stello, stello-v2 and stello-v1; use --sides for other engines."))
                 .ToArray();
         int workers = options.Number("workers", Math.Max(1, Environment.ProcessorCount / 2), 1, 256);
         string name = options.Text("name") ?? "mid-quality";

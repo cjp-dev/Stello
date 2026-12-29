@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Persistent subprocess runner for native C++ Egaroucid (7.8.4 in Egaroucid-main 7.8.2 or 8.0.0 in
-// Egaroucid-main, (c) Takuto Yamana, GPL-3.0-or-later) used by Stello.Benchmark (engine=egaroucid-cpp /
-// engine=egaroucid8-cpp).
+// Persistent subprocess runner for native C++ Egaroucid 8.0.0 (Egaroucid-main, (c) Takuto Yamana,
+// GPL-3.0-or-later) used by Stello.Benchmark (engine=egaroucid8-cpp) and Stello.Trainer (crosscheck-a1).
 
 #include <algorithm>
 #include <chrono>

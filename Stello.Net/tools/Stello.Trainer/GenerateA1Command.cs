@@ -11,7 +11,7 @@ namespace Stello.Trainer;
 
 /// <summary>
 /// Stage 1A corpus generation, untouched regret-set builder, split leakage verifier, and independent teacher
-/// cross-check (<c>edax-avx</c> / <c>egaroucid-cpp</c>) for Track A1.
+/// cross-check (<c>edax-avx</c> / <c>egaroucid8-cpp</c>) for Track A1.
 /// </summary>
 internal static class GenerateA1Command
 {
@@ -893,7 +893,7 @@ internal static class GenerateA1Command
 
         if (egaroucidRunner is null || egaroucidRes is null)
         {
-            throw new InvalidOperationException("crosscheck-a1 could not find egaroucid-runner / Egaroucid resources.");
+            throw new InvalidOperationException("crosscheck-a1 could not find egaroucid8-runner / Egaroucid 8.0.0 resources.");
         }
 
         // Gather deterministic stratified positions strictly from the requested directory (no silent fallback to Stage 0 or Test!).
@@ -981,7 +981,7 @@ internal static class GenerateA1Command
             }
         }
 
-        Console.WriteLine($"crosscheck-a1 (audit-stored={auditStored}, binOnly={foundBinOnly}, split={targetSplit}): comparing {samples.Count:N0} positions + {sibRootsCount:N0} sibling roots (tieBand={tieBand:0.0}) across Stored/Stello, Egaroucid C++, and Edax AVX...");
+        Console.WriteLine($"crosscheck-a1 (audit-stored={auditStored}, binOnly={foundBinOnly}, split={targetSplit}): comparing {samples.Count:N0} positions + {sibRootsCount:N0} sibling roots (tieBand={tieBand:0.0}) across Stored/Stello, Egaroucid 8.0.0, and Edax AVX...");
         var clock = Stopwatch.StartNew();
 
         double[] storedDiscs = samples.Select(s => s.ScoreDiscs).ToArray();
@@ -1025,7 +1025,7 @@ internal static class GenerateA1Command
                 return driver;
             },
             driver => driver.Dispose());
-        Console.WriteLine($"  crosscheck Egaroucid C++ finished ({clock.Elapsed:h\\:mm\\:ss}).");
+        Console.WriteLine($"  crosscheck Egaroucid 8.0.0 finished ({clock.Elapsed:h\\:mm\\:ss}).");
 
         Parallel.For(0, samples.Count, new ParallelOptions { MaxDegreeOfParallelism = workers },
             () => new EdaxDriver(edaxExe, edaxEval, 20),
@@ -1050,8 +1050,8 @@ internal static class GenerateA1Command
         md.AppendLine("|---|---|---:|---:|---:|---:|---:|---:|");
 
         AppendCrossStats(md, $"{lhsLabel} vs Edax AVX", samples.Count, stelloDiscs, edaxDiscs, isExactBucket);
-        AppendCrossStats(md, $"{lhsLabel} vs Egaroucid C++", samples.Count, stelloDiscs, egDiscs, isExactBucket);
-        AppendCrossStats(md, "Edax AVX vs Egaroucid C++", samples.Count, edaxDiscs, egDiscs, isExactBucket);
+        AppendCrossStats(md, $"{lhsLabel} vs Egaroucid 8.0.0", samples.Count, stelloDiscs, egDiscs, isExactBucket);
+        AppendCrossStats(md, "Edax AVX vs Egaroucid 8.0.0", samples.Count, edaxDiscs, egDiscs, isExactBucket);
 
         // Sibling pairwise rank agreement strictly on requested split siblings (NEVER fall back to test-regret-v6.sib!).
         if (sibRootsCount > 0)
@@ -1897,9 +1897,9 @@ internal static class GenerateA1Command
             md.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"- {lhs} vs Edax AVX: {(pStEd > 0 ? 100.0 * aStEd / pStEd : 0):0.00} % ({aStEd:N0}/{pStEd:N0} decided, {pStEd - aStEd:N0} disagreed, {tStEd:N0} within tie band)"));
             md.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"- {lhs} vs Egaroucid C++: {(pStEg > 0 ? 100.0 * aStEg / pStEg : 0):0.00} % ({aStEg:N0}/{pStEg:N0} decided, {pStEg - aStEg:N0} disagreed, {tStEg:N0} within tie band)"));
+                $"- {lhs} vs Egaroucid 8.0.0: {(pStEg > 0 ? 100.0 * aStEg / pStEg : 0):0.00} % ({aStEg:N0}/{pStEg:N0} decided, {pStEg - aStEg:N0} disagreed, {tStEg:N0} within tie band)"));
             md.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                $"- Edax AVX vs Egaroucid C++: {(pEdEg > 0 ? 100.0 * aEdEg / pEdEg : 0):0.00} % ({aEdEg:N0}/{pEdEg:N0} decided, {pEdEg - aEdEg:N0} disagreed, {tEdEg:N0} within tie band)"));
+                $"- Edax AVX vs Egaroucid 8.0.0: {(pEdEg > 0 ? 100.0 * aEdEg / pEdEg : 0):0.00} % ({aEdEg:N0}/{pEdEg:N0} decided, {pEdEg - aEdEg:N0} disagreed, {tEdEg:N0} within tie band)"));
         }
     }
 
@@ -1924,14 +1924,14 @@ internal static class GenerateA1Command
     private static string? FindEgaroucidRunner()
     {
         string p = Path.Combine(TrainerProgram.RepositoryFolder(), "Stello.Net", "tools", "Egaroucid.Runner", "bin",
-            OperatingSystem.IsWindows() ? "egaroucid-runner.exe" : "egaroucid-runner");
+            OperatingSystem.IsWindows() ? "egaroucid8-runner.exe" : "egaroucid8-runner");
         return File.Exists(p) ? p : null;
     }
 
     private static string? FindEgaroucidResources()
     {
-        string p = Path.Combine(TrainerProgram.RepositoryFolder(), "Egaroucid-main 7.8.2", "bin", "resources");
-        return Directory.Exists(p) ? p : null;
+        string p = Path.Combine(TrainerProgram.RepositoryFolder(), "Egaroucid-main", "bin", "resources");
+        return File.Exists(Path.Combine(p, "nnue.egnn")) ? p : null;
     }
 
     private sealed class EgaroucidDriver : IDisposable
@@ -1950,14 +1950,14 @@ internal static class GenerateA1Command
                 RedirectStandardError = true,
                 CreateNoWindow = true,
             };
-            _proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start egaroucid-runner.");
+            _proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start egaroucid8-runner.");
             _proc.BeginErrorReadLine();
             _proc.StandardInput.WriteLine(string.Create(CultureInfo.InvariantCulture, $"init 1 {hashBits} {resDir}"));
             _proc.StandardInput.Flush();
             string? ready = _proc.StandardOutput.ReadLine();
-            if (ready is null || !ready.Trim().StartsWith("ready", StringComparison.Ordinal))
+            if (ready is null || !ready.StartsWith("ready engine=8.0 ", StringComparison.Ordinal))
             {
-                throw new InvalidOperationException($"egaroucid-runner init failed: {ready}");
+                throw new InvalidOperationException($"egaroucid8-runner init failed: {ready}");
             }
         }
 
@@ -2003,7 +2003,7 @@ internal static class GenerateA1Command
                     : string.Create(CultureInfo.InvariantCulture, $"level {Math.Min(midDepth, Math.Max(1, empties - 1))}");
                 _proc.StandardInput.WriteLine(string.Create(CultureInfo.InvariantCulture, $"go {ebOwn:x16} {ebOpp:x16} {mode}"));
                 _proc.StandardInput.Flush();
-                string? line = _proc.StandardOutput.ReadLine() ?? throw new InvalidOperationException("egaroucid-runner EOF");
+                string? line = _proc.StandardOutput.ReadLine() ?? throw new InvalidOperationException("egaroucid8-runner EOF");
                 string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i + 1 < parts.Length; i++)
                 {
@@ -2013,7 +2013,7 @@ internal static class GenerateA1Command
                     }
                 }
 
-                throw new InvalidOperationException($"Unexpected egaroucid-runner line: {line}");
+                throw new InvalidOperationException($"Unexpected egaroucid8-runner line: {line}");
             }
         }
 

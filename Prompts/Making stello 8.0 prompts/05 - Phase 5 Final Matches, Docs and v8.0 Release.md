@@ -36,14 +36,14 @@ Before the first run, present applicable book work and every match and suite as 
 ### Part A — Final Release Benchmarks & Match Matrix (Working Rule #1)
 Stage the frozen `clang-release\stello_engine.dll` and effective desktop model (`H_play` and page policy from P8, `book=off`); verify actual allocations, hashes and idle CPU. Keep Phase 7 opponent settings (`hash-bits=21` where supported, neural-reversi `--hash-size 32`, record Kuroobi's actual table). Native continuity results are not web strength evidence.
 1. Run the timed `starts-v6.txt` release matrix (`587` starts / `1,174` games per match, `100 ms`, `500 ms`, `2,000 ms`, `1t` `--workers 8` and `8t` `--workers 1`; covered by the Part 0 approval; follow mandatory visible chat reporting in every waiting turn):
-   - All six conditions (about `13 h` per opponent): `stello-v7`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, `kuroobi`.
+   - All six conditions (about `13 h` per opponent): `stello-v7`, `egaroucid8-cpp`, `edax-avx`, `edax-fm`, `kuroobi`.
    - `neural-reversi`: `2,000 ms` `1t` + `8t`, and `game-s=15` `1t` (about `9 h`; it takes only whole seconds per move).
    - `2,000 ms 8t`: `--max-starts 300` (`600` games), as in the `v7.0` release.
    - `500 ms 1t` only (about `0.5 h` each): `stello-v6`, `stello-v5`, `stello-v4`, `stello-v2`, `stello-v1`.
    - Use the exact opponent builds, weights and settings of the `v7.0` release, so that the change in score is Stello's own. If an opponent has a newer release, tell the owner and propose extra matches; do not replace the old build.
    - Reconcile `38` matches / `41,168` games. Report standard Elo, separately flag-adjusted `game-s` results, and save as `Plans/benchmark-results/match_v8_rel_*`.
 2. Run final `solve-bench` FFO `#40–49` (three separate whole passes) and `#50–59` (one) at `1t`, `8t`, and `16t`. Require exact scores and certified optimal moves, allowing ties.
-3. Run Level `1, 5, 10` (`std-level`, `1,174` games each, game Elo and Pair-Disc W/D/L % / Elo) vs `stello-v7`, `egaroucid-cpp`, `edax-avx`, `edax-fm`, and `kuroobi`. Check the managed gap at levels `1,5` uses each side's own evaluator, including the preserved v7 file and correct FM/network role.
+3. Run Level `1, 5, 10` (`std-level`, `1,174` games each, game Elo and Pair-Disc W/D/L % / Elo) vs `stello-v7`, `egaroucid8-cpp`, `edax-avx`, `edax-fm`, and `kuroobi`. Check the managed gap at levels `1,5` uses each side's own evaluator, including the preserved v7 file and correct FM/network role.
 4. Record all final tables in `Plans/making-stello-8-0-findings.md`.
 
 ### Part B — Version Bump (`8.0.0` / `80000`) & Cross-Platform Release Verification

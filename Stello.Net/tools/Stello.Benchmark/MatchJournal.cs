@@ -294,7 +294,7 @@ internal sealed class MatchJournal : IDisposable
 
         if (saved.SideA != expected.SideA || saved.SideB != expected.SideB)
         {
-            throw new ArgumentException("side A or B settings, time limits, or Egaroucid book seeds differ from the saved match");
+            throw new ArgumentException("side A or B settings or time limits differ from the saved match");
         }
 
         if (saved.StartCount != expected.StartCount || saved.StartsHash != expected.StartsHash)

@@ -142,10 +142,10 @@ Articles, papers and source code on the internet that explain the techniques use
 
 | Link | What you find there |
 |---|---|
-| [Egaroucid on GitHub](https://github.com/Nyanyan/Egaroucid) | Takuto Yamana's Othello program (GPL-3.0-or-later), whose engine 7.9 Stello ports to C# (`Egaroucid.Engine`). |
-| [Egaroucid – website](https://www.egaroucid.nyanyan.dev/en/) | Downloads, including the resources the port reads (evaluation weights, hash numbers, opening book). |
+| [Egaroucid on GitHub](https://github.com/Nyanyan/Egaroucid) | Takuto Yamana's Othello program (GPL-3.0-or-later), whose engine 7.9 was ported to C# (`Egaroucid.Engine`, in Stello until 7.0). |
+| [Egaroucid – website](https://www.egaroucid.nyanyan.dev/en/) | Downloads, including the resources the port read (evaluation weights, hash numbers, opening book). |
 | [Technical explanation – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/explanation/) | How Egaroucid works: pattern evaluation, Multi-ProbCut, move ordering and the endgame search. |
-| [Training data – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/train-data/) | Egaroucid's self-play and match data. Stello's `eval-compare` uses it to measure evaluations; it may not be redistributed. As its terms ask: *Stello used Egaroucid's self-play data for training and testing its Othello AI.* |
+| [Training data – Egaroucid](https://www.egaroucid.nyanyan.dev/en/technology/train-data/) | Egaroucid's self-play and match data. Stello's `eval-compare` used it to measure evaluations; it may not be redistributed. As its terms ask: *Stello used Egaroucid's self-play data for training and testing its Othello AI.* |
 | [ProbCut – Chess Programming Wiki](https://www.chessprogramming.org/ProbCut) | Multi-ProbCut, the selective search Egaroucid uses. |
 
 ## Evolution 05–08: From Stello 1 to Stello 2.0
@@ -223,7 +223,7 @@ Articles, papers and source code on the internet that explain the techniques use
 |---|---|
 | [Edax `v4.7` – GitHub](https://github.com/abulmo/edax-reversi/releases/tag/v4.7) | Upstream C Edax reference (`engine=edax`), including bitboard `legal_and_potential` and endgame test suites (`fforum-40-59.obf`). |
 | [Edax AVX (`edax-reversi-AVX`) – GitHub](https://github.com/okuhara/edax-reversi-AVX/releases/tag/v4.5.6.1) | Toshihiko Okuhara's AVX2 / AVX-512VL / BMI2 fork (`engine=edax-avx`, built from `v4.5.7`), inspiration for 256-bit EVEX (`zmm = 0`), `LR_MASK`, `g_edge_table`, `VPADDW`, `SIMULLASTFLIP`, and ternary `PatternState`. |
-| [Egaroucid `v7.8.4` – GitHub](https://github.com/Nyanyan/Egaroucid/releases/tag/v7.8.4) | Takuto Yamana's native C++ engine (`engine=egaroucid-cpp`) used for timed, FFO `#40–59`, and fixed-level matches. |
+| [Egaroucid `v7.8.4` – GitHub](https://github.com/Nyanyan/Egaroucid/releases/tag/v7.8.4) | Takuto Yamana's native C++ engine (`engine=egaroucid-cpp`, until Stello 7.0) used for timed, FFO `#40–59`, and fixed-level matches. |
 | [FlipMind 1.0.0 Notice – Othello Club](https://othelloclub.com/en/notice_en/46) | Published Level `1, 5, 10` Pair-Disc-sum methodology used for non-selective evaluation benchmarks. |
 | [Hyatt Lockless Hashing – Chess Programming Wiki](https://www.chessprogramming.org/Shared_Hash_Table) | `key_xor ^ data` lockless 4-way 16-byte unified transposition table entries (`table.hpp`). |
 | [Intel AVX-512VL 256-bit EVEX – Intel Intrinsics Guide](https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html) | 256-bit EVEX (`_mm256_*` on AVX-512VL/CD/DQ/BW + GFNI) compiled with `-mprefer-vector-width=256` (`/vlen=256`) so `zmm = 0` avoids CPU downclocking. |

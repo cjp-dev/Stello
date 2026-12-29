@@ -66,7 +66,7 @@ Phase 1 spends `~240–320 h` on data, part of it on exact solving. This step de
 
 ### Step D — Create `Plans/making-stello-8-0-findings.md` & Record `v7.0-ref/` Baselines
 1. Initialize `Plans/making-stello-8-0-findings.md` with:
-   - Header (`feature/stello-8.0`, branched from `v7.0`, Ryzen 7 7800X3D + RTX 4080, verified external versions `Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 7.8.4`, `stello_engine_v7.dll` SHA-256, `stello-eval.bin` SHA-256, verified manifest ledger, RTX 4080 probe, disk headroom).
+   - Header (`feature/stello-8.0`, branched from `v7.0`, Ryzen 7 7800X3D + RTX 4080, verified external versions `Edax 4.7`, `Edax AVX 4.5.7`, `Egaroucid 8.0.0`, `stello_engine_v7.dll` SHA-256, `stello-eval.bin` SHA-256, verified manifest ledger, RTX 4080 probe, disk headroom).
    - Section `## Phase 0a: Setup & v7.0 Reference Baselines`.
 2. Stage `clang-release\stello_engine.dll` into `Stello.Benchmark` and `Stello.Trainer` `bin/Release/net10.0/`, verify CPU idle, and record under `Plans/benchmark-results/v7.0-ref/`:
    - `stello-cpp microbench` (`v4`, `v3`, `portable`), `mid-bench` (`d10`, `d12`, `d14`, `d16`, `d16-8t`, `d16-16t`, `handover-d12`), `deep24` (`d16/18/20/22` `1t`/`8t` + `hold36`), `ffo-40-49` & `ffo-50-59` (`1t/8t/15t/16t`), `endgame-random-14-24`, warmed WASM ST/MT (`mid-d10/d12`, `ffo-40-44` + raw/gzip/brotli sizes, cold init ms, peak RAM).

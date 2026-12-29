@@ -66,21 +66,21 @@ public class MatchResumeTests
         InvalidDataException exception = Assert.Throws<InvalidDataException>(() => MatchCommands.Match(Options.Parse(
             ["--a", "engine=stello-v1,depth=2,name=side-a", "--b", sideB, "--max-starts", "1", "--workers", "1", "--name", name, "--resume"], "resume"),
             resumedFolder, _ => throw new InvalidOperationException("The mismatched resume reached the match runner.")));
-        Assert.Contains("side A or B settings, time limits, or Egaroucid book seeds", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("side A or B settings or time limits", exception.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => MatchCommands.Match(Options.Parse(
             ["--a", sideA, "--b", sideB, "--max-starts", "1", "--workers", "1", "--name", name]),
             resumedFolder, _ => throw new InvalidOperationException("A fresh run overwrote an existing match log.")));
     }
 
     [Theory]
-    [InlineData("depth=2", "side A or B settings, time limits, or Egaroucid book seeds")]
-    [InlineData("engine=egaroucid,time-ms=1,seed=2", "side A or B settings, time limits, or Egaroucid book seeds")]
-    public void MatchJournal_ResumeRejectsChangedSideLimitsAndSeeds(string changedSide, string expectedMessage)
+    [InlineData("depth=2", "side A or B settings or time limits")]
+    [InlineData("engine=stello-v2,time-ms=2", "side A or B settings or time limits")]
+    public void MatchJournal_ResumeRejectsChangedSideLimits(string changedSide, string expectedMessage)
     {
         using var temp = new TemporaryDirectory();
         string path = Path.Combine(temp.Path, "match.games.jsonl");
         string start = "d3";
-        string originalSideA = "engine=egaroucid,time-ms=1,seed=1";
+        string originalSideA = "engine=stello-v2,time-ms=1";
         string sideB = "depth=1";
         List<string> starts = [start];
         MatchRunSettings saved = MatchRunSettings.Create(originalSideA, sideB, starts);

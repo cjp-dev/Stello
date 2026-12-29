@@ -82,7 +82,7 @@ All three must be able to play each other, in matches and in every benchmark of 
 |---|---|---|---|---|
 | Stello 1 | [Stello.Engine.V1](../../Stello.Net/Stello.Engine.V1) | `engine=stello-v1`, `--engine stello-v1` | The engine before 2.0 (commit a261a6d), frozen as the baseline | Tools and tests |
 | Stello 2 | [Stello.Engine](../../Stello.Net/Stello.Engine) | `engine=stello` (the default), `--engine stello` | The engine being improved; since phase 4 the engine of the apps | Apps, tools, tests |
-| Egaroucid | [Egaroucid.Engine](../../Stello.Net/Egaroucid.Engine) | `engine=egaroucid`, `--engine egaroucid` | The C# port of Egaroucid 7.9 ([chapter 03](03-the-egaroucid-port.md)), exact node for node on 1 thread: the reference | Tools and tests |
+| Egaroucid | [Egaroucid.Engine](https://github.com/cjp-dev/Stello/tree/v7.0/Stello.Net/Egaroucid.Engine) | `engine=egaroucid`, `--engine egaroucid` | The C# port of Egaroucid 7.9 ([chapter 03](03-the-egaroucid-port.md)), exact node for node on 1 thread: the reference | Tools and tests |
 
 - **Stello 1 and Stello 2 share** the board, the moves, the limits, the results and the opening book code. Only the search, the evaluation, the move ordering, the time control, the transposition table and `ComputerPlayer` are copied into `Stello.Engine.V1` ([chapter 05](05-phases-0-2-the-evaluation.md#phase-0-the-frozen-baseline)).
 - **Stello 1 is never changed.** A test checks 32 recorded searches, so every match against it compares with the same engine.

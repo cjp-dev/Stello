@@ -185,7 +185,7 @@ The C# search files of this chapter are kept, frozen, in `Stello.Engine.V2`. Sin
 | [EndgameBits.cs](../../Stello.Net/Stello.Engine.V2/Endgame/EndgameBits.cs) | `Flips`, `LegalMoves`, `LoneEmpties`, `Parity`, `WeightedMoves`, `PotentialMobility`, the stability thresholds |
 | [StableDiscs.cs](../../Stello.Net/Stello.Engine.V2/Endgame/StableDiscs.cs), [LocalTable.cs](../../Stello.Net/Stello.Engine.V2/Endgame/LocalTable.cs) | The stable discs; the local table of 7–13 empty squares |
 | [SearchEngine.cs](../../Stello.Net/Stello.Engine.V2/SearchEngine.cs) | `Search` (the solve-mode ordering, the two passes), `SolveRoot`, `SolveShallow`, `CheckAbort` |
-| Source: [Egaroucid.Engine/EndSearch.cs](../../Stello.Net/Egaroucid.Engine/EndSearch.cs), [Stability.cs](../../Stello.Net/Egaroucid.Engine/Stability.cs) | The port's endgame code that the last 13 squares were adapted from |
+| Source: [Egaroucid.Engine/EndSearch.cs](https://github.com/cjp-dev/Stello/blob/v7.0/Stello.Net/Egaroucid.Engine/EndSearch.cs), [Stability.cs](https://github.com/cjp-dev/Stello/blob/v7.0/Stello.Net/Egaroucid.Engine/Stability.cs) | The port's endgame code that the last 13 squares were adapted from |
 | [Stello.Engine.V1/SearchEngine.cs](../../Stello.Net/Stello.Engine.V1/SearchEngine.cs) | Stello 1's solver, the one that was replaced |
 
 ## Further reading

@@ -2,6 +2,8 @@
 
 [Back to the index](README.md)
 
+> **Removed after Stello 7.0:** the C# port (`engine=egaroucid`), native Egaroucid 7.8.4 (`engine=egaroucid-cpp`) and the command `eval-compare` are no longer in the repository. They are kept in the [`v7.0` tag](https://github.com/cjp-dev/Stello/tree/v7.0). Matches now use native Egaroucid 8.0.0 (`engine=egaroucid8-cpp`). `make-exact` now solves with Stello's own endgame solver.
+
 ## In short
 
 Before the engine is changed, there must be a way to tell whether a change helps. The console tool [Stello.Benchmark](../../Stello.Net/tools/Stello.Benchmark) measures the engine in three ways:
@@ -24,7 +26,7 @@ dotnet run -c Release --project Stello.Net/tools/Stello.Benchmark -- <command> [
 | `solve-bench [--engine stello\|stello-v4\|stello-v3\|stello-v2\|stello-v1\|egaroucid] [--eval <file>] [--positions <file>] [--from 40] [--to 44] [--passes 1] [--hash-bits N] [--threads N] [--out <file.json>] [--compare <file.json>]` | Solves FFO positions #40 to #44 (or another range of #40–#59) exactly ([below](#the-endgame-benchmark-solve-bench)). |
 | `mid-bench [--engine stello\|stello-v4\|stello-v3\|stello-v2\|stello-v1\|egaroucid] [--eval <file>] [--side <keys>] [--positions <file>] [--depth 10] [--mpc 100 \| --level L] [--passes 3] [--hash-bits N] [--selective on\|off] [--probcut-pct N] [--threads N] [--out <file.json>] [--compare <file.json>]` | Searches the midgame positions to a fixed depth ([below](#the-midgame-benchmark-mid-bench)). |
 | `eval-compare [--data <folder>] [--files N] [--per-empties 5000] [--name <name>]` | Scores Stello 1's and Egaroucid's evaluations against the final scores of Egaroucid's training games ([Comparing engines](#comparing-engines)). |
-| `make-exact [--starts <file>] [--from 20] [--games 100] [--depth 6] [--empties 28,26,24] [--workers N] [--out <file>]` | Writes midgame positions with every move solved exactly by the Egaroucid port. |
+| `make-exact [--starts <file>] [--from 20] [--games 100] [--depth 6] [--empties 28,26,24] [--workers N] [--out <file>]` | Writes midgame positions with every move solved exactly by Stello's endgame solver. |
 | `mid-quality [--positions <file>] [--times 50,200,1000] [--engines stello,stello-v1,egaroucid \| --sides "<side>;<side>"] [--workers N] [--max-positions N] [--name <name>]` | The discs each engine's move loses against perfect play, at a fixed time per move. |
 | `make-starts [--book <book.txt>] [--plies 10-12] [--max-value 40] [--out <file>]` | Writes the start positions for `match` from the opening book. |
 | `make-positions [--starts <file>] [--games 20] [--depth 6] [--empties 48,42,36,30,26] [--out <file>]` | Writes the midgame positions for `mid-bench`. |
@@ -144,7 +146,7 @@ Three commands compare the engines part by part:
 | Command | What it does |
 |---|---|
 | `eval-compare` | Scores Stello 1's and Egaroucid's evaluations against the final scores of Egaroucid's training games. The data is not in the repository (its terms forbid redistribution); by default it is read from `Training data/Egaroucid_Train_Data/0001_egaroucid_7_5_1_lv17`. Stello's evaluation is measured with the trainer's `report` ([below](#the-trainers-measurements)). |
-| `make-exact` | Writes midgame positions from Stello's games with every move solved exactly by the port, to `Data/midgame-exact.txt`. An existing file is continued. |
+| `make-exact` | Writes midgame positions from Stello's games with every move solved exactly by Stello's endgame solver (until 7.0 by the port), to `Data/midgame-exact.txt`. An existing file is continued. |
 | `mid-quality` | Measures the discs each engine's move loses against perfect play on those positions, at a fixed time per move, with paired differences for every pair of engines. `--sides "<side>;<side>"` takes match sides instead of engine names, for example with `eval=` or `mpc=`. |
 
 The commands used most in the 2.0 work:
@@ -255,9 +257,9 @@ The midgame search visits about **3.3 million nodes per second**, the solver abo
 | [MatchReport.cs](../../Stello.Net/tools/Stello.Benchmark/MatchReport.cs) | `MatchReport.Of`, `Markdown`, `EloOf`, `SideSummary` |
 | [BenchCommands.cs](../../Stello.Net/tools/Stello.Benchmark/BenchCommands.cs) | `SolveBench`, `MidBench`, `MakePositions`, `Run` (the interleaved passes), `Compare` |
 | [BenchSearcher.cs](../../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs) | `Create`: the engine of `solve-bench` and `mid-bench` (`--engine`, `--eval`, `--side`, `--mpc`, `--level`) |
-| [EvalCommands.cs](../../Stello.Net/tools/Stello.Benchmark/EvalCommands.cs) | `EvalCompare` |
+| [EvalCommands.cs](https://github.com/cjp-dev/Stello/blob/v7.0/Stello.Net/tools/Stello.Benchmark/EvalCommands.cs) | `EvalCompare` |
 | [QualityCommands.cs](../../Stello.Net/tools/Stello.Benchmark/QualityCommands.cs) | `MakeExact`, `MidQuality` |
-| [EgaroucidPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | the Egaroucid port as a match player |
+| [EgaroucidPlayer.cs](https://github.com/cjp-dev/Stello/blob/v7.0/Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | the Egaroucid port as a match player |
 | [V1MatchPlayer.cs](../../Stello.Net/Stello.Engine.V1/V1MatchPlayer.cs) | Stello 1 with its book as a match player |
 | [BookMatch.cs](../../Stello.Net/Stello.Engine/BookMatch.cs) | `EngineMatch.Play` (the games), `MatchSide`, `SideStats`, `MatchSummary.Of` |
 | [BenchmarkPosition.cs](../../Stello.Net/Stello.Engine/Benchmark/BenchmarkPosition.cs) | `Read`, `Parse`, `Format` (the position files) |

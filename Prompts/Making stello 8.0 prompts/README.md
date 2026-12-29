@@ -75,7 +75,7 @@ Use the plan's [corpus contract](../../Plans/making-stello-8-0-plan.md#corpus-co
    - `engine=edax`: **Edax `4.7`** (`edax-reversi-master/bin/wEdax-native.exe`, `-hash-bits 21`)
    - `engine=edax-avx`: **Edax AVX `4.5.7`** (`edax-reversi-AVX-master/bin/wEdax-avx-native.exe`, `-hash-bits 21`)
    - `engine=edax-fm` *(built in 7.0 Phase 7)*: **Edax FM `4.6`** (distinct adapter + verified `42,500,724`-B FM weights `f81461e0...`; never alias `edax` or `edax-avx`)
-   - `engine=egaroucid-cpp`: **Egaroucid `7.8.4`** (`Egaroucid-main` via `Egaroucid.Runner`, `-hash-bits 21`)
+   - `engine=egaroucid8-cpp`: **Egaroucid `8.0.0`** (`Egaroucid-main` via `Egaroucid.Runner`, `-hash-bits 20` = `32 MiB`)
    - `engine=kuroobi` *(built in 7.0 Phase 7)*: **Kuroobi** (`kuroobi-main`, MIT, `kuroobi-gtp` + `htz/kuroobi-weights`). Always pass `--solve-empties`; it defaults to the depth.
    - `engine=neural-reversi` *(built in 7.0 Phase 7)*: **neural-reversi** (`neural-reversi-main`, GPL-3.0, its CLI's GTP mode). `game-s`, or `time-ms` in whole seconds only (`time_settings 0 <s> 0`).
    - Both load their own weights **per process** (Kuroobi about `1.5 GB`; measure neural-reversi): check RAM and measure speed before choosing `--workers`. Their weights are for matches only, never for training.

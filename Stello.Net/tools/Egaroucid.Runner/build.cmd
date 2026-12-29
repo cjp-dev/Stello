@@ -39,53 +39,13 @@ where clang++.exe >nul 2>nul || (echo Could not find clang++.exe 1>&2 & exit /b 
 
 if not exist "%HERE%\bin" mkdir "%HERE%\bin"
 
-set "MODE=%~1"
-if "%MODE%"=="" set "MODE=both"
-
-if /i "%MODE%"=="both" (
-    set "BUILT=0"
-    if exist "%REPO%\Egaroucid-main 7.8.2\src\engine\engine_all.hpp" (
-        call :build_one "%REPO%\Egaroucid-main 7.8.2" "egaroucid-runner.exe" || exit /b 1
-        set "BUILT=1"
-    ) else (
-        echo Skipping egaroucid-runner.exe: "%REPO%\Egaroucid-main 7.8.2" not found.
-    )
-    if exist "%REPO%\Egaroucid-main\src\engine\engine_all.hpp" (
-        call :build_one "%REPO%\Egaroucid-main" "egaroucid8-runner.exe" || exit /b 1
-        set "BUILT=1"
-    ) else (
-        echo Skipping egaroucid8-runner.exe: "%REPO%\Egaroucid-main" not found.
-    )
-    if "!BUILT!"=="0" (
-        echo No Egaroucid source directories found. 1>&2
-        exit /b 1
-    )
-    exit /b 0
-)
-
-if /i "%MODE%"=="v7" (
-    set "SRC=%~2"
-    if "!SRC!"=="" set "SRC=%REPO%\Egaroucid-main 7.8.2"
-    call :build_one "!SRC!" "egaroucid-runner.exe" || exit /b 1
-    exit /b 0
-)
-
-if /i "%MODE%"=="v8" (
-    set "SRC=%~2"
-    if "!SRC!"=="" set "SRC=%REPO%\Egaroucid-main"
-    call :build_one "!SRC!" "egaroucid8-runner.exe" || exit /b 1
-    exit /b 0
-)
-
-set "SRC=%~1"
-set "OUT=%~2"
-if "%OUT%"=="" set "OUT=egaroucid-runner.exe"
-call :build_one "%SRC%" "%OUT%" || exit /b 1
-exit /b 0
-
-:build_one
+rem Usage: build.cmd [Egaroucid 8.0.0 source folder]   (default: <repo>\Egaroucid-main)
+rem "v8" as the first argument is still accepted and ignored.
 set "EGAROUCID=%~1"
-set "OUTNAME=%~2"
+if /i "%EGAROUCID%"=="v8" set "EGAROUCID=%~2"
+if "%EGAROUCID%"=="" set "EGAROUCID=%REPO%\Egaroucid-main"
+set "OUTNAME=egaroucid8-runner.exe"
+
 if not exist "%EGAROUCID%\src\engine\engine_all.hpp" (
     echo Egaroucid source not found in "%EGAROUCID%" 1>&2
     exit /b 1

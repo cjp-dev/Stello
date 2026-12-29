@@ -9,9 +9,9 @@ Stello is licensed under the GNU General Public License version 3 only (GPL-3.0-
 - **Licence:** GPL-3.0-or-later. Stello uses it under GPL version 3.
 
 What Stello takes from it:
-- **The engine port.** `Stello.Net/Egaroucid.Engine` is a C# port of the Egaroucid engine: board, evaluation, search, endgame search, time management and opening book lookup. The port is in progress; see [Plans/egaroucid-port-plan.md](Plans/egaroucid-port-plan.md). Each ported file names its C++ original and carries its licence header.
+- **The engine port (until Stello 7.0).** `Stello.Net/Egaroucid.Engine` was a C# port of the Egaroucid engine, used by the tools and tests to compare engines. It was removed after version 7.0 and is still in the [`v7.0` tag](https://github.com/cjp-dev/Stello/tree/v7.0/Stello.Net/Egaroucid.Engine), where each ported file names its C++ original and carries its licence header.
 - **Stello 2's endgame solver.** `Stello.Net/Stello.Engine/Endgame/` adapts Egaroucid's endgame search of the last 13 empty squares, its stable-disc calculation and its move-ordering weights, through the port. Each file names its C++ original.
-- **Resource files.** The port reads Egaroucid's evaluation weights, hash tables and opening book from a local copy of Egaroucid. These files are not included in this repository.
+- **Match opponent.** `Stello.Net/tools/Egaroucid.Runner` builds a runner from a local copy of Egaroucid 8.0.0, for matches and for checking training labels. Egaroucid's source, weights and other files are not included in this repository.
 - **Ideas and methods.** Some come from its source code and its technology pages.
 
 ## Egaroucid training data
@@ -19,7 +19,7 @@ What Stello takes from it:
 - **Author:** Takuto Yamana
 - **Link:** [training data](https://www.egaroucid.nyanyan.dev/en/technology/train-data/)
 
-Stello 2's evaluation, `Stello.Net/Book/stello-eval.bin`, was trained on this data by `Stello.Net/tools/Stello.Trainer`. The file holds only the trained pattern weights, not the data. The engine comparison tools also use the data to measure how accurate an evaluation is. The data's terms forbid redistribution, so it is not part of this repository. As the terms ask: *Stello used Egaroucid's self-play data for training and testing its Othello AI.*
+Stello 2's evaluation, `Stello.Net/Book/stello-eval.bin`, was trained on this data by `Stello.Net/tools/Stello.Trainer`. The file holds only the trained pattern weights, not the data. The trainer also uses the data to measure how accurate an evaluation is. The data's terms forbid redistribution, so it is not part of this repository. As the terms ask: *Stello used Egaroucid's self-play data for training and testing its Othello AI.*
 
 ## Edax
 

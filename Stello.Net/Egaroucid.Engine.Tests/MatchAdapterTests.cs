@@ -7,14 +7,24 @@ using EngineBoard = Stello.Engine.Board;
 
 namespace Stello.Egaroucid.Tests;
 
-/// <summary>Phase 5 of Plans/egaroucid-port-plan.md: the port as a match side in the benchmark tool.</summary>
+/// <summary>The tests that measure time: they do not run at the same time as other tests.</summary>
+[CollectionDefinition("Timing", DisableParallelization = true)]
+public class TimingCollection;
+
+/// <summary>Match sides and players of the benchmark tool.</summary>
 [Collection("Timing")]
 public class MatchAdapterTests
 {
     [Fact]
-    public void ToEgaroucid_TheStartPositionIsEgaroucids()
+    public void EgaroucidSquares_AreStellosTurnedHalfWayRound()
     {
-        Assert.Equal(Board.Initial, EgaroucidPlayer.ToEgaroucid(EngineBoard.Initial, Player.Black));
+        Assert.Equal("a1", EgaroucidCppMatchPlayer.ToSquare(63).ToString());
+        Assert.Equal("h8", EgaroucidCppMatchPlayer.ToSquare(0).ToString());
+        for (int index = 0; index < 64; index++)
+        {
+            ulong egaroucid = EgaroucidCppMatchPlayer.ReverseBits(1UL << index);
+            Assert.Equal(index, EgaroucidCppMatchPlayer.ToSquare(System.Numerics.BitOperations.TrailingZeroCount(egaroucid)).Index);
+        }
     }
 
     [Fact]
@@ -27,48 +37,15 @@ public class MatchAdapterTests
         Assert.Equal(Enumerable.Range(50, 10).Select(id => id.ToString()), selected.Select(position => position.Id));
     }
 
-    /// <summary>Along random games, both boards have the same legal moves and give the same position after each move.</summary>
-    [Fact]
-    public void ToEgaroucid_KeepsMovesAndFlipsAlongRandomGames()
-    {
-        var random = new Random(5);
-        for (int game = 0; game < 50; game++)
-        {
-            EngineBoard board = EngineBoard.Initial;
-            Player player = Player.Black;
-            while (!board.IsGameOver)
-            {
-                if (!board.HasLegalMove(player))
-                {
-                    player = player.Opponent();
-                    continue;
-                }
-
-                Board egaroucid = EgaroucidPlayer.ToEgaroucid(board, player);
-                ulong legal = board.LegalMoves(player);
-                Assert.Equal(EgaroucidPlayer.ReverseBits(legal), egaroucid.GetLegal());
-
-                Square[] moves = Square.InMask(legal).ToArray();
-                Square move = moves[random.Next(moves.Length)];
-                Assert.Equal(move, EgaroucidPlayer.ToSquare(63 - move.Index));
-                var flip = new Flip();
-                flip.Calc(egaroucid.Player, egaroucid.Opponent, 63 - move.Index);
-                egaroucid.MoveBoard(flip);
-
-                board = board.Play(player, move);
-                player = player.Opponent();
-                Assert.Equal(EgaroucidPlayer.ToEgaroucid(board, player), egaroucid);
-            }
-        }
-    }
-
     [Theory]
-    [InlineData("engine=egaroucid,depth=5")]
+    [InlineData("engine=egaroucid8-cpp,depth=5")]
     [InlineData("level=5")]
     [InlineData("seed=3,time-ms=100")]
-    [InlineData("engine=egaroucid,time-ms=100,level=5")]
-    [InlineData("engine=egaroucid,time-ms=100,hash-bits=26")]
+    [InlineData("engine=egaroucid8-cpp,time-ms=100,level=5")]
+    [InlineData("engine=egaroucid8-cpp,time-ms=100,hash-bits=28")]
     [InlineData("engine=unknown,time-ms=100")]
+    [InlineData("engine=egaroucid,time-ms=100")]
+    [InlineData("engine=egaroucid-cpp,time-ms=100")]
     [InlineData("time-ms=100,book=yes")]
     [InlineData("depth=5,opt=ybwc")]
     [InlineData("depth=5,opt=unknown=on")]
@@ -107,31 +84,20 @@ public class MatchAdapterTests
         Assert.False(side.Options.Ybwc);
     }
 
-    [EgaroucidFact]
-    public void EngineMatch_PlaysTheEgaroucidPortAgainstStello()
+    /// <summary>The saved scores were solved by another engine, the C# port of Egaroucid that Stello had until version 7.0.</summary>
+    [Fact]
+    public void MakeExact_FindsTheSavedScoreOfEveryMove()
     {
-        Fixtures.LoadResources();
-        MatchSide stello = MatchCommands.ParseSide("depth=2,name=stello");
-        MatchSide egaroucid = MatchCommands.ParseSide("engine=egaroucid,time-ms=20,hash-bits=16,book=on,name=egaroucid");
-        Assert.Contains("Egaroucid port, 20 ms/move, table bits 16, book", MatchCommands.Describe(egaroucid), StringComparison.Ordinal);
-        Assert.Contains("strict time on", MatchCommands.Describe(egaroucid), StringComparison.Ordinal);
-
-        IReadOnlyList<MatchPair> pairs = new EngineMatch(stello, egaroucid, 2).Play(["d3c3c4c5f6f3f4e2d2c2", "d3c5e6d2c6d6c7f6f4f3b4"], null, CancellationToken.None);
-
-        Assert.Equal(2, pairs.Count);
-        foreach ((string start, MatchGame game) in pairs.SelectMany(pair => new[] { (pair.Start, pair.AFirst), (pair.Start, pair.BFirst) }))
+        List<BenchmarkPosition> saved = BenchmarkPosition.Load(Program.DataFile("midgame-exact.txt"))
+            .Where(p => p.Board.EmptyCount == 24).Take(3).ToList();
+        Assert.Equal(3, saved.Count);
+        var engine = new SearchEngine(19);
+        foreach (BenchmarkPosition position in saved)
         {
-            (EngineBoard board, Player toMove) = BookTextFormat.Replay(start);
-            foreach (Move move in game.Moves)
-            {
-                board = move.IsPass ? board : board.Play(toMove, move.Square!.Value);
-                toMove = toMove.Opponent();
-            }
+            BenchmarkPosition solved = QualityCommands.SolveMoves(engine, position with { Score = null, MoveScores = [] }, threads: 4, CancellationToken.None);
 
-            Assert.True(board.IsGameOver, "the game was played to the end");
-            Assert.Equal(game.DiscsB, board.Count(game.ColourB) - board.Count(game.ColourB.Opponent()));
-            Assert.True(game.StatsB.Searched > 5);
-            Assert.InRange(game.StatsB.Longest.TotalMilliseconds, 1, 500);
+            Assert.Equal(position.Score, solved.Score);
+            Assert.Equal(position.MoveScores, solved.MoveScores);
         }
     }
 
@@ -147,48 +113,6 @@ public class MatchAdapterTests
 
         Assert.Equal(2, pairs.Count);
         Assert.All(pairs, pair => Assert.True(pair.AFirst.Moves.Count > 40 && pair.BFirst.Moves.Count > 40));
-    }
-
-    [EgaroucidFact]
-    public void EgaroucidPlayer_WithTheSameSeed_PlaysTheSameBookMoves()
-    {
-        Fixtures.LoadResources();
-        var first = new EgaroucidPlayer(16, EgaroucidResources.Book, 2, 7);
-        var second = new EgaroucidPlayer(16, EgaroucidResources.Book, 2, 7);
-        foreach (EgaroucidPlayer player in new[] { first, second })
-        {
-            player.NewGame();
-        }
-
-        EngineBoard board = EngineBoard.Initial;
-        Player toMove = Player.Black;
-        for (int ply = 0; ply < 8; ply++)
-        {
-            Stello.Engine.SearchResult a = first.ChooseMove(board, toMove, SearchLimits.TimePerMove(TimeSpan.FromMilliseconds(20)), CancellationToken.None);
-            Stello.Engine.SearchResult b = second.ChooseMove(board, toMove, SearchLimits.TimePerMove(TimeSpan.FromMilliseconds(20)), CancellationToken.None);
-            Assert.Equal(ScoreKind.Book, a.Kind);
-            Assert.Equal(a.Move, b.Move);
-            board = board.Play(toMove, a.Move.Square!.Value);
-            toMove = toMove.Opponent();
-        }
-    }
-
-    [EgaroucidTheory]
-    [InlineData("engine=egaroucid,time-ms=20", "strict time on")]
-    [InlineData("engine=egaroucid,time-ms=20,time-strict=off", "strict time off")]
-    public void ParseSide_EgaroucidTimeStrictDefaultsOnAndCanBeDisabled(string sideText, string expected)
-    {
-        MatchSide side = MatchCommands.ParseSide(sideText);
-
-        Assert.Contains(expected, MatchCommands.Describe(side), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ParseSide_TimeStrictIsOnlyValidForEgaroucid()
-    {
-        ArgumentException exception = Assert.Throws<ArgumentException>(() => MatchCommands.ParseSide("time-ms=20,time-strict=on"));
-
-        Assert.Contains("time-strict is only for engine=egaroucid", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -2,6 +2,8 @@
 
 [Back to the index](README.md)
 
+> **Removed after Stello 7.0:** the C# port (`engine=egaroucid`), native Egaroucid 7.8.4 (`engine=egaroucid-cpp`) and the command `eval-compare` are no longer in the repository. They are kept in the [`v7.0` tag](https://github.com/cjp-dev/Stello/tree/v7.0). Matches now use native Egaroucid 8.0.0 (`engine=egaroucid8-cpp`).
+
 ## In short
 
 The C# port of Egaroucid ([chapter 03](03-the-egaroucid-port.md)) was measured against Stello one component at a time, on 1 thread each, in October 2026, before the work on Stello 2.0 began. The result:
@@ -186,10 +188,10 @@ Each step was measured against Stello 1 (`engine=stello-v1`) and Egaroucid (`eng
 | File | Main members |
 |---|---|
 | [MatchCommands.cs](../../Stello.Net/tools/Stello.Benchmark/MatchCommands.cs) | `ParseSide` (the `engine=` key and the other side keys), `LoadEgaroucid` |
-| [EgaroucidPlayer.cs](../../Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | the port as a match player (`IMatchPlayer`) |
+| [EgaroucidPlayer.cs](https://github.com/cjp-dev/Stello/blob/v7.0/Stello.Net/tools/Stello.Benchmark/EgaroucidPlayer.cs) | the port as a match player (`IMatchPlayer`) |
 | [V1MatchPlayer.cs](../../Stello.Net/Stello.Engine.V1/V1MatchPlayer.cs) | Stello 1 with its book as a match player |
 | [BenchSearcher.cs](../../Stello.Net/tools/Stello.Benchmark/BenchSearcher.cs) | `Create`: the engine of `solve-bench` and `mid-bench` |
-| [EvalCommands.cs](../../Stello.Net/tools/Stello.Benchmark/EvalCommands.cs) | `EvalCompare` |
+| [EvalCommands.cs](https://github.com/cjp-dev/Stello/blob/v7.0/Stello.Net/tools/Stello.Benchmark/EvalCommands.cs) | `EvalCompare` |
 | [QualityCommands.cs](../../Stello.Net/tools/Stello.Benchmark/QualityCommands.cs) | `MakeExact`, `MidQuality` |
 
 ---

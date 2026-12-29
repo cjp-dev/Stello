@@ -13,7 +13,7 @@ internal sealed record BenchResult(string Id, int Empties, string Move, int Scor
 /// <summary>A benchmark run as saved by --out and read by --compare.</summary>
 internal sealed record BenchRun(string Command, string Date, int ProcessorCount, string Limits, int HashBits, int Passes, IReadOnlyList<BenchResult> Results)
 {
-    /// <summary>stello or egaroucid; runs saved before the Egaroucid port have no engine and are Stello's.</summary>
+    /// <summary>The engine, such as stello or egaroucid8-cpp; the oldest saved runs have none and are Stello's.</summary>
     public string Engine { get; init; } = "stello";
 
     /// <summary>Whether the hash table lay in large memory pages; null for other engines and older runs.</summary>

@@ -23,7 +23,7 @@ internal static class TrainerProgram
                                     Train pattern weights stage by stage and write an evaluation file.
           report --model <file> [--data <folder>] [--max-per-discs N] [--name <name>]
                                     The model's error on the test positions per number of empty squares, next to
-                                    Stello 1 (scaled) and the Egaroucid port.
+                                    Stello 1 (scaled).
           mpc [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--split auto|mpc|test] [--workers N] [--out <file.csv>] | mpc --fit <file.csv>
           mpc-end [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--split auto|mpc|test] [--workers N] [--out <file.csv>] | mpc-end --fit <file.csv>
                                     Search test positions without selectivity to every depth and fit the Multi-ProbCut
@@ -32,7 +32,7 @@ internal static class TrainerProgram
           selfplay-a1 [options]     Generate Stage 0-split self-play roots, sibling groups, book, and forced passes.
           verify-split-v6 [options] Verify 0 D4-canonical overlaps between corpus shards and Stage 0 Split.Test.
           regret-set-v6 [options]   Build untouched Stage 0 Split.Test full-child regret benchmark (.sib).
-          crosscheck-a1 [options]   Cross-check labels and sibling rank agreement vs Edax AVX and Egaroucid C++.
+          crosscheck-a1 [options]   Cross-check labels and sibling rank agreement vs Edax AVX and Egaroucid 8.0.0.
           eval-regret --model <f>   Measure fixed-depth selective=off move regret and static error breakdown.
           audit-mob2d [options]     Track A2 (2A/2C): joint 2D mobility residual + cheap leaf scalar audit.
           audit-shapes [options]    Track A2 (2C): egaroucid16 shape byte cost + leave-one-shape-out audit.

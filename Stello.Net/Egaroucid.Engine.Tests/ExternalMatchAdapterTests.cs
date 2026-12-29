@@ -450,82 +450,60 @@ public class ExternalMatchAdapterTests
     [Fact]
     public void EgaroucidCpp_ParseResult_AcceptsDoubleProbabilityAndNeverRoundsSelectiveToExact()
     {
-        int policy = Enumerable.Range(0, 64).First(p => EngineBoard.Initial.IsLegal(Player.Black, EgaroucidPlayer.ToSquare(p)));
+        int policy = Enumerable.Range(0, 64).First(p => EngineBoard.Initial.IsLegal(Player.Black, EgaroucidCppMatchPlayer.ToSquare(p)));
 
         var sel999 = EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 4 depth 12 prob 99.9 end 1 nodes 12345 ms 100",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(100), "egaroucid8-runner");
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(100));
         Assert.Equal(ScoreKind.Heuristic, sel999.Kind);
         Assert.Equal(4, sel999.Score);
         Assert.Equal(12345, sel999.Nodes);
 
         var sel9999 = EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 2 depth 14 prob 99.99 end 1 nodes 54321 ms 120",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(120), "egaroucid8-runner");
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(120));
         Assert.Equal(ScoreKind.Heuristic, sel9999.Kind);
 
         var exactInt = EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 6 depth 20 prob 100 end 1 nodes 999 ms 50",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(50), "egaroucid-runner");
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(50));
         Assert.Equal(ScoreKind.Exact, exactInt.Kind);
 
         var exactDouble = EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 6 depth 20 prob 100.0 end 1 nodes 999 ms 50",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(50), "egaroucid8-runner");
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(50));
         Assert.Equal(ScoreKind.Exact, exactDouble.Kind);
 
         var midgame100 = EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 0 depth 10 prob 100 end 0 nodes 500 ms 10",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(10), "egaroucid8-runner");
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(10));
         Assert.Equal(ScoreKind.Heuristic, midgame100.Kind);
 
         Assert.Throws<InvalidOperationException>(() => EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 0 depth 10 prob NaN end 1 nodes 500 ms 10",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(10), "egaroucid8-runner"));
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(10)));
         Assert.Throws<InvalidOperationException>(() => EgaroucidCppMatchPlayer.ParseResult(
             $"bestmove {policy} score 0 depth 10 prob 101 end 1 nodes 500 ms 10",
-            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(10), "egaroucid8-runner"));
+            EngineBoard.Initial, Player.Black, TimeSpan.FromMilliseconds(10)));
     }
 
     [Fact]
-    public void EgaroucidCpp_MapMpcLevel_And_ReadyHandshake_DistinguishVersions()
+    public void EgaroucidCpp_MapMpcLevel_And_ReadyHandshake_AcceptOnlyVersion8()
     {
-        Assert.Equal((6, 100.0), EgaroucidCppMatchPlayer.MapMpcLevel(EgaroucidCppVersion.V78, "100"));
-        Assert.Equal((7, 100.0), EgaroucidCppMatchPlayer.MapMpcLevel(EgaroucidCppVersion.V80, "100"));
-        Assert.Equal((6, 99.99), EgaroucidCppMatchPlayer.MapMpcLevel(EgaroucidCppVersion.V80, "99.99"));
-        Assert.Throws<ArgumentException>(() => EgaroucidCppMatchPlayer.MapMpcLevel(EgaroucidCppVersion.V78, "99.99"));
+        Assert.Equal((7, 100.0), EgaroucidCppMatchPlayer.MapMpcLevel("100"));
+        Assert.Equal((6, 99.99), EgaroucidCppMatchPlayer.MapMpcLevel("99.99"));
+        Assert.Throws<ArgumentException>(() => EgaroucidCppMatchPlayer.MapMpcLevel("50"));
 
-        EgaroucidCppMatchPlayer.VerifyReadyHandshake("ready engine=7.8 mpc100=6 nnue=0 lazy=0", EgaroucidCppVersion.V78, "egaroucid-runner");
-        EgaroucidCppMatchPlayer.VerifyReadyHandshake("ready engine=8.0 mpc100=7 nnue=1 lazy=6", EgaroucidCppVersion.V80, "egaroucid8-runner");
+        EgaroucidCppMatchPlayer.VerifyReadyHandshake("ready engine=8.0 mpc100=7 nnue=1 lazy=6");
         Assert.Throws<InvalidOperationException>(() =>
-            EgaroucidCppMatchPlayer.VerifyReadyHandshake("ready engine=8.0 mpc100=7 nnue=1 lazy=6", EgaroucidCppVersion.V78, "egaroucid-runner"));
-        Assert.Throws<InvalidOperationException>(() =>
-            EgaroucidCppMatchPlayer.VerifyReadyHandshake("ready engine=7.8 mpc100=6 nnue=0 lazy=0", EgaroucidCppVersion.V80, "egaroucid8-runner"));
-    }
-
-    [Fact]
-    public void EgaroucidResources_RejectsV80DirectoryAndAcceptsV78Directory()
-    {
-        string? v78 = EgaroucidResources.FindDirectory();
-        string? v80 = EgaroucidCppMatchPlayer.FindResourceDirectory(EgaroucidCppVersion.V80);
-        if (v78 is not null)
-        {
-            Assert.True(EgaroucidResources.IsResourceDirectory(v78));
-            Assert.False(EgaroucidCppMatchPlayer.IsV80ResourceDirectory(v78));
-        }
-
-        if (v80 is not null)
-        {
-            Assert.True(EgaroucidCppMatchPlayer.IsV80ResourceDirectory(v80));
-            Assert.False(EgaroucidResources.IsResourceDirectory(v80));
-        }
+            EgaroucidCppMatchPlayer.VerifyReadyHandshake("ready engine=7.8 mpc100=6 nnue=0 lazy=0"));
     }
 
     [Fact]
     public void Egaroucid8Cpp_ParseSide_DefaultsAndLazyLeafLabel()
     {
-        if (EgaroucidCppMatchPlayer.FindRunnerExecutable(EgaroucidCppVersion.V80) is null ||
-            EgaroucidCppMatchPlayer.FindResourceDirectory(EgaroucidCppVersion.V80) is null)
+        if (EgaroucidCppMatchPlayer.FindRunnerExecutable() is null ||
+            EgaroucidCppMatchPlayer.FindResourceDirectory() is null)
         {
             return;
         }
@@ -546,8 +524,8 @@ public class ExternalMatchAdapterTests
     [Fact]
     public void LiveSmoke_Egaroucid8Cpp_Timed1t8t_Mpc100MatchesLevel10_AndColdSolveRepeatable()
     {
-        if (EgaroucidCppMatchPlayer.FindRunnerExecutable(EgaroucidCppVersion.V80) is null ||
-            EgaroucidCppMatchPlayer.FindResourceDirectory(EgaroucidCppVersion.V80) is null)
+        if (EgaroucidCppMatchPlayer.FindRunnerExecutable() is null ||
+            EgaroucidCppMatchPlayer.FindResourceDirectory() is null)
         {
             return;
         }
@@ -555,7 +533,7 @@ public class ExternalMatchAdapterTests
         // Timed 100 ms at 1t and 8t (exercises double prob values such as 99.9).
         foreach (int threads in new[] { 1, 8 })
         {
-            using var timedPlayer = new EgaroucidCppMatchPlayer(20, threads, EgaroucidCppVersion.V80);
+            using var timedPlayer = new EgaroucidCppMatchPlayer(20, threads);
             timedPlayer.NewGame();
             var res = timedPlayer.ChooseMove(EngineBoard.Initial, Player.Black,
                 SearchLimits.TimePerMove(TimeSpan.FromMilliseconds(100)) with { Threads = threads }, CancellationToken.None);
@@ -565,10 +543,10 @@ public class ExternalMatchAdapterTests
 
         // --mpc 100 must send index 7 on 8.0.0 (matching level 10 on g01e48, not index 6 / 99.99%).
         BenchmarkPosition g01e48 = BenchmarkPosition.Load(Program.DataFile("midgame.txt")).First(p => p.Id == "g01e48");
-        using (var midPlayer = new EgaroucidCppMatchPlayer(20, 1, EgaroucidCppVersion.V80))
+        using (var midPlayer = new EgaroucidCppMatchPlayer(20, 1))
         {
             midPlayer.NewGame();
-            var byMpc = midPlayer.SearchDepth(g01e48.Board, g01e48.Player, 10, EgaroucidCppMatchPlayer.MapMpcLevel(EgaroucidCppVersion.V80, "100").Index);
+            var byMpc = midPlayer.SearchDepth(g01e48.Board, g01e48.Player, 10, EgaroucidCppMatchPlayer.MapMpcLevel("100").Index);
             midPlayer.NewGame();
             var byLevel = midPlayer.ChooseMove(g01e48.Board, g01e48.Player, SearchLimits.FixedDepth(10), CancellationToken.None);
             Assert.Equal(byLevel.Nodes, byMpc.Nodes);
@@ -578,7 +556,7 @@ public class ExternalMatchAdapterTests
 
         // Repeated cold solves on FFO #40 must give identical nodes (verifies lttable reset).
         BenchmarkPosition ffo40 = BenchmarkPosition.Load(Program.DataFile("ffo-40-59.txt")).First(p => p.Id == "40");
-        using (var solvePlayer = new EgaroucidCppMatchPlayer(20, 1, EgaroucidCppVersion.V80))
+        using (var solvePlayer = new EgaroucidCppMatchPlayer(20, 1))
         {
             solvePlayer.NewGame();
             var pass1 = solvePlayer.ChooseMove(ffo40.Board, ffo40.Player, SearchLimits.Solve, CancellationToken.None);

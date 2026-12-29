@@ -33,9 +33,9 @@ public sealed class StelloLibraryMatchTests(ReferenceLibraryFixture fixture) : I
     [InlineData("engine=edax,level=5", "only for engine=egaroucid")]
     [InlineData("engine=edax-avx,depth=1,book=on", "no book or search switches")]
     [InlineData("engine=edax-avx,level=5", "only for engine=egaroucid")]
-    [InlineData("engine=egaroucid-cpp,level=1,book=on", "no book or search switches")]
-    [InlineData("engine=egaroucid-cpp,level=1,book-acc=1", "no book or search switches")]
-    [InlineData("engine=egaroucid-cpp,depth=1", "only for engine=stello")]
+    [InlineData("engine=egaroucid8-cpp,level=1,book=on", "no book or search switches")]
+    [InlineData("engine=egaroucid8-cpp,level=1,soft-pct=50", "no book or search switches")]
+    [InlineData("engine=egaroucid8-cpp,depth=1", "only for engine=stello")]
     [InlineData("engine=stello-lib,depth=1,lib=a,lib=b,sha256=ignored", "given more than once")]
     [InlineData("engine=stello-lib,depth=1,lib=ignored,sha256=a,sha256=b", "given more than once")]
     public void ParseSide_RejectsInvalidLibraryOptions(string text, string message)
@@ -251,12 +251,12 @@ public sealed class StelloLibraryMatchTests(ReferenceLibraryFixture fixture) : I
     [Fact]
     public void EgaroucidCppPlayer_SearchesMovetimeLevelSolveMtAndDisposesCleanly()
     {
-        if (EgaroucidCppMatchPlayer.FindRunnerExecutable() is null || EgaroucidResources.FindDirectory() is null)
+        if (EgaroucidCppMatchPlayer.FindRunnerExecutable() is null || EgaroucidCppMatchPlayer.FindResourceDirectory() is null)
         {
             return;
         }
 
-        MatchSide defaultSide = MatchCommands.ParseSide("engine=egaroucid-cpp,time-ms=50,name=egcpp50");
+        MatchSide defaultSide = MatchCommands.ParseSide("engine=egaroucid8-cpp,time-ms=50,name=egcpp50");
         Assert.Equal(EgaroucidCppMatchPlayer.DefaultHashBits, defaultSide.HashBits);
 
         using (var player = Assert.IsType<EgaroucidCppMatchPlayer>(defaultSide.NewPlayer()))
@@ -274,7 +274,7 @@ public sealed class StelloLibraryMatchTests(ReferenceLibraryFixture fixture) : I
             Assert.Equal("a2", solved.Move.ToString());
         }
 
-        MatchSide mtSide = MatchCommands.ParseSide("engine=egaroucid-cpp,level=6,threads=2,hash-bits=16");
+        MatchSide mtSide = MatchCommands.ParseSide("engine=egaroucid8-cpp,level=6,threads=2,hash-bits=16");
         using var mtPlayer = Assert.IsType<EgaroucidCppMatchPlayer>(mtSide.NewPlayer());
         mtPlayer.NewGame();
         EngineSearchResult mtRes = mtPlayer.ChooseMove(EngineBoard.Initial, Player.Black, mtSide.Limits, CancellationToken.None);
@@ -781,10 +781,10 @@ public sealed class Phase1CliRegressionTests
         Assert.Contains("engine=stello", evalEx.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("engine=egaroucid", evalEx.Message, StringComparison.Ordinal);
 
-        var seedEx = Assert.Throws<ArgumentException>(() =>
-            Stello.Benchmark.MatchCommands.ParseSide("engine=egaroucid-cpp,level=4,seed=1"));
-        Assert.Contains("engine=egaroucid", seedEx.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("engine=stello", seedEx.Message, StringComparison.Ordinal);
+        var levelEx = Assert.Throws<ArgumentException>(() =>
+            Stello.Benchmark.MatchCommands.ParseSide("level=4"));
+        Assert.Contains("engine=egaroucid8-cpp", levelEx.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("engine=stello", levelEx.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -809,8 +809,7 @@ public sealed class Phase1CliRegressionTests
             [fullBoard, twoEmpty],
             [0.0, -64.0],
             32.0,
-            [0.0, -2.0],
-            null);
+            [0.0, -2.0]);
 
         Trainer::Stello.Trainer.ReportGroup group = Assert.Single(groups);
         Assert.Equal("1-5", group.Empties);
