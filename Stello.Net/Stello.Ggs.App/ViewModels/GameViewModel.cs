@@ -149,7 +149,7 @@ public sealed partial class GameViewModel : ObservableObject
         foreach (GgsSide side in _view.Sides)
         {
             TimeSpan left = side.Clock.Main;
-            if (!_view.IsOver && side.Color == _view.ToMove)
+            if (!_view.IsOver && !_view.IsClockStopped && side.Color == _view.ToMove)
             {
                 left -= elapsed;
             }
@@ -165,7 +165,7 @@ public sealed partial class GameViewModel : ObservableObject
     {
         line.Color = side?.Color;
         line.Name = side?.Player.Name ?? "?";
-        line.Rating = side?.Player.Rating.ToString("0", CultureInfo.CurrentCulture) ?? "";
+        line.Rating = side?.Player.Rating is double and not 0 and var rating ? rating.ToString("0", CultureInfo.CurrentCulture) : "";
         line.Eval = eval is null ? "" : $"Eval {Text(eval)}";
         line.IsToMove = !_view.IsOver && side?.Color == _view.ToMove;
     }

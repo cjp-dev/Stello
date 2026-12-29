@@ -36,6 +36,9 @@ public sealed record GgsGameView(
     Player StartToMove = Player.Black,
     GgsPonderStatus? Ponder = null)
 {
+    /// <summary>Nobody's time runs, although a side is to move.</summary>
+    public bool IsClockStopped { get; init; }
+
     /// <summary>Who made the move with this index in <see cref="Moves"/>.</summary>
     public Player MoverOf(int index) => index % 2 == 0 ? StartToMove : StartToMove.Opponent();
 }

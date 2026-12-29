@@ -5,6 +5,7 @@
   <Project Path="Stello.Engine.V1/Stello.Engine.V1.csproj" />
   <Project Path="Stello.Engine.V2/Stello.Engine.V2.csproj" />
   <Project Path="Stello.Engine/Stello.Engine.csproj" />
+  <Project Path="Stello.FlipSight/Stello.FlipSight.csproj" />
   <Project Path="Stello.Ggs.App/Stello.Ggs.App.csproj" />
   <Project Path="Stello.Ggs.Tests/Stello.Ggs.Tests.csproj" />
   <Project Path="Stello.Ggs/Stello.Ggs.csproj" />
@@ -13,5 +14,6 @@
   <Project Path="Stello.Web/Stello.Web.csproj" />
   <Project Path="tools/Stello.Benchmark/Stello.Benchmark.csproj" />
   <Project Path="tools/Stello.BookTool/Stello.BookTool.csproj" />
+  <Project Path="tools/Stello.FlipSight.LocalServer/Stello.FlipSight.LocalServer.csproj" />
   <Project Path="tools/Stello.Trainer/Stello.Trainer.csproj" />
 </Solution>

@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Stello.Ggs\Stello.Ggs.csproj" />
+    <ProjectReference Include="..\Stello.FlipSight\Stello.FlipSight.csproj" />
+    <ProjectReference Include="..\tools\Stello.FlipSight.LocalServer\Stello.FlipSight.LocalServer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
