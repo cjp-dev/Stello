@@ -63,22 +63,24 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Threads" />
                     <TextBox Grid.Column="1" Text="{Binding Threads}" ToolTip="Search threads; in a synchro match each game gets half" />
                     <TextBlock Grid.Row="1" Text="Hash bits (16–24)" />
                     <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding HashBits}" ToolTip="Per engine: 2^bits × 64 bytes (21 = 128 MiB)" />
                     <CheckBox Grid.Row="2" Grid.Column="1" Content="Play opening book moves" IsChecked="{Binding UseBook}" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Save finished games (GGF)" IsChecked="{Binding SaveGames}" />
-                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Learn finished games into Stello's own book" IsChecked="{Binding LearnFromGames}"
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Ponder (think in the opponent's time)" IsChecked="{Binding Ponder}"
+                              ToolTip="Stello's next move then starts with much of its search done. The processor works during the whole game: more heat and fan noise, and more battery use on a laptop" />
+                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Save finished games (GGF)" IsChecked="{Binding SaveGames}" />
+                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Learn finished games into Stello's own book" IsChecked="{Binding LearnFromGames}"
                               ToolTip="After each match; Stello takes no new games until the updated book is in use" />
-                    <TextBlock Grid.Row="5" Text="Learning seconds per position" />
-                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding LearningSecondsPerMove}" ToolTip="One thread per position; the master book was made with 60 s" />
-                    <TextBlock Grid.Row="6" Text="Positions learned at once" />
-                    <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding LearningWorkers}" ToolTip="Engines searching at the same time, one thread each (default: half the logical processors)" />
-                    <TextBlock Grid.Row="7" Text="Learning budget per game (min)" />
-                    <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding LearningBudgetMinutes}" ToolTip="Time budget per learned game (default 3 min; hold stays within budget plus one search)" />
+                    <TextBlock Grid.Row="6" Text="Learning seconds per position" />
+                    <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding LearningSecondsPerMove}" ToolTip="One thread per position; the master book was made with 60 s" />
+                    <TextBlock Grid.Row="7" Text="Positions learned at once" />
+                    <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding LearningWorkers}" ToolTip="Engines searching at the same time, one thread each (default: half the logical processors)" />
+                    <TextBlock Grid.Row="8" Text="Learning budget per game (min)" />
+                    <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding LearningBudgetMinutes}" ToolTip="Time budget per learned game (default 3 min; hold stays within budget plus one search)" />
                 </Grid>
             </GroupBox>
         </StackPanel>

@@ -120,6 +120,11 @@ public sealed partial class GameViewModel : ObservableObject
         MoveList = string.Join(' ', view.Moves.Select(m => m.Move.Square?.ToString() ?? "pass"));
         // A search that the end of the game cut short has no move to show.
         SearchInfo = view.Search is { } s && (thinking || !s.Thinking) ? SearchText.Describe(s) : "";
+        if (view.Ponder is { } ponder && !view.IsOver)
+        {
+            SearchInfo += (SearchInfo.Length > 0 ? "\n" : "") + SearchText.Describe(ponder);
+        }
+
         Status = $"Black {view.Board.Count(Player.Black)} – {view.Board.Count(Player.White)} White · {view.Moves.Count} {(view.Moves.Count == 1 ? "move" : "moves")} · "
             + (view.IsOver ? Result(view) is double r ? $"game over, Stello {Text(r)}" : "stopped"
                 : mine is null ? "the colours are not set yet"

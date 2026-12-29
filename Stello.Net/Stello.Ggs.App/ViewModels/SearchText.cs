@@ -15,17 +15,32 @@ public static class SearchText
             return $"Book: {move} ({eval})";
         }
 
-        string what = s.Kind switch
-        {
-            ScoreKind.Exact => $"exact, {s.Depth} empties, ",
-            ScoreKind.WinLossDraw => $"win/loss/draw, {s.Depth} empties, ",
-            ScoreKind.None => "",
-            // The selective passes of the endgame search give an estimate, not a proof.
-            _ when s.Depth >= s.Empties => $"selective to the end, {s.Depth} empties, ",
-            _ => $"depth {s.Depth} selective{(s is { Thinking: true, SearchingToEnd: true } ? ", now searching to the end" : "")}, ",
-        };
-        double seconds = s.Elapsed.TotalSeconds;
-        string nps = seconds > 0.01 ? $", {s.Nodes / seconds / 1e6:0.0} Mn/s" : "";
-        return $"{(s.Thinking ? "Thinking" : "Played")}: {move} {eval} ({what}{s.Nodes:N0} nodes, {seconds:0.0} s{nps})";
+        string what = What(s.Kind, s.Depth, s.Empties, s is { Thinking: true, SearchingToEnd: true });
+        return $"{(s.Thinking ? "Thinking" : "Played")}: {move} {eval} ({what}{Work(s.Nodes, s.Elapsed)})";
+    }
+
+    /// <summary>The search in the opponent's time; the value is from Stello's point of view.</summary>
+    public static string Describe(GgsPonderStatus p)
+    {
+        string expects = p.Expected is { } move ? $"expects {move}" : "all replies";
+        string eval = p.Kind == ScoreKind.None ? "" : " " + p.EvalDiscs.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture);
+        return $"Pondering: {expects}{eval} ({What(p.Kind, p.Depth, p.Empties, toEnd: false)}{Work(p.Nodes, p.Elapsed)})";
+    }
+
+    private static string What(ScoreKind kind, int depth, int empties, bool toEnd) => kind switch
+    {
+        ScoreKind.Exact => $"exact, {depth} empties, ",
+        ScoreKind.WinLossDraw => $"win/loss/draw, {depth} empties, ",
+        ScoreKind.None => "",
+        // The selective passes of the endgame search give an estimate, not a proof.
+        _ when depth >= empties => $"selective to the end, {depth} empties, ",
+        _ => $"depth {depth} selective{(toEnd ? ", now searching to the end" : "")}, ",
+    };
+
+    private static string Work(long nodes, TimeSpan elapsed)
+    {
+        double seconds = elapsed.TotalSeconds;
+        string nps = seconds > 0.01 ? $", {nodes / seconds / 1e6:0.0} Mn/s" : "";
+        return $"{nodes:N0} nodes, {seconds:0.0} s{nps}";
     }
 }

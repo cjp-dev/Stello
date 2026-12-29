@@ -7,6 +7,10 @@ namespace Stello.Ggs;
 /// <param name="UseBook">Whether the opening book may be used (games from the standard start position).</param>
 public sealed record GgsThinkRequest(Board Board, Player ToMove, TimeSpan TimeLeft, int Threads, bool UseBook);
 
+/// <summary>What the bot asks the engine to search while the opponent thinks.</summary>
+/// <param name="Opponent">The side to move in <paramref name="Board"/>.</param>
+public sealed record GgsPonderRequest(Board Board, Player Opponent, int Threads);
+
 /// <summary>The engine's move with its evaluation in discs, from the mover's view.</summary>
 public sealed record GgsThinkResult(Move Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed);
 
@@ -19,6 +23,12 @@ public interface IGgsEngine : IDisposable
     /// <param name="cancellationToken">Abandons the search (throws <see cref="OperationCanceledException"/>).</param>
     /// <param name="moveNowToken">Ends the search with the best move found so far.</param>
     GgsThinkResult Think(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken);
+
+    /// <summary>
+    /// Searches in the opponent's time, so that the next <see cref="Think"/> starts with much of its work done. It returns when
+    /// it is cancelled (without throwing) or has nothing left to search; null if it didn't get to know anything.
+    /// </summary>
+    GgsPonderStatus? Ponder(GgsPonderRequest request, IProgress<GgsPonderStatus>? progress, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -34,6 +44,9 @@ public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEng
     private readonly SearchEngine _engine = new(hashBits);
     private readonly BookTracker _tracker = new();
     private readonly Random _random = new();
+
+    // The engine runs one search at a time: a move waits the moment it takes a cancelled ponder to stop.
+    private readonly Lock _searching = new();
 
     public void NewGame() => _tracker.Reset();
 
@@ -56,6 +69,27 @@ public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEng
             }
         }
 
+        lock (_searching)
+        {
+            return Search(request, progress, cancellationToken, moveNowToken);
+        }
+    }
+
+    public GgsPonderStatus? Ponder(GgsPonderRequest request, IProgress<GgsPonderStatus>? progress, CancellationToken cancellationToken)
+    {
+        lock (_searching)
+        {
+            int threads = Math.Clamp(request.Threads, 1, SearchLimits.MaxThreads);
+            SyncProgress<PonderInfo>? engineProgress = progress is null ? null : new(info => progress.Report(Status(info)));
+            return Ponderer.Run(_engine, request.Board, request.Opponent, threads, engineProgress, cancellationToken) is { } last ? Status(last) : null;
+        }
+
+        static GgsPonderStatus Status(PonderInfo info) => new(
+            info.Expected is { } square ? new Move(square) : null, GgsScore.ToDiscs(info.Score, info.Kind), info.Kind, info.Depth, info.Nodes, info.Elapsed, info.Empties);
+    }
+
+    private GgsThinkResult Search(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
+    {
         SearchLimits limits = SearchLimits.TimePerGame(request.TimeLeft, useOpeningBook: false, _engine.HashBits) with
         {
             Threads = Math.Clamp(request.Threads, 1, SearchLimits.MaxThreads),

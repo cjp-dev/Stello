@@ -512,6 +512,14 @@ public sealed partial class GgsBot : IAsyncDisposable
             {
                 SendChannelSetup();
             }
+
+            if (!_settings.Ponder)
+            {
+                foreach (GgsGame game in _games.Values)
+                {
+                    StopPondering(game);
+                }
+            }
         }
 
         RaiseStateChanged();
@@ -2347,6 +2355,7 @@ public sealed partial class GgsBot : IAsyncDisposable
 
         if (side.Color != game.ToMove)
         {
+            StartPondering(game);
             return;
         }
 
@@ -2372,13 +2381,11 @@ public sealed partial class GgsBot : IAsyncDisposable
         var moveNow = new CancellationTokenSource();
         game.Thinking = (moveNumber, cancel, moveNow);
 
-        // The two games of a synchro match may think at the same time, so each always gets half the threads.
-        int threads = Math.Max(1, game.Type.Synchro ? _settings.Threads / 2 : _settings.Threads);
         var request = new GgsThinkRequest(
             game.Board,
             game.ToMove,
             GgsTimeManager.TimeLeft(clock, game.Board),
-            threads,
+            ThreadsFor(game),
             _settings.UseBook && game.StartBoard == Board.Initial && game.StartToMove == Player.Black && !game.Type.Anti);
         IGgsEngine engine = Engine(game.Slot);
         long received = game.ReceivedTicks;
@@ -2420,6 +2427,12 @@ public sealed partial class GgsBot : IAsyncDisposable
             game.Search = status;
         }
 
+        RaiseProgress();
+    }
+
+    /// <summary>Tells the display about a running search, a few times a second at most.</summary>
+    private void RaiseProgress()
+    {
         long now = _time.GetTimestamp();
         long last = Interlocked.Read(ref _lastProgressTicks);
         if (_time.GetElapsedTime(last, now) >= TimeSpan.FromMilliseconds(250)
@@ -2473,8 +2486,111 @@ public sealed partial class GgsBot : IAsyncDisposable
         return string.Create(CultureInfo.InvariantCulture, $"{move}/{eval:0.00}/{Math.Max(0, seconds):0.00}");
     }
 
+    /// <summary>
+    /// The console says nothing about a ponder shorter than this: the opponent replied at once, or the position was already
+    /// solved, as in most of the endgame.
+    /// </summary>
+    private static readonly TimeSpan ShortestPonder = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Searches while the opponent thinks, until <see cref="StopPondering"/> or the search has nothing left to do.</summary>
+    private void StartPondering(GgsGame game)
+    {
+        if (!_settings.Ponder || game.Board.IsGameOver)
+        {
+            return;
+        }
+
+        StopPondering(game);
+        int moveNumber = game.MoveNumber;
+        var cancel = new CancellationTokenSource();
+        game.Pondering = cancel;
+        var request = new GgsPonderRequest(game.Board, game.ToMove, ThreadsFor(game));
+        IGgsEngine engine = Engine(game.Slot);
+        long started = _time.GetTimestamp();
+        var progress = new SyncProgress<GgsPonderStatus>(status =>
+        {
+            lock (_lock)
+            {
+                if (game.Pondering != cancel)
+                {
+                    return;
+                }
+
+                game.Ponder = status;
+            }
+
+            RaiseProgress();
+        });
+
+        _ = ThinkRunner(() =>
+        {
+            GgsPonderStatus? result = null;
+            string? problem = null;
+            try
+            {
+                result = engine.Ponder(request, progress, cancel.Token);
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                // The game goes on: the next search just has less to build on.
+                problem = ex.Message;
+            }
+
+            Move? reply;
+            lock (_lock)
+            {
+                reply = game.MoveNumber == moveNumber + 1 && game.Moves.Count > 0 ? game.Moves[^1].Move : null;
+                if (game.Pondering == cancel)
+                {
+                    game.Pondering = null;
+                    game.Ponder = null;
+                }
+
+                cancel.Dispose();
+            }
+
+            if (problem is not null)
+            {
+                Note($"Pondering failed in {game.Id}: {problem}", GgsTrafficKind.Error);
+            }
+            else if (result is not null && result.Elapsed >= ShortestPonder)
+            {
+                Note(DescribePonder(game.Id, result, reply, _time.GetElapsedTime(started)));
+            }
+
+            RaiseStateChanged();
+        });
+    }
+
+    private static string DescribePonder(string id, GgsPonderStatus result, Move? reply, TimeSpan time)
+    {
+        string guess = (result.Expected, reply) switch
+        {
+            ({ } expected, { } played) => expected == played ? $"; expected {expected}, right" : $"; expected {expected}, but {played} was played",
+            ({ } expected, null) => $"; expected {expected}",
+            _ => "",
+        };
+        return string.Create(CultureInfo.InvariantCulture, $"Pondered in {id}: {time.TotalSeconds:0.0} s, depth {result.Depth}, {result.Nodes / 1e6:0.0} million nodes{guess}.");
+    }
+
+    private static void StopPondering(GgsGame game)
+    {
+        // The search disposes its source itself when it has ended.
+        game.Pondering?.Cancel();
+        game.Pondering = null;
+        game.Ponder = null;
+    }
+
+    /// <summary>The two games of a synchro match may search at the same time, so each always gets half the threads.</summary>
+    private int ThreadsFor(GgsGame game) => Math.Max(1, game.Type.Synchro ? _settings.Threads / 2 : _settings.Threads);
+
+    /// <summary>Stops the searches of the game, in Stello's own time and in the opponent's.</summary>
     private void StopThinking(GgsGame game)
     {
+        StopPondering(game);
         if (game.Thinking is { } thinking)
         {
             game.Thinking = null;

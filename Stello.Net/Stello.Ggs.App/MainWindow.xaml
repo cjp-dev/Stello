@@ -72,6 +72,9 @@
                                         <DataTrigger Binding="{Binding Figures.IsThinking}" Value="True">
                                             <Setter Property="Text" Value="Thinking" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding Figures.IsPondering}" Value="True">
+                                            <Setter Property="Text" Value="Pondering" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
@@ -80,7 +83,7 @@
                         <TextBlock Text="Nodes" Style="{StaticResource FigureName}" />
                         <TextBlock Text="{Binding Figures.Nodes, Mode=OneWay}" FontWeight="SemiBold" MinWidth="50" Margin="0,0,16,0" />
                         <TextBlock Text="Speed" Style="{StaticResource FigureName}" />
-                        <TextBlock Text="{Binding Figures.Speed, Mode=OneWay}" FontWeight="SemiBold" ToolTip="Million positions per second, for both games of a synchro match together" />
+                        <TextBlock Text="{Binding Figures.Speed, Mode=OneWay}" FontWeight="SemiBold" ToolTip="Million positions per second, for both games of a synchro match together, pondering included" />
                     </StackPanel>
                     <TextBlock Text="{Binding Notice.Text, Mode=OneWay}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" Cursor="Hand"
                                ToolTip="Click to open the console" MouseLeftButtonUp="OnNoticeClick"

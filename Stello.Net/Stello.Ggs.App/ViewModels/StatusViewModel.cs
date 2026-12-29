@@ -21,6 +21,10 @@ public sealed partial class StatusViewModel(Func<GgsBot?> bot, Func<(TimeSpan Pr
     [ObservableProperty]
     public partial bool IsThinking { get; private set; }
 
+    /// <summary>Only the opponent is to move, and Stello searches in that time.</summary>
+    [ObservableProperty]
+    public partial bool IsPondering { get; private set; }
+
     [ObservableProperty]
     public partial string Time { get; private set; } = "";
 
@@ -65,11 +69,19 @@ public sealed partial class StatusViewModel(Func<GgsBot?> bot, Func<(TimeSpan Pr
 
     private void ShowSearch()
     {
-        GgsSearchStatus[] all = [.. (bot()?.Games ?? []).Where(g => !g.IsOver).Select(g => g.Search).OfType<GgsSearchStatus>()];
-        // The two games of a synchro match can think at the same time: then the figures are for both together.
+        GgsGameView[] games = [.. (bot()?.Games ?? []).Where(g => !g.IsOver)];
+        GgsSearchStatus[] all = [.. games.Select(g => g.Search).OfType<GgsSearchStatus>()];
         GgsSearchStatus[] thinking = [.. all.Where(s => s.Thinking)];
-        GgsSearchStatus[] shown = thinking.Length > 0 ? thinking : [.. all.Where(s => s.Nodes > 0).TakeLast(1)];
+        (long Nodes, TimeSpan Elapsed)[] pondering = [.. games.Select(g => g.Ponder).OfType<GgsPonderStatus>().Select(p => (p.Nodes, p.Elapsed))];
+        // The two games of a synchro match can search at the same time: then the figures are for both together.
+        (long Nodes, TimeSpan Elapsed)[] shown = [.. thinking.Select(s => (s.Nodes, s.Elapsed)), .. pondering];
+        if (shown.Length == 0)
+        {
+            shown = [.. all.Where(s => s.Nodes > 0).TakeLast(1).Select(s => (s.Nodes, s.Elapsed))];
+        }
+
         IsThinking = thinking.Length > 0;
+        IsPondering = !IsThinking && pondering.Length > 0;
         HasSearch = shown.Length > 0;
         if (HasSearch)
         {

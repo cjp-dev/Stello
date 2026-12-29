@@ -410,6 +410,24 @@ While Stello thinks, the line under the board looks like this:
 
 `Played:` shows the same for the move Stello has just played, and `Book:` a move from the opening book.
 
+`Pondering:` is the search in the opponent's time (see below): the reply Stello expects, and the value from Stello's
+point of view.
+
+## Pondering
+
+While the opponent thinks, Stello searches too. It guesses the reply and searches the position after it. What it finds
+stays in the hash table, so when the guess was right, Stello's next search starts with much of its work done. After a
+wrong guess it starts almost from scratch. If the expected reply is solved to the end, Stello goes on with the others.
+
+- **Gain.** Against Egaroucid 8 the guess was right in about 80 % of the positions. Stello then needed about a third of
+  the time to get as deep as without pondering.
+- **Synchro matches.** Each game ponders on its own half of the threads, also while Stello thinks in the other game.
+  That makes the other search slower (by a third on the test machine), but it still pays off.
+- **The processor works during the whole game.** That means more heat and fan noise, and more battery use on a laptop.
+  Switch it off with *Ponder* in Settings; a running ponder then stops at once.
+- **The console** says what each ponder did: `Pondered in .44: 8.3 s, depth 31, 1240.6 million nodes; expected c5,
+  right.` It leaves out ponders shorter than 0.1 s.
+
 ## Time management
 
 Stello uses the time left that GGS reports with every move. It keeps a margin, as Edax's GGS client does: 10 s above

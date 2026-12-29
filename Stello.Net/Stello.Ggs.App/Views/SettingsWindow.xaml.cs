@@ -62,6 +62,8 @@ public sealed class SettingsForm(SavedSettings current)
 
     public bool UseBook { get => _ggs.UseBook; set => _ggs.UseBook = value; }
 
+    public bool Ponder { get => _ggs.Ponder; set => _ggs.Ponder = value; }
+
     public bool SaveGames { get => _ggs.SaveGames; set => _ggs.SaveGames = value; }
 
     public bool LearnFromGames { get => _ggs.LearnFromGames; set => _ggs.LearnFromGames = value; }

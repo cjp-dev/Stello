@@ -11,6 +11,12 @@ namespace Stello.Ggs;
 public sealed record GgsSearchStatus(
     bool Thinking, Move? Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed, int Empties, bool SearchingToEnd = false);
 
+/// <summary>Stello's search in the opponent's time, for the display.</summary>
+/// <param name="Expected">The reply Stello expects, or null while it doesn't know.</param>
+/// <param name="EvalDiscs">From Stello's point of view, like every other value.</param>
+/// <param name="Empties">The empty squares of the position that is searched.</param>
+public sealed record GgsPonderStatus(Move? Expected, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed, int Empties);
+
 /// <summary>A game Stello plays, as the bot knows it from the last join/update (a snapshot for the display).</summary>
 /// <param name="StartToMove">Who made the first of the <paramref name="Moves"/>; the players take turns, since a pass is a move too.</param>
 public sealed record GgsGameView(
@@ -27,7 +33,8 @@ public sealed record GgsGameView(
     bool IsOver,
     double? BlackResult,
     GgsSearchStatus? Search,
-    Player StartToMove = Player.Black)
+    Player StartToMove = Player.Black,
+    GgsPonderStatus? Ponder = null)
 {
     /// <summary>Who made the move with this index in <see cref="Moves"/>.</summary>
     public Player MoverOf(int index) => index % 2 == 0 ? StartToMove : StartToMove.Opponent();
@@ -115,6 +122,11 @@ internal sealed class GgsGame(string id, int slot)
     /// <summary>The search running for this game: the move number it answers and its cancellation.</summary>
     public (int MoveNumber, CancellationTokenSource Cancel, CancellationTokenSource MoveNow)? Thinking { get; set; }
 
+    /// <summary>The search running in the opponent's time; null when it isn't.</summary>
+    public GgsPonderStatus? Ponder { get; set; }
+
+    public CancellationTokenSource? Pondering { get; set; }
+
     public Player? ColorOf(string login) => Sides.FirstOrDefault(s => s.Player.Name == login)?.Color;
 
     public GgsGameView View(string login) => new(
@@ -131,7 +143,8 @@ internal sealed class GgsGame(string id, int slot)
         IsOver,
         BlackResult,
         Search,
-        StartToMove);
+        StartToMove,
+        Ponder);
 
     public GgsGameRecord Record(bool rated, string login)
     {

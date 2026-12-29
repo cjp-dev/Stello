@@ -109,6 +109,39 @@ internal sealed class FakeEngine : IGgsEngine
 
     public void NewGame() => NewGames++;
 
+    public List<GgsPonderRequest> Ponders { get; } = [];
+
+    /// <summary>The ponders that were stopped before they ended by themselves.</summary>
+    public int StoppedPonders { get; private set; }
+
+    /// <summary>What a ponder reports; it then runs until it is stopped if <see cref="KeepPondering"/>.</summary>
+    public GgsPonderStatus? PonderStatus { get; set; }
+
+    public bool KeepPondering { get; set; }
+
+    public Exception? PonderFailure { get; set; }
+
+    public GgsPonderStatus? Ponder(GgsPonderRequest request, IProgress<GgsPonderStatus>? progress, CancellationToken cancellationToken)
+    {
+        Ponders.Add(request);
+        if (PonderFailure is { } failure)
+        {
+            throw failure;
+        }
+
+        if (PonderStatus is { } status)
+        {
+            progress?.Report(status);
+        }
+
+        if (KeepPondering && cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(10)))
+        {
+            StoppedPonders++;
+        }
+
+        return PonderStatus;
+    }
+
     public GgsThinkResult Think(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
     {
         Requests.Add(request);

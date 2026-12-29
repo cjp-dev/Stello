@@ -28,6 +28,9 @@ public sealed class GgsSettings
     /// <summary>Play book moves in games from the standard start position.</summary>
     public bool UseBook { get; set; } = true;
 
+    /// <summary>Search in the opponent's time too, so that Stello's next search starts with much of its work done.</summary>
+    public bool Ponder { get; set; } = true;
+
     /// <summary>Accept match requests that fit the rules below without asking.</summary>
     public bool AutoAccept { get; set; } = true;
 

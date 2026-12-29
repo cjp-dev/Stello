@@ -437,8 +437,61 @@ Filter, search, copy, save and a list of common commands on the *Console* page, 
 - **Tests.** `Stello.Ggs.Tests` 339/339 (324 before); `Stello.Ggs.App` builds with 0 warnings. Screenshots under Wine of the page, the search, the smallest window and the list of commands. There, following,
   scrolling up, copying to the clipboard and choosing a command were tried too. The window for *Save…* was not.
 
+## Pondering (2026-12-29)
+
+Stello now searches in the opponent's time. It is on by default, with a check box in Settings.
+
+**How the other engines do it on GGS** (ideas only, no code was copied)
+
+| Way | Engine (default) | Searched while the opponent thinks |
+|---|---|---|
+| A. Opponent's position | kuroobi (on), neural-reversi (off) | The position as it stands, to fill the hash table |
+| B. Guess the reply | Edax (on) | The position after the expected reply; if right, the search goes on |
+| C. All replies | Egaroucid 8 (on) | The position after each reply, most time on the best ones |
+
+**Measured** with `ponder-replay` (new in `Stello.Benchmark`). The positions come from 32 games against Egaroucid 8. Each
+time a cleared engine searches Stello's previous move for 1 s and ponders for 1 s. Then the real reply is played, and the
+figure is the time to the depth that Stello reaches in 1 s without a ponder. C was a simple version: a short search of
+every reply, then the best three in turn.
+
+| 248 positions, 3 threads | Time to the same depth | 95 % interval | Guess right | Guess wrong |
+|---|---:|---:|---:|---:|
+| No ponder | 100 % | | | |
+| A | 40 % | 32–48 % | 34 % | 78 % |
+| **B** | **35 %** | 29–43 % | 26 % | 120 % |
+| C | 60 % | 53–67 % | 60 % | 57 % |
+
+- **B was chosen** by the rule fixed before the run: B or C had to beat A by at least 5 %. B needed 88 % of A's time
+  (78–100 %), so this run alone does not quite prove that B is better. The synchro run below points the same way.
+- B guessed right in 80 % of the positions. A and C were removed again.
+- **The measurement was corrected once.** The first run counted only the normal depths, not the stages of the search to
+  the end, so positions with 24–36 empties said little. It gave the same order (A 40 %, B 38 %, C 62 %).
+- **Synchro.** With 2 × 12 threads, a thinking engine loses 34 % of its speed while the other one ponders. Pondering still
+  wins: with another engine searching all the time, B needed 51 % of the time (36–72 %) and A 77 % (55–103 %), over 62
+  positions. This depends on the processor; `ponder-load` and `ponder-replay --synchro` measure it on another machine.
+- **Clock.** With 20 s left for the game, the longest search was 6.12 s with a ponder and 6.15 s without. A warm table does
+  not make Stello start endgame searches it can't finish in time.
+- Not measured: what this gives in points. That needs a match.
+
+**How it works**
+- `Ponderer` (`Stello.Engine`): 100 ms on the opponent's position for the guess, then the position after it until the
+  opponent moves. A forced reply or a pass needs no guess. Edax keeps the running search after a right guess; Stello stops
+  it and starts its normal search on the warm table, so the time management stays the same.
+- `StelloGgsEngine` has a lock, because an engine runs one search at a time: a move waits until the cancelled ponder has
+  stopped.
+- `GgsBot.StartPondering` runs where the bot used to do nothing because it was the opponent's turn. *Move now* doesn't touch
+  a ponder, and a ponder that fails is only noted in the console.
+
+**Checked**
+- Two Stello bots on the private GGS played a normal and a synchro (`s8r20`) match with 20 s per player: all three games
+  complete, 149 moves, 144 ponders, no errors and no timeouts.
+- Screenshots under Wine: a single game, a synchro match in the smallest window, and Settings.
+- Not checked: a game on the real GGS, and the app on Windows.
+
 ## Next
 
+- On Windows, play a game with pondering on: the *Pondering* line, the status bar, the fan and the clock. If you like, run
+  `ponder-load` and `ponder-replay --synchro` there.
 - On Windows, open *Console*: try **Commands**, a search, **Copy** and **Save…**.
 - On Windows, open *Tournaments*: look at a finished tournament if there is one, and point at **Join** to see why it is
   disabled.
@@ -458,4 +511,4 @@ Filter, search, copy, save and a list of common commands on the *Console* page, 
   account, and play `8`, `s8`, `8k` and `s8r20` games against a second login or a human. Check the clocks, the GGF
   files, and that the learned book grows.
 - Register the bot account with a GGS admin to play rated games.
-- Possible later additions: pondering, NBoard, XBoard and GTP, and resuming learning queued before an app restart.
+- Possible later additions: NBoard, XBoard and GTP, and resuming learning queued before an app restart.
