@@ -50,8 +50,8 @@ public class FlipSightBotTests
             Assert.Equal(game.Board, board);
             Assert.All(game.Moves.Take(8), m => Assert.Null(m.Eval));
             Assert.All(game.Moves.Select((m, i) => (m, i)).Skip(8).Where(x => x.m.Move.Square is not null && game.MoverOf(x.i) == game.OurColor), x => Assert.Equal(1.5, x.m.Eval));
-            // The opponent's come from the public view; the last ones may be missing.
-            Assert.Contains(game.Moves.Skip(8).Where((m, i) => game.MoverOf(i + 8) != game.OurColor), m => m.Eval == 0.5);
+            // The opponent's come from the public view, and the last ones from the record.
+            Assert.All(game.Moves.Select((m, i) => (m, i)).Skip(8).Where(x => x.m.Move.Square is not null && game.MoverOf(x.i) != game.OurColor), x => Assert.Equal(0.5, x.m.Eval));
             Assert.Contains(game.Moves.Skip(8), m => m.Seconds is not null);
         }
     }
@@ -355,12 +355,27 @@ public class FlipSightBotTests
     }
 
     [Fact]
+    public async Task An_answer_to_a_challenge_that_comes_after_the_match_is_not_waited_for()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync();
+        h.Server.ChallengeDelay = TimeSpan.FromSeconds(3);
+        Task<string?> challenge = h.Bot.ChallengeAsync(FlipSightLocalServer.RandomBot);
+        await h.NextFinishAsync();
+        Assert.False(challenge.IsCompleted);
+        Assert.Null(await challenge);
+        Assert.Null(h.Bot.Outstanding);
+        h.Server.ChallengeDelay = TimeSpan.Zero;
+        Assert.Null(await h.Bot.ChallengeAsync(FlipSightLocalServer.RandomBot));
+        await h.NextFinishAsync(1);
+    }
+
+    [Fact]
     public async Task Refused_challenges_are_explained()
     {
         await using FlipSightHarness h = await FlipSightHarness.StartAsync();
         Assert.Equal("Stello isn't connected to FlipSight.", await h.Bot.ChallengeAsync(1));
         h.Bot.Connect();
-        await h.Until(() => h.Bot is { Status: FlipSightStatus.Online } && h.Server.IsOnline(FlipSightHarness.Token), "online");
+        await h.Until(() => h.Bot.IsReady, "online");
         Assert.Contains("doesn't know this bot", await h.Bot.ChallengeAsync(77));
     }
 

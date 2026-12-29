@@ -25,14 +25,12 @@ internal sealed class FlipSightHarness : IAsyncDisposable
         ConnectionsPerWindow = 1000,
     };
 
-    private readonly string _token;
-
     private FlipSightHarness(FlipSightLocalServer server, FlipSightSettings? settings, FlipSightTimings? timings, Func<IGgsEngine>? engines, FlipSightResultStore? results)
     {
         Server = server;
         settings ??= new FlipSightSettings { Ponder = false };
         settings.Server = server.Address;
-        settings.Token = _token = settings.Token.Length == 0 ? Token : settings.Token;
+        settings.Token = settings.Token.Length == 0 ? Token : settings.Token;
         Bot = new FlipSightBot(settings, () =>
         {
             IGgsEngine engine = engines?.Invoke() ?? new FakeEngine();
@@ -69,7 +67,7 @@ internal sealed class FlipSightHarness : IAsyncDisposable
     {
         FlipSightHarness h = await StartAsync(settings, options, timings, engines, results);
         Assert.Null(h.Bot.Connect());
-        await h.Until(() => h.Bot is { Status: FlipSightStatus.Online, BotsVersion: > 0 } && h.Server.IsOnline(h._token), "online");
+        await h.Until(() => h.Bot is { IsReady: true, BotsVersion: > 0 }, "online");
         return h;
     }
 
@@ -79,7 +77,7 @@ internal sealed class FlipSightHarness : IAsyncDisposable
         while (!condition())
         {
             Assert.True(Stopwatch.GetElapsedTime(started).TotalSeconds < seconds,
-                $"Waited in vain: {what}. Status {Bot.Status}, log:\n{string.Join('\n', Traffic.Where(t => t.Kind != GgsTrafficKind.Received).TakeLast(25).Select(t => $"{t.Time:ss.fff} {t.Text}"))}\n{string.Join('\n', Server.Actions.TakeLast(15))}");
+                $"Waited in vain: {what}. Status {Bot.Status}, log:\n{string.Join('\n', Traffic.Where(t => t.Kind is GgsTrafficKind.Note or GgsTrafficKind.Error).TakeLast(25).Select(t => $"{t.Time:ss.fff} {t.Text}"))}\n{string.Join('\n', Server.Actions.TakeLast(15))}");
             await Task.Delay(5);
         }
     }

@@ -179,7 +179,7 @@ public class PonderTests
             game.SearchInfo.Split('\n'));
         Assert.All(game.Squares, square => Assert.Equal("", square.BestValue));
 
-        var status = new StatusViewModel(() => h.Bot, () => (TimeSpan.Zero, 1L << 20), 8);
+        var status = new StatusViewModel(() => h.Bot.Games, () => (TimeSpan.Zero, 1L << 20), 8);
         status.Tick(DateTime.UtcNow);
         Assert.Equal((true, false, true, "50.0 M"), (status.HasSearch, status.IsThinking, status.IsPondering, status.Nodes));
 

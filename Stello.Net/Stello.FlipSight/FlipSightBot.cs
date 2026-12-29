@@ -26,6 +26,8 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     private static readonly TimeSpan RefusedPause = TimeSpan.FromMinutes(10);
 
+    private static readonly TimeSpan BusyPause = TimeSpan.FromMinutes(1);
+
     // The site takes three challenges in a row to the same bot, and more only 5 minutes after the last match.
     private const int ChallengesInARow = 3;
 
@@ -45,6 +47,9 @@ public sealed class FlipSightBot : IAsyncDisposable
     private readonly Stack<IGgsEngine> _freeEngines = new();
     private readonly List<IGgsEngine> _engines = [];
     private readonly HashSet<long> _decided = [];
+
+    // The answer to a challenge can come after the match it started is over.
+    private readonly HashSet<long> _over = [];
     private readonly Dictionary<long, FlipSightBotInfo> _bots = [];
     private readonly Dictionary<long, long> _resting = [];
     private readonly Dictionary<long, long> _challenged = [];
@@ -97,6 +102,9 @@ public sealed class FlipSightBot : IAsyncDisposable
     public event Action<bool>? PlayingChanged;
 
     public FlipSightStatus Status { get; private set; }
+
+    /// <summary>Connected, and the site has the engine's data: only then does it take challenges.</summary>
+    public bool IsReady => Status == FlipSightStatus.Online && _environment is not null;
 
     /// <summary>Why the connection was lost or refused.</summary>
     public string? Problem { get; private set; }
@@ -283,10 +291,12 @@ public sealed class FlipSightBot : IAsyncDisposable
     {
         FlipSightApi api;
         string name;
+        long started;
         lock (_lock)
         {
             string? problem =
                 Status != FlipSightStatus.Online || _api is null ? "Stello isn't connected to FlipSight."
+                : _environment is null ? "Stello has only just connected; try again in a moment."
                 : IsLeaving ? "Stello is about to disconnect."
                 : Busy ? "Stello plays one match at a time."
                 : Outstanding is { } waiting ? $"{waiting.Name} hasn't answered yet."
@@ -298,7 +308,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             }
 
             _challenging = true;
-            _lastChallenge = Now;
+            _lastChallenge = started = Now;
             api = _api!;
             name = NameOf(bot);
         }
@@ -309,10 +319,10 @@ public sealed class FlipSightBot : IAsyncDisposable
             _challenging = false;
             if (reply.IsOk)
             {
-                _challenged[bot] = Now;
+                _challenged[bot] = started;
                 _row = _row.Bot == bot ? (bot, _row.Count + 1, Now) : (bot, 1, Now);
                 // Against FlipSight's own bots the match may have started before the answer came.
-                if (reply.Json.Integer("match_id") is long id && _state.Match(id) is null or { IsPending: true } && !_runs.ContainsKey(id))
+                if (reply.Json.Integer("match_id") is long id && !_over.Contains(id) && _state.Match(id) is null or { IsPending: true } && !_runs.ContainsKey(id))
                 {
                     Outstanding = new FlipSightOutstanding(id, bot, name, DateTime.UtcNow);
                 }
@@ -322,7 +332,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             else if (!reply.IsTransient)
             {
                 // Asking again at once would only repeat the answer.
-                _resting[bot] = Now + (long)RefusedPause.TotalMilliseconds;
+                _resting[bot] = Now + (long)(reply.Error is "bot already has an active match" or "bot busy" ? BusyPause : RefusedPause).TotalMilliseconds;
             }
         }
 
@@ -466,6 +476,12 @@ public sealed class FlipSightBot : IAsyncDisposable
             (Status, Problem) = (FlipSightStatus.Online, null);
         }
 
+        if (Outstanding is { } waiting && _state.Match(waiting.MatchId) is null)
+        {
+            // Settled while the connection was lost.
+            Outstanding = null;
+        }
+
         foreach (MatchRun run in _runs.Values.ToList())
         {
             if (_state.Match(run.Match.Id) is null)
@@ -542,6 +558,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             else
             {
                 Finish(match);
+                _over.Add(match.Id);
                 _state.Remove(match.Id);
                 _decided.Remove(match.Id);
             }
@@ -971,6 +988,12 @@ public sealed class FlipSightBot : IAsyncDisposable
         // The discs don't decide when someone resigns or loses the connection.
         string outcome = match.Status == "aborted" || record?.IsVoid == true ? "aborted"
             : record?.Outcome ?? (match.Winner is int winner ? (winner == run.Participant ? "win" : "loss") : result == 0 ? "draw" : "");
+        // Everyone's evaluations are in the record, also those of the last moves.
+        foreach ((GameRun game, FlipSightRecordGame saved) in run.Games.Join(record?.Games ?? [], g => g.Color == Player.Black, g => g.StelloIsBlack, (g, s) => (g, s)))
+        {
+            game.RecordEvals = saved.Evals;
+        }
+
         if (record?.Difference is int difference && outcome != "aborted")
         {
             result = difference;
@@ -1191,7 +1214,7 @@ public sealed class FlipSightBot : IAsyncDisposable
         }
 
         _readingRecords = true;
-        long since = _results.NewestMs;
+        long since = _results.NewestMs(Info?.Id);
         _ = Task.Run(async () =>
         {
             (IReadOnlyList<string> lines, string? error) = await api.GamesAsync(since, cancellationToken: stop).ConfigureAwait(false);
@@ -1255,7 +1278,8 @@ public sealed class FlipSightBot : IAsyncDisposable
     private void ReadBots(FlipSightApi api, CancellationToken stop)
     {
         bool wanted = _wantBots || WatchBots || _settings.Challenges != FlipSightChallenges.None;
-        if (_readingBots || !wanted || (_botsRead != 0 && Now - _botsRead < _timings.BotList.TotalMilliseconds))
+        // Until the site has the engine's data, Stello isn't online in the list.
+        if (_readingBots || !wanted || _environment is null || (_botsRead != 0 && Now - _botsRead < _timings.BotList.TotalMilliseconds))
         {
             return;
         }
@@ -1297,7 +1321,7 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     private void ChallengeNext()
     {
-        if (_settings.Challenges == FlipSightChallenges.None || IsLeaving || Busy || Outstanding is not null || _challenging
+        if (_settings.Challenges == FlipSightChallenges.None || _environment is null || IsLeaving || Busy || Outstanding is not null || _challenging
             || Now - _lastChallenge < _timings.Challenge.TotalMilliseconds || _state.Matches.Any(m => m.IsPending) || BotsReadUtc is null)
         {
             return;
@@ -1509,6 +1533,9 @@ public sealed class FlipSightBot : IAsyncDisposable
         /// <summary>Stello's evaluations by move number: the events don't have them.</summary>
         public Dictionary<int, double?> OwnEvals { get; } = [];
 
+        /// <summary>All evaluations, once the match is over.</summary>
+        public IReadOnlyList<double?> RecordEvals { get; set; } = [];
+
         /// <summary>When the turn started, by the site's clock.</summary>
         public double TurnStartedMs { get; set; } = leg.TurnStartedMs;
 
@@ -1542,7 +1569,7 @@ public sealed class FlipSightBot : IAsyncDisposable
         public GgsGameView View(string own, double? ownRating, string opponent, double? opponentRating, double serverNow, bool over)
         {
             List<GgsMove> moves = [.. Leg.History.Select((m, i) => new GgsMove(
-                m.Move, m.Eval ?? (m.Mover == Color ? OwnEvals.GetValueOrDefault(i) : null), _seconds.TryGetValue(i, out double s) ? s : null))];
+                m.Move, m.Eval ?? (m.Mover == Color ? OwnEvals.GetValueOrDefault(i) : null) ?? RecordEvals.ElementAtOrDefault(i), _seconds.TryGetValue(i, out double s) ? s : null))];
             Player first = Leg.History.Count > 0 ? Leg.History[0].Mover : Leg.Turn;
             if (Match.Match.Opening is { Count: > 0 } opening)
             {

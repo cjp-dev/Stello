@@ -17,6 +17,10 @@ public sealed class GgsSession : IAsyncDisposable
     private readonly GgsLearning? _learning;
     private readonly StreamWriter? _log;
     private readonly Lock _logLock = new();
+    private readonly Lock _learningLock = new();
+
+    // Why learning waits: a match on GGS, or one elsewhere.
+    private bool _botBusy, _paused;
 
     // The GGF files of the match that is ending, by game (the bot reports a match right after its games).
     private readonly Dictionary<string, string> _savedFiles = [];
@@ -46,7 +50,7 @@ public sealed class GgsSession : IAsyncDisposable
         Results = results ?? new GgsResultStore();
         DataFolder = dataFolder;
         Directory.CreateDirectory(dataFolder);
-        Books = new GgsBookHolder(LoadBook(Path.Combine(dataFolder, LearnedBookFile), shippedBookPath, out string bookNote));
+        Books = GgsBookHolder.Load(Path.Combine(dataFolder, LearnedBookFile), shippedBookPath, out string bookNote);
         _archive = new GgsArchive(dataFolder);
 
         try
@@ -96,17 +100,7 @@ public sealed class GgsSession : IAsyncDisposable
                 }
             };
             Bot.HoldsForLearning = GgsLearning.CanLearn;
-            Bot.BusyChanged += busy =>
-            {
-                if (busy)
-                {
-                    learning.Pause();
-                }
-                else
-                {
-                    learning.Resume();
-                }
-            };
+            Bot.BusyChanged += busy => HoldLearning(ref _botBusy, busy);
         }
 
         Note(bookNote);
@@ -129,6 +123,9 @@ public sealed class GgsSession : IAsyncDisposable
 
     public int LearningPending => _learning?.Pending ?? 0;
 
+    /// <summary>Something else needs the processor, a match on FlipSight: learning goes on when it is over.</summary>
+    public void PauseLearning(bool pause) => HoldLearning(ref _paused, pause);
+
     public async ValueTask DisposeAsync()
     {
         await Bot.DisposeAsync().ConfigureAwait(false);
@@ -143,36 +140,27 @@ public sealed class GgsSession : IAsyncDisposable
         }
     }
 
+    private void HoldLearning(ref bool reason, bool value)
+    {
+        lock (_learningLock)
+        {
+            reason = value;
+            if (_botBusy || _paused)
+            {
+                _learning?.Pause();
+            }
+            else
+            {
+                _learning?.Resume();
+            }
+        }
+    }
+
     // As the master book was made: a time per position, one thread per engine (several positions at once).
     private SearchLimits LearningLimits()
     {
         TimeSpan time = TimeSpan.FromSeconds(Math.Clamp(Bot.Settings.LearningSecondsPerMove, 0.1, 600));
         return SearchLimits.TimePerMove(time, useOpeningBook: false, GgsSettings.LearningHashBits);
-    }
-
-    private static OpeningBook? LoadBook(string learnedPath, string? shippedPath, out string note)
-    {
-        foreach (string? path in new[] { learnedPath, shippedPath })
-        {
-            if (path is null || !File.Exists(path))
-            {
-                continue;
-            }
-
-            try
-            {
-                OpeningBook book = OpeningBook.Load(path);
-                note = $"Opening book: {path} ({book.NodeCount:N0} moves).";
-                return book;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                note = $"The opening book {path} could not be read: {ex.Message}";
-            }
-        }
-
-        note = "No opening book was found; Stello searches every move.";
-        return null;
     }
 
     private void OnGameFinished(GgsGameRecord game)

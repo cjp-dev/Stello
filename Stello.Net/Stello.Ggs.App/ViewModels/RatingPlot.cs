@@ -5,7 +5,7 @@ namespace Stello.Ggs.App.ViewModels;
 /// <summary>A player's rating after a match (UTC), with a text about the match.</summary>
 public sealed record RatingPoint(DateTime Time, double Rating, string Match);
 
-/// <summary>The ratings of one type, <c>8</c> or <c>8r</c>, oldest first.</summary>
+/// <summary>The ratings of one type, <c>8</c> or <c>8r</c> on GGS, <c>1 min</c> or <c>3 min</c> on FlipSight, oldest first.</summary>
 public sealed record RatingSeries(string Key, IReadOnlyList<RatingPoint> Points)
 {
     /// <summary>The types in the graph, in the order of their colours. The others are rare, and Stello doesn't play them.</summary>
@@ -15,12 +15,13 @@ public sealed record RatingSeries(string Key, IReadOnlyList<RatingPoint> Points)
     /// The ratings after each match. Most lists only have the rating before a match: the rating after one is then that before
     /// the next, and after the last one it is the current rating.
     /// </summary>
+    /// <param name="keys">The types to show, in the order of their colours; null for those of GGS.</param>
     public static IReadOnlyList<RatingSeries> From(
-        IEnumerable<(DateTime Time, string? Key, double? Before, double? After, string Match)> matches, IReadOnlyDictionary<string, GgsRating>? current)
+        IEnumerable<(DateTime Time, string? Key, double? Before, double? After, string Match)> matches, IReadOnlyDictionary<string, GgsRating>? current, IReadOnlyList<string>? keys = null)
     {
         var all = matches.OrderBy(m => m.Time).ToList();
         var series = new List<RatingSeries>();
-        foreach (string key in Keys)
+        foreach (string key in keys ?? Keys)
         {
             var own = all.Where(m => m.Key == key).ToList();
             var points = new List<RatingPoint>();
@@ -51,7 +52,7 @@ public sealed class RatingPlot
 {
     public const double Left = 44, Right = 64, Top = 24, Bottom = 22;
 
-    private const double LabelHeight = 14, LabelWidth = 56;
+    private const double LabelHeight = 14, LabelWidth = 68;
 
     private static readonly double[] RatingSteps = [5, 10, 25, 50, 100, 200, 500, 1000];
 

@@ -9,7 +9,14 @@ namespace Stello.Ggs.App.Views;
 public sealed class PageIcon : IValueConverter
 {
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        Application.Current.TryFindResource($"Icon{value}");
+        Application.Current.TryFindResource("Icon" + value switch
+        {
+            // The pages of both servers look alike.
+            AppPage.FlipSightMatches => AppPage.Games,
+            AppPage.FlipSightBots => AppPage.Players,
+            AppPage.FlipSightResults => AppPage.Results,
+            _ => value,
+        });
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

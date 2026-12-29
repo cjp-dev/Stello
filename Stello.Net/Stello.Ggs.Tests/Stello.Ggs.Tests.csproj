@@ -45,6 +45,10 @@
     <Compile Include="..\Stello.Ggs.App\ViewModels\ConsoleCommands.cs" Link="App\ConsoleCommands.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GameTypeHelp.cs" Link="App\GameTypeHelp.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\SearchText.cs" Link="App\SearchText.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\FlipSightViewModel.cs" Link="App\FlipSightViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\FlipSightMatchesViewModel.cs" Link="App\FlipSightMatchesViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\FlipSightBotsViewModel.cs" Link="App\FlipSightBotsViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\FlipSightResultsViewModel.cs" Link="App\FlipSightResultsViewModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

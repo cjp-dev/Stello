@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -21,6 +23,8 @@ public partial class MainWindow : Window
         viewModel.EditSettings = EditSettings;
         viewModel.Players.EditChallenge = EditChallenge;
         viewModel.Match.Confirm = Confirm;
+        viewModel.FlipSight.Confirm = Confirm;
+        viewModel.FlipSight.Results.OpenPage = OpenPage;
         viewModel.ShowDetails = ShowDetails;
         viewModel.Console.SetClipboard = SetClipboard;
         viewModel.Console.ChooseFile = ChooseFile;
@@ -59,6 +63,18 @@ public partial class MainWindow : Window
 
     private bool Confirm(string title, string question) =>
         QuestionWindow.Ask(this, title, question, title);
+
+    private static void OpenPage(string address)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = address, UseShellExecute = true });
+        }
+        catch (Win32Exception)
+        {
+            // No browser.
+        }
+    }
 
     private static string? SetClipboard(string text)
     {

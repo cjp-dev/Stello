@@ -47,7 +47,7 @@ public class GamesTests
         Assert.Null(games.Selected);
 
         Start(h);
-        MatchRow first = Assert.Single(games.Rows);
+        MatchRowBase first = Assert.Single(games.Rows);
         Assert.Same(first, games.Selected);
         Assert.Equal(("stello vs ant", "8 · unrated · .8", "running", true), (first.Title, first.Info, first.StateText, first.IsRunning));
         string sep = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
@@ -92,7 +92,7 @@ public class GamesTests
 
         Assert.Equal(["s8r16", "s8"], games.Rows.Select(r => r.Type));
         Assert.Equal(["−15", "−1"], games.Rows.Select(r => r.ValueText));
-        MatchRow synchro = games.Rows[1];
+        MatchRowBase synchro = games.Rows[1];
         Assert.Equal([".31.0", ".31.1"], synchro.Games.Select(g => g.Id));
         Assert.Equal([Player.White, Player.Black], synchro.Games.Select(g => g.Stello.Color));
         // The last move and the result arrive together; the final position has them both.
@@ -108,7 +108,7 @@ public class GamesTests
         await using BotHarness h = await LoggedInAsync();
         GamesViewModel games = Open(h);
         Start(h, end: rated, type: "s8");
-        MatchRow row = games.Rows.Single();
+        MatchRowBase row = games.Rows.Single();
         Assert.Equal([".8.0", ".8.1"], row.Games.Select(g => g.Id));
         h.Connection.Deliver($"/os: - match .8 1720 stello 1800 ant s8 {rated} ant left{(rated == "R" ? " .77" : "")}");
         Assert.Equal((false, expected, ""), (row.IsRunning, row.StateText, row.ValueText));

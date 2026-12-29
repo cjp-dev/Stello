@@ -54,7 +54,7 @@
     <Geometry x:Key="IconResults">M3,20.5 H21 M6.5,20 V13 M12,20 V5 M17.5,20 V9.5</Geometry>
     <Geometry x:Key="IconChat">M4,5 H20 V16.5 H11 L7,20.5 V16.5 H4 Z</Geometry>
     <Geometry x:Key="IconConsole">M3.5,5 H20.5 V19 H3.5 Z M7,9 L10,12 L7,15 M12,15.5 H16.5</Geometry>
-    <Geometry x:Key="IconMyBots">M5,9 H19 V19.5 H5 Z M12,9 V5 M10.8,3.8 A1.2,1.2 0 1 0 13.2,3.8 A1.2,1.2 0 1 0 10.8,3.8 M9,13 V14.5 M15,13 V14.5 M2.5,12.5 V16 M21.5,12.5 V16</Geometry>
+    <Geometry x:Key="IconFlipSightBot">M5,9 H19 V19.5 H5 Z M12,9 V5 M10.8,3.8 A1.2,1.2 0 1 0 13.2,3.8 A1.2,1.2 0 1 0 10.8,3.8 M9,13 V14.5 M15,13 V14.5 M2.5,12.5 V16 M21.5,12.5 V16</Geometry>
     <Geometry x:Key="IconConnect">M12,3 V11 M7,6 A8,8 0 1 0 17,6</Geometry>
     <Geometry x:Key="IconSettings">M3,7 H12 M18,7 H21 M12,7 A3,3 0 1 0 18,7 A3,3 0 1 0 12,7 M3,17 H6 M12,17 H21 M6,17 A3,3 0 1 0 12,17 A3,3 0 1 0 6,17</Geometry>
 

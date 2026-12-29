@@ -14,9 +14,17 @@ public sealed class RatingChart : FrameworkElement
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     // A colour belongs to a type, also when the other type is not shown.
-    private static readonly Dictionary<string, Brush> Colors = new() { ["8"] = ChartKit.Blue, ["8r"] = ChartKit.Orange };
+    private static readonly Dictionary<string, Brush> Colors = new()
+    {
+        ["8"] = ChartKit.Blue, ["8r"] = ChartKit.Orange,
+        ["1 min"] = ChartKit.Blue, ["3 min"] = ChartKit.Orange,
+    };
 
-    private static readonly Dictionary<string, string> Names = new() { ["8"] = "8 (normal start)", ["8r"] = "8r (random start)" };
+    private static readonly Dictionary<string, string> Names = new()
+    {
+        ["8"] = "8 (normal start)", ["8r"] = "8r (random start)",
+        ["1 min"] = "1 minute a side", ["3 min"] = "3 minutes a side (automatic matches)",
+    };
 
     private double? _pointer;
 

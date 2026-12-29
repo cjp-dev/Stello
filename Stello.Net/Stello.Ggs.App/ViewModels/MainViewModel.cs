@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Stello.FlipSight;
 using Stello.Ggs.App.Services;
 
 namespace Stello.Ggs.App.ViewModels;
@@ -46,9 +47,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Console.Failed += error => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error));
         Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
         Tournaments = new TournamentsViewModel(() => _session?.Bot);
-        Navigation = new NavigationViewModel(() => _session?.Bot, Chat, Tournaments);
+        FlipSight = new FlipSightViewModel(_saved.FlipSight, new FlipSightHost(
+            AppPaths.DataFolder, AppPaths.ShippedBookFile, SaveSettings, QueueRefresh, action => _dispatcher.BeginInvoke(action), AddLine, LeaveGgsAsync,
+            pause => _session?.PauseLearning(pause)));
+        Navigation = new NavigationViewModel(() => _session?.Bot, Chat, Tournaments, FlipSight);
         Games = new GamesViewModel(() => _session?.Bot);
-        Figures = new StatusViewModel(() => _session?.Bot);
+        Figures = new StatusViewModel(() => _session?.Bot is { IsPlaying: true } bot ? bot.Games : FlipSight.Bot?.Matches.SelectMany(m => m.Games).ToList());
         SeekType = _saved.Ggs.SeekType;
         SeekClock = _saved.Ggs.SeekClock;
         AutoAccept = _saved.Ggs.AutoAccept;
@@ -65,7 +69,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
-            $"Stello GGS. Data folder: {AppPaths.DataFolder}. Set your GGS login in Settings, then Connect."));
+            $"Stello GGS. Data folder: {AppPaths.DataFolder}. For GGS, set your login in GGS settings and click Connect GGS. For FlipSight, see the page My bot."));
         if (problem is not null)
         {
             AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, problem));
@@ -92,6 +96,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public MatchViewModel Match { get; }
 
     public ChatViewModel Chat { get; }
+
+    /// <summary>The other server: its connection and its four pages.</summary>
+    public FlipSightViewModel FlipSight { get; }
 
     public ResultsViewModel Results { get; }
 
@@ -153,13 +160,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         GgsSettings settings = _saved.Ggs.Clone();
         if (settings.Login.Length is 0 or > GgsSettings.MaxLoginLength || settings.Password.Length == 0)
         {
-            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, "Set a login (at most 8 characters) and a password in Settings first."));
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, "Set a login (at most 8 characters) and a password in GGS settings first."));
             if (!OpenSettings())
             {
                 return;
             }
 
             settings = _saved.Ggs.Clone();
+        }
+
+        if (await FlipSight.MakeWayAsync() is { } busy)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, busy));
+            return;
         }
 
         var key = (settings.Login, settings.HashBits, settings.LearnFromGames);
@@ -188,6 +201,24 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     private bool CanConnect() => !IsOnline;
+
+    /// <summary>Stello plays on one server at a time: FlipSight is wanted now.</summary>
+    private async Task<string?> LeaveGgsAsync()
+    {
+        if (_session?.Bot is not { } bot || !IsOnline)
+        {
+            return null;
+        }
+
+        if (bot.IsPlaying || bot.CurrentTournament is not null)
+        {
+            return $"Stello {(bot.IsPlaying ? "has a match running" : "takes part in a tournament")} on GGS. Connect to FlipSight when it is over.";
+        }
+
+        await bot.DisconnectAsync();
+        Refresh();
+        return null;
+    }
 
     [RelayCommand(CanExecute = nameof(IsOnline))]
     private async Task DisconnectAsync()
@@ -294,6 +325,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _clock.Stop();
+        await FlipSight.DisposeAsync().ConfigureAwait(false);
         if (_session is { } session)
         {
             await session.Bot.DisconnectAsync().ConfigureAwait(false);
@@ -433,12 +465,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Tournaments.Update();
         _details.ForEach(d => d.Update());
         Games.Update();
+        FlipSight.Update();
         Navigation.Update();
 
         GgsMatchMessage? match = bot?.CurrentMatch;
         HoldText = bot?.CurrentTournament is { } tournament ? $"Stello takes part in tournament {tournament} and takes no other games until it is over." : bot?.LearningStatus;
-        MatchText = match is null
-            ? (HoldText is null ? "No match" : $"No match — {HoldText}")
+        MatchText = FlipSight.MatchText is { } flipSight ? flipSight
+            : match is null ? (HoldText is null ? "No match" : $"No match — {HoldText}")
             : $"Match {match.Id}: {match.First.Name} ({match.First.Rating:0}) vs {match.Second.Name} ({match.Second.Rating:0}), "
               + $"{match.Type}{(match.Rated ? ", rated" : ", unrated")}";
 
@@ -458,6 +491,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         DateTime now = DateTime.UtcNow;
         Games.Tick(now);
+        FlipSight.Matches.Tick(now);
         Tournaments.Tick();
         Notice.Tick(now);
         Figures.Tick(now);
@@ -473,7 +507,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         if (traffic.Kind == GgsTrafficKind.Error)
         {
-            Navigation.ErrorAdded();
+            // Null only for problems found while the program starts.
+            Navigation?.ErrorAdded();
         }
     }
 }

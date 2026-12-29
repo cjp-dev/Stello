@@ -10,6 +10,33 @@ public sealed class GgsBookHolder(OpeningBook? book)
 
     /// <summary>Read and replaced under <see cref="Lock"/>.</summary>
     public OpeningBook? Book { get; set; } = book;
+
+    /// <summary>Stello's own learned copy, or the shipped book until there is one. <paramref name="note"/> says which.</summary>
+    public static GgsBookHolder Load(string learnedPath, string? shippedPath, out string note)
+    {
+        string? problem = null;
+        foreach (string? path in new[] { learnedPath, shippedPath })
+        {
+            if (path is null || !File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                OpeningBook book = OpeningBook.Load(path);
+                note = $"{problem}Opening book: {path} ({book.NodeCount:N0} moves).";
+                return new GgsBookHolder(book);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                problem = $"The opening book {path} could not be read: {ex.Message} ";
+            }
+        }
+
+        note = $"{problem}No opening book was found; Stello searches every move.";
+        return new GgsBookHolder(null);
+    }
 }
 
 /// <summary>How far the learning of a game has come.</summary>

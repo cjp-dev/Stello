@@ -230,6 +230,6 @@ public sealed partial class ChatViewModel(Func<GgsBot?> bot, Func<GgsChatStore> 
 
     private string? Problem() =>
         bot()?.Status != GgsStatus.Ready ? "Connect to write."
-        : Selected?.Name == GgsChat.PublicChannel && !settings().PublicChat ? "The public chat is turned off in Settings."
+        : Selected?.Name == GgsChat.PublicChannel && !settings().PublicChat ? "The public chat is turned off in GGS settings."
         : GgsChat.Check(Text.Trim());
 }

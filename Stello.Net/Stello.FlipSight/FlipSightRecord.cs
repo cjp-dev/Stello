@@ -8,7 +8,8 @@ namespace Stello.FlipSight;
 /// <param name="Result">Stello's result in discs, with the empty squares for the winner.</param>
 /// <param name="Status"><c>finished</c>, <c>timeout</c> or <c>stopped</c>.</param>
 /// <param name="Moves">The moves after the opening, two characters each; <c>pa</c> is a pass.</param>
-public sealed record FlipSightRecordGame(bool StelloIsBlack, int Result, string Status, string Moves);
+/// <param name="Evals">What each player sent with a move, from the player's own side; empty if nobody sent any.</param>
+public sealed record FlipSightRecordGame(bool StelloIsBlack, int Result, string Status, string Moves, IReadOnlyList<double?> Evals);
 
 /// <summary>The site's record of a finished match, seen from Stello's side: a line of the Results page.</summary>
 /// <param name="IsHuman">One game against a person; otherwise two against a bot. The site numbers them separately.</param>
@@ -27,6 +28,9 @@ public sealed record FlipSightRecord(
 {
     /// <summary>The time of each side in a normal match; the site also makes automatic ones of 3 minutes, with a rating of their own.</summary>
     public static readonly TimeSpan UsualTime = TimeSpan.FromMinutes(1);
+
+    /// <summary>The number of Stello's bot on the site.</summary>
+    public long? Bot { get; init; }
 
     public long? OpponentBot { get; init; }
 
@@ -94,6 +98,7 @@ public sealed record FlipSightRecord(
             discs.Count == 2 && discs[0].AsInteger() is long mine && discs[1].AsInteger() is long theirs ? ((int)mine, (int)theirs) : null,
             [.. record.Items("legs").Select(GameFrom)])
         {
+            Bot = me?.Integer("bot_id"),
             OpponentBot = opponent?.Integer("bot_id"),
             OpponentIsBuiltIn = opponent?.Bool("builtin") == true,
             OpponentRating = opponent?.Number("rating_before"),
@@ -121,6 +126,7 @@ public sealed record FlipSightRecord(
             difference += Math.Sign(difference) * Math.Max(0, 64 - discs[0] - discs[1]);
         }
 
-        return new FlipSightRecordGame(black, (int)(black ? difference : -difference), status, leg.Text("moves") ?? "");
+        return new FlipSightRecordGame(black, (int)(black ? difference : -difference), status, leg.Text("moves") ?? "",
+            [.. leg.Items("evals").Select(e => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : (double?)null)]);
     }
 }

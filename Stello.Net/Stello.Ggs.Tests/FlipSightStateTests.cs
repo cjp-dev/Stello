@@ -203,7 +203,7 @@ public class FlipSightStateTests
 
             FlipSightResultStore again = FlipSightResultStore.Load(path, out _);
             Assert.Equal([(1, false, "loss"), (2, false, "win"), (1, true, "win")], again.Results().Select(r => (r.Id, r.IsHuman, r.Outcome)));
-            Assert.Equal(3000, again.NewestMs);
+            Assert.Equal(3000, again.NewestMs(5));
             again.Add([Record(3, 4000)]);
             Assert.Equal(4, FlipSightResultStore.Load(path, out _).Results().Count);
         }

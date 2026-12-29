@@ -96,6 +96,9 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
     /// <summary>The next moves are answered with 503: taken all the same, or not.</summary>
     public (int Count, bool Taken) FailMoves { get; set; }
 
+    /// <summary>How late the answer to a challenge is; the match goes on in the meantime.</summary>
+    public TimeSpan ChallengeDelay { get; set; }
+
     /// <summary>The next moves are refused as illegal, whatever they are.</summary>
     public int RefuseMoves { get; set; }
 
@@ -391,6 +394,11 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
 
         string action = request?["action"]?.GetValue<string>() ?? "";
         (int status, JsonObject json, string? lines) = Act(bot, action, request ?? []);
+        if (action == "agent_challenge" && ChallengeDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(ChallengeDelay).ConfigureAwait(false);
+        }
+
         if (lines is not null)
         {
             context.Response.ContentType = "application/x-ndjson";

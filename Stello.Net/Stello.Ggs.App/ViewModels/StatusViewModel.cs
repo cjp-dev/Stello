@@ -5,8 +5,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Stello.Ggs.App.ViewModels;
 
 /// <summary>The figures in the status bar: Stello's search, and what the program uses of the computer.</summary>
+/// <param name="games">The games Stello plays, on GGS or FlipSight.</param>
 /// <param name="usage">The program's processor time so far and its memory in bytes; null reads them from Windows.</param>
-public sealed partial class StatusViewModel(Func<GgsBot?> bot, Func<(TimeSpan Processor, long Memory)>? usage = null, int? processors = null) : ObservableObject
+public sealed partial class StatusViewModel(Func<IReadOnlyList<GgsGameView>?> games, Func<(TimeSpan Processor, long Memory)>? usage = null, int? processors = null) : ObservableObject
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
@@ -69,10 +70,10 @@ public sealed partial class StatusViewModel(Func<GgsBot?> bot, Func<(TimeSpan Pr
 
     private void ShowSearch()
     {
-        GgsGameView[] games = [.. (bot()?.Games ?? []).Where(g => !g.IsOver)];
-        GgsSearchStatus[] all = [.. games.Select(g => g.Search).OfType<GgsSearchStatus>()];
+        GgsGameView[] running = [.. (games() ?? []).Where(g => !g.IsOver)];
+        GgsSearchStatus[] all = [.. running.Select(g => g.Search).OfType<GgsSearchStatus>()];
         GgsSearchStatus[] thinking = [.. all.Where(s => s.Thinking)];
-        (long Nodes, TimeSpan Elapsed)[] pondering = [.. games.Select(g => g.Ponder).OfType<GgsPonderStatus>().Select(p => (p.Nodes, p.Elapsed))];
+        (long Nodes, TimeSpan Elapsed)[] pondering = [.. running.Select(g => g.Ponder).OfType<GgsPonderStatus>().Select(p => (p.Nodes, p.Elapsed))];
         // The two games of a synchro match can search at the same time: then the figures are for both together.
         (long Nodes, TimeSpan Elapsed)[] shown = [.. thinking.Select(s => (s.Nodes, s.Elapsed)), .. pondering];
         if (shown.Length == 0)

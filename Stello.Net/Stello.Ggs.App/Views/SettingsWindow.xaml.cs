@@ -189,6 +189,6 @@ public sealed class SettingsForm(SavedSettings current)
         ggs.Password = password;
         // Stays null (the formula on the server is left alone) until one is entered here.
         ggs.DeclineFormula = DeclineFormula.Trim() is { Length: > 0 } text ? text : _ggs.DeclineFormula is null ? null : "";
-        return new SavedSettings { Ggs = ggs, RememberPassword = RememberPassword };
+        return new SavedSettings { Ggs = ggs, RememberPassword = RememberPassword, FlipSight = current.FlipSight };
     }
 }

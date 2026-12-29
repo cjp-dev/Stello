@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Stello.FlipSight;
 
 namespace Stello.Ggs.App.ViewModels;
 
@@ -13,7 +14,10 @@ public enum AppPage
     Results,
     Chat,
     Console,
-    MyBots,
+    FlipSightMatches,
+    FlipSightBots,
+    FlipSightResults,
+    FlipSightBot,
 }
 
 /// <summary>The dot at a section's title.</summary>
@@ -63,14 +67,17 @@ public sealed partial class NavigationViewModel : ObservableObject
     private readonly Func<GgsBot?> _bot;
     private readonly ChatViewModel _chat;
     private readonly TournamentsViewModel _tournaments;
-    private readonly NavigationSection _ggs;
+    private readonly FlipSightViewModel? _flipSight;
+    private readonly NavigationSection _ggs, _flipSightSection;
     private string? _shownMatch;
+    private long? _shownFlipSightMatch;
 
-    public NavigationViewModel(Func<GgsBot?> bot, ChatViewModel chat, TournamentsViewModel tournaments)
+    public NavigationViewModel(Func<GgsBot?> bot, ChatViewModel chat, TournamentsViewModel tournaments, FlipSightViewModel? flipSight = null)
     {
         _bot = bot;
         _chat = chat;
         _tournaments = tournaments;
+        _flipSight = flipSight;
         _ggs = new NavigationSection("GGS",
             new NavigationItem(AppPage.Games, "Games") { IsSelected = true },
             new NavigationItem(AppPage.Lobby, "Lobby"),
@@ -79,7 +86,13 @@ public sealed partial class NavigationViewModel : ObservableObject
             new NavigationItem(AppPage.Results, "Results"),
             new NavigationItem(AppPage.Chat, "Chat"),
             new NavigationItem(AppPage.Console, "Console"));
-        Sections = [_ggs, new NavigationSection("FlipSight", new NavigationItem(AppPage.MyBots, "My bots"))];
+        _flipSightSection = new NavigationSection("FlipSight",
+            new NavigationItem(AppPage.FlipSightMatches, "Matches"),
+            new NavigationItem(AppPage.FlipSightBots, "Bots"),
+            new NavigationItem(AppPage.FlipSightResults, "Results"),
+            new NavigationItem(AppPage.FlipSightBot, "My bot"));
+        Sections = [_ggs, _flipSightSection];
+        flipSight?.SettingsNeeded += () => Current = AppPage.FlipSightBot;
         chat.Opened += () => Current = AppPage.Chat;
         chat.PropertyChanged += (_, e) =>
         {
@@ -132,6 +145,29 @@ public sealed partial class NavigationViewModel : ObservableObject
         this[AppPage.Lobby].Count = bot?.Requests.Count(r => r.Challenger.Name != bot.Login) ?? 0;
         this[AppPage.Tournaments].Count = _tournaments.OpenCount;
         this[AppPage.Chat].Count = _chat.Unread;
+        UpdateFlipSight();
+    }
+
+    private void UpdateFlipSight()
+    {
+        FlipSightBot? bot = _flipSight?.Bot;
+        _flipSightSection.State = bot?.Status switch
+        {
+            FlipSightStatus.Online => SectionState.On,
+            FlipSightStatus.Connecting or FlipSightStatus.Reconnecting => SectionState.Connecting,
+            _ => SectionState.Off,
+        };
+        IReadOnlyList<FlipSightMatchView> matches = bot?.Matches ?? [];
+        long? match = matches.Count > 0 ? matches[0].Id : null;
+        if (match is not null && match != _shownFlipSightMatch)
+        {
+            // Automatic matches can follow each other all day: only the first one after another page brings its boards up.
+            Current = Current is AppPage.FlipSightResults or AppPage.FlipSightBot && _shownFlipSightMatch is not null ? Current : AppPage.FlipSightMatches;
+        }
+
+        _shownFlipSightMatch = match ?? _shownFlipSightMatch;
+        this[AppPage.FlipSightMatches].Count = matches.Count;
+        this[AppPage.FlipSightBot].HasAlert = bot?.Status == FlipSightStatus.Refused;
     }
 
     partial void OnCurrentChanged(AppPage value)
@@ -153,5 +189,6 @@ public sealed partial class NavigationViewModel : ObservableObject
 
         _chat.IsShown = value == AppPage.Chat;
         _tournaments.IsShown = value == AppPage.Tournaments;
+        _flipSight?.Bots.IsShown = value == AppPage.FlipSightBots;
     }
 }

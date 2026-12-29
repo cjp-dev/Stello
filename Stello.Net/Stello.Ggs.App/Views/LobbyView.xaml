@@ -5,7 +5,7 @@
         <Border DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
             <DockPanel>
                 <CheckBox DockPanel.Dock="Right" Content="Accept games automatically" IsChecked="{Binding AutoAccept}" VerticalAlignment="Center"
-                          ToolTip="Stello accepts requests that fit the rules in Settings and declines the rest" />
+                          ToolTip="Stello accepts requests that fit the rules in GGS settings and declines the rest" />
                 <TextBlock Text="Lobby" Style="{StaticResource PageTitle}" />
             </DockPanel>
         </Border>

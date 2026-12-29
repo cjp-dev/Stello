@@ -25,7 +25,7 @@ public class NavigationTests
     {
         await using var h = new BotHarness();
         NavigationViewModel navigation = Open(h, out _);
-        Assert.Equal(["GGS: Games Lobby Players Tournaments Results Chat Console", "FlipSight: My bots"],
+        Assert.Equal(["GGS: Games Lobby Players Tournaments Results Chat Console", "FlipSight: Matches Bots Results My bot"],
             navigation.Sections.Select(s => $"{s.Title}: {string.Join(' ', s.Items.Select(i => i.Title))}"));
         NavigationSection ggs = navigation.Sections[0];
         Assert.Equal(SectionState.Off, ggs.State);

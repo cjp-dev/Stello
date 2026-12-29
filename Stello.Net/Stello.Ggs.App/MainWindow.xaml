@@ -20,7 +20,9 @@
                         <TextBlock Text="{Binding Figures.Memory, Mode=OneWay}" FontWeight="SemiBold" />
                     </StackPanel>
                     <TextBlock Text="GGS" Style="{StaticResource FigureName}" />
-                    <TextBlock Text="{Binding StatusText}" ToolTip="{Binding ServerText}" />
+                    <TextBlock Text="{Binding StatusText}" ToolTip="{Binding ServerText}" Margin="0,0,20,0" />
+                    <TextBlock Text="FlipSight" Style="{StaticResource FigureName}" />
+                    <TextBlock Text="{Binding FlipSight.StatusText}" ToolTip="{Binding FlipSight.Detail}" />
                 </StackPanel>
                 <Grid VerticalAlignment="Center">
                     <TextBlock Text="{Binding MatchText}" TextTrimming="CharacterEllipsis">
@@ -114,11 +116,29 @@
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource MenuButton}">
                                     <Setter Property="Command" Value="{Binding ConnectCommand}" />
-                                    <Setter Property="Tag" Value="Connect" />
+                                    <Setter Property="Tag" Value="Connect GGS" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsOnline}" Value="True">
                                             <Setter Property="Command" Value="{Binding DisconnectCommand}" />
-                                            <Setter Property="Tag" Value="Disconnect" />
+                                            <Setter Property="Tag" Value="Disconnect GGS" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <DockPanel>
+                                <Path Data="{StaticResource IconConnect}" Style="{StaticResource MenuIcon}" />
+                                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Button>
+                        <Button ToolTip="Stello plays on one server at a time">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource MenuButton}">
+                                    <Setter Property="Command" Value="{Binding FlipSight.ConnectCommand}" />
+                                    <Setter Property="Tag" Value="Connect FlipSight" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FlipSight.IsOnline}" Value="True">
+                                            <Setter Property="Command" Value="{Binding FlipSight.DisconnectCommand}" />
+                                            <Setter Property="Tag" Value="Disconnect FlipSight" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -131,12 +151,13 @@
                         <Button Style="{StaticResource MenuButton}" Command="{Binding SettingsCommand}">
                             <DockPanel>
                                 <Path Data="{StaticResource IconSettings}" Style="{StaticResource MenuIcon}" />
-                                <TextBlock Text="Settings" VerticalAlignment="Center" />
+                                <TextBlock Text="GGS settings" VerticalAlignment="Center" />
                             </DockPanel>
                         </Button>
                     </StackPanel>
                 </Border>
 
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                 <ItemsControl ItemsSource="{Binding Navigation.Sections}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:NavigationSection">
@@ -154,7 +175,7 @@
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding State}" Value="{x:Static vm:SectionState.On}">
                                                         <Setter Property="Fill" Value="{StaticResource Good}" />
-                                                        <Setter Property="ToolTip" Value="Logged in" />
+                                                        <Setter Property="ToolTip" Value="Connected" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -185,6 +206,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
@@ -211,8 +233,17 @@
             <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.Console}}">
                 <views:ConsoleView />
             </Grid>
-            <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.MyBots}}">
-                <views:FlipSightView />
+            <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.FlipSightMatches}}">
+                <views:FlipSightMatchesView DataContext="{Binding FlipSight.Matches}" />
+            </Grid>
+            <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.FlipSightBots}}">
+                <views:FlipSightBotsView DataContext="{Binding FlipSight.Bots}" />
+            </Grid>
+            <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.FlipSightResults}}">
+                <views:FlipSightResultsView DataContext="{Binding FlipSight.Results}" />
+            </Grid>
+            <Grid Visibility="{Binding Navigation.Current, Converter={StaticResource PageVisibility}, ConverterParameter={x:Static vm:AppPage.FlipSightBot}}">
+                <views:FlipSightBotView DataContext="{Binding FlipSight}" />
             </Grid>
         </Grid>
     </DockPanel>

@@ -1,7 +1,7 @@
 namespace Stello.FlipSight;
 
 /// <summary>
-/// The site's records of a bot's matches, kept in a file as the site wrote them (or only in memory without one): a line of
+/// The site's records of the matches of Stello's bots, kept in a file as the site wrote them (or only in memory without one): a line of
 /// JSON for each. A record that has changed on the site is added again; the last one counts. Thread-safe.
 /// </summary>
 public sealed class FlipSightResultStore
@@ -21,8 +21,14 @@ public sealed class FlipSightResultStore
     /// <summary>Changes with every new record.</summary>
     public int Version { get; private set; }
 
-    /// <summary>The time of the newest record (Unix, ms): the site is asked for what came after it.</summary>
-    public long NewestMs { get; private set; }
+    /// <summary>The time of a bot's newest record (Unix, ms), 0 without one: the site is asked for what came after it.</summary>
+    public long NewestMs(long? bot)
+    {
+        lock (_lock)
+        {
+            return _records.Values.Where(r => r.Bot == bot).Select(r => r.UpdatedMs).DefaultIfEmpty().Max();
+        }
+    }
 
     /// <summary>
     /// Reads the saved records; damaged lines are skipped. A file that can't be opened is left alone, and nothing is added to
@@ -58,12 +64,12 @@ public sealed class FlipSightResultStore
         }
     }
 
-    /// <summary>The matches, the newest first.</summary>
-    public IReadOnlyList<FlipSightRecord> Results()
+    /// <summary>The matches of a bot (null: of all), the newest first.</summary>
+    public IReadOnlyList<FlipSightRecord> Results(long? bot = null)
     {
         lock (_lock)
         {
-            return [.. _records.Values.OrderByDescending(r => r.Time).ThenByDescending(r => r.Id)];
+            return [.. _records.Values.Where(r => bot is null || r.Bot == bot).OrderByDescending(r => r.Time).ThenByDescending(r => r.Id)];
         }
     }
 
@@ -127,7 +133,6 @@ public sealed class FlipSightResultStore
             return null;
         }
 
-        NewestMs = Math.Max(NewestMs, record.UpdatedMs);
         if (_records.TryGetValue((record.IsHuman, record.Id), out FlipSightRecord? known) && known.UpdatedMs >= record.UpdatedMs)
         {
             return null;

@@ -154,6 +154,45 @@ public class SessionTests
         }
     }
 
+    [Fact]
+    public async Task Learning_waits_for_a_match_on_the_other_server()
+    {
+        string folder = Directory.CreateTempSubdirectory("stello-ggs-test").FullName;
+        try
+        {
+            var connection = new FakeConnection();
+            var settings = new GgsSettings { Login = "stlcap1", Password = "x", AutoAccept = false, SaveGames = false, LearningWorkers = 4 };
+            await using var session = new GgsSession(
+                settings, folder, Path.Combine(AppContext.BaseDirectory, "Data", "opening-book.bin"), () => connection, _ => new FakeEngine(), () => SearchLimits.FixedDepth(2, useOpeningBook: false));
+            session.Bot.ThinkRunner = action =>
+            {
+                action();
+                return Task.CompletedTask;
+            };
+            await session.Bot.ConnectAsync();
+            session.PauseLearning(true);
+            foreach (GgsMessage message in Capture.Load("capture-8-8k.txt").Messages())
+            {
+                connection.Deliver(message);
+            }
+
+            // The end of the match on GGS doesn't start it: a match on FlipSight still runs.
+            int waiting = session.LearningPending;
+            Assert.True(waiting > 0);
+            await Task.Delay(500);
+            Assert.Equal(waiting, session.LearningPending);
+            Assert.False(File.Exists(Path.Combine(folder, GgsSession.LearnedBookFile)));
+
+            session.PauseLearning(false);
+            await WaitFor(() => session.LearningPending == 0);
+            Assert.True(File.Exists(Path.Combine(folder, GgsSession.LearnedBookFile)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     private static async Task WaitFor(Func<bool> condition)
     {
         for (int i = 0; i < 600 && !condition(); i++)

@@ -87,7 +87,7 @@ public class EvalPlotTests
         await using var h = new BotHarness();
         await h.LoginAsync();
         var used = (Processor: TimeSpan.FromSeconds(100), Memory: 3L << 29);
-        var status = new StatusViewModel(() => h.Bot, () => used, processors: 8);
+        var status = new StatusViewModel(() => h.Bot.Games, () => used, processors: 8);
         var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
         status.Tick(now);
         Assert.Equal((false, "–", 1.5.ToString("0.0", CultureInfo.CurrentCulture) + " GB"), (status.HasSearch, status.CpuText, status.Memory));

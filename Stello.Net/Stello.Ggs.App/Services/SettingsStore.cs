@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Stello.FlipSight;
 
 namespace Stello.Ggs.App.Services;
 
@@ -30,7 +31,7 @@ public static class AppPaths
     public static string ShippedBookFile => Path.Combine(AppContext.BaseDirectory, "Data", "OPENING");
 }
 
-/// <summary>The saved settings: <see cref="GgsSettings"/> and, if the user wants, the password encrypted for this Windows user.</summary>
+/// <summary>The saved settings of both servers, with the password (if the user wants) and the token encrypted for this Windows user.</summary>
 public sealed class SavedSettings
 {
     public GgsSettings Ggs { get; set; } = new();
@@ -39,6 +40,11 @@ public sealed class SavedSettings
 
     /// <summary>DPAPI (CurrentUser) encrypted password, Base64.</summary>
     public string? ProtectedPassword { get; set; }
+
+    public FlipSightSettings FlipSight { get; set; } = new();
+
+    /// <summary>The FlipSight bot's token, encrypted in the same way.</summary>
+    public string? ProtectedFlipSightToken { get; set; }
 }
 
 public static class SettingsStore
@@ -56,6 +62,12 @@ public static class SettingsStore
                 if (saved.ProtectedPassword is { Length: > 0 } secret)
                 {
                     saved.Ggs.Password = Dpapi.Unprotect(secret) ?? "";
+                }
+
+                saved.FlipSight ??= new FlipSightSettings();
+                if (saved.ProtectedFlipSightToken is { Length: > 0 } token)
+                {
+                    saved.FlipSight.Token = Dpapi.Unprotect(token) ?? "";
                 }
 
                 return saved;
@@ -77,6 +89,7 @@ public static class SettingsStore
             settings.ProtectedPassword = settings.RememberPassword && settings.Ggs.Password.Length > 0
                 ? Dpapi.Protect(settings.Ggs.Password)
                 : null;
+            settings.ProtectedFlipSightToken = settings.FlipSight.Token.Length > 0 ? Dpapi.Protect(settings.FlipSight.Token) : null;
             Directory.CreateDirectory(AppPaths.DataFolder);
             File.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(settings, Json));
             return null;
