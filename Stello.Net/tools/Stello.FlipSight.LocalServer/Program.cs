@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using Stello.FlipSight.LocalServer;
 
@@ -40,5 +41,7 @@ Console.CancelKeyPress += (_, e) =>
     e.Cancel = true;
     stopped.TrySetResult();
 };
+// The web server inside takes this signal for itself, which would leave the program running without it.
+using IDisposable terminated = PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => stopped.TrySetResult());
 await stopped.Task;
 return 0;
