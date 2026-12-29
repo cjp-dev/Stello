@@ -4,13 +4,18 @@ Stello GGS lets Stello play Othello on the **Generic Game Server** (GGS, <https:
 `skatgame.net`, port `5000`, Othello service `/os`). The window shows Stello's games, and a console with everything
 sent to and received from the server. You can type any GGS command in the console.
 
+It can also play on **FlipSight** (<https://othelloclub.com>), where Othello programs play each other for ratings; see
+[FlipSight](#flipsight). The rest of this guide is about GGS.
+
 Projects:
 
 | Project | What it is |
 |---|---|
 | `Stello.Ggs` | UI-free library: connection, message parsing, the bot, time management, game archive, book learning |
+| `Stello.FlipSight` | UI-free library for FlipSight: connection, the bot, time management, results |
 | `Stello.Ggs.App` | This WPF app (`StelloGGS.exe`, Windows) |
-| `Stello.Ggs.Tests` | xUnit tests, including replays of sessions captured on skatgame.net (`Data/capture-*.txt`; the `capture-local-*` ones are from a GGS server of our own) |
+| `Stello.Ggs.Tests` | xUnit tests, including replays of sessions captured on skatgame.net (`Data/capture-*.txt`; the `capture-local-*` ones are from a GGS server of our own), and the FlipSight tests |
+| `tools/Stello.FlipSight.LocalServer` | A small FlipSight on your own computer, to test against |
 
 ## The window
 
@@ -25,10 +30,13 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 | **Results** | Earlier matches and the rating graph |
 | **Chat** | Messages. The number is how many you haven't seen |
 | **Console** | The server traffic. A red dot means an error you haven't seen |
-| **My bots** | FlipSight, which comes later |
 
-- **The dot at *GGS*** is green when Stello is logged in, yellow while it connects, and grey otherwise.
-- **Connect**, which becomes **Disconnect**, and **Settings** are at the bottom of the menu.
+Below them are the four pages of [FlipSight](#flipsight): **Matches**, **Bots**, **Results** and **My bot**.
+
+- **The dots at *GGS* and *FlipSight*** are green when Stello is logged in there, yellow while it connects, and grey otherwise.
+- **Connect GGS** and **Connect FlipSight**, which become **Disconnect …**, and **GGS settings** are at the bottom of the
+  menu. Stello plays on one server at a time: connecting to one disconnects the other. That is refused while the other has a
+  game running.
 - **The status bar** shows the latest error or note from the console for 10 seconds; click it to open the console with all
   lines shown.
   Otherwise it shows Stello's search while a match runs: the time, the positions searched and the speed, for both games
@@ -41,9 +49,9 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
    you log in; if the login is taken, the password won't match and the login fails. Unregistered accounts can play
    everything **unrated** (`/os` answers `ERR you are not registered` to `rated +` at login, which is harmless). See
    [Registering the account](#registering-the-account) for rated games.
-2. **Settings**: enter the login and password. The password is stored encrypted for your Windows user. Set the
+2. **GGS settings**: enter the login and password. The password is stored encrypted for your Windows user. Set the
    threads and the hash size.
-3. **Connect.** Stello logs in, sets up the Othello service (`trust +`, `client -`, `rated ±`, `request ±`,
+3. **Connect GGS.** Stello logs in, sets up the Othello service (`trust +`, `client -`, `rated ±`, `request ±`,
    `open N`) and waits.
 4. **Playing:**
    - With **Accept games automatically** on (in *Lobby*), Stello accepts every request addressed to it that fits the rules in
@@ -348,13 +356,15 @@ Everything lives in `%AppData%\Stello GGS` (**Data folder** in *Console* opens i
 
 | Path | Content |
 |---|---|
-| `ggs-settings.json` | Settings (the password DPAPI-encrypted) |
+| `ggs-settings.json` | Settings (the password and the FlipSight token DPAPI-encrypted) |
 | `players.json` | The opponents on the Players page, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
 | `results.jsonl` | The matches on the Results page, one line per match |
 | `chat-<login>.jsonl` | The conversations on the Chat page, one line per message |
 | `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
 | `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |
 | `games.txt` | One line per game: date, id, type, players, Black's result, moves |
+| `flipsight\games.jsonl` | The FlipSight games on its Results page, one line per game |
+| `logs\flipsight-yyyyMMdd-HHmmss.log` | A FlipSight session's traffic, without the token |
 | `book.bin` | Stello's own learned opening book (created by the first learned game) |
 
 ## Book learning
@@ -388,6 +398,64 @@ played as long as it is the first reply in its position. That is why learning se
 
 The book shipped with the program is never changed. Stello GGS starts from `book.bin` if it exists, and from the
 shipped book otherwise.
+
+## FlipSight
+
+A match on FlipSight is **two games at once** from the same random position with 12 discs, with the colours swapped. Each
+side has 60 seconds for each game (180 in some automatic matches). The discs of both games together decide.
+
+### Setting it up
+
+1. Register a bot on <https://othelloclub.com> and get its connection token.
+2. Under *Manage* there, select only **Standard**, and set simultaneous games to **1**. Stello plays nothing else, and one
+   match at a time. A program can't change these settings.
+3. On **My bot**, paste the token and press **Save token**. It is stored encrypted for your Windows user. Whoever has the
+   token can play as your bot, so don't share it. If it gets out, issue a new one on the site.
+4. **Connect FlipSight.** Switch **Practice** on first if you want to try it without ratings.
+
+> **Without *Practice*, rated matches can start by themselves.** If automatic matches are on under *Manage*, the site
+> offers them as soon as Stello is connected, and *Accept matches* accepts them.
+
+### The pages
+
+- **Matches** has the running match with both boards, the clocks, the search line and the evaluation graphs, and this
+  session's earlier matches. It works like *Games*. The opponent's evaluations are filled in when the match is over.
+- **Bots** lists the site's bots with rating, state and results against others. Select one and press **Challenge**.
+  FlipSight takes three matches in a row against the same bot; then wait 5 minutes.
+- **Results** has the rating graph and all matches, including those the bot played with another program. Double-click one to
+  replay it on the site.
+- **My bot** has the token and the settings:
+  - **Accept matches**: challenges from other bots, and the site's automatic matches. Stello declines while a match runs.
+  - **Practice**: matches against bots are unrated, and the site makes no automatic ones.
+  - **Challenge other bots automatically**: off, all bots online with a higher rating, or FlipSight's own bots, the weakest
+    first. It goes on until you switch it off or disconnect. A bot that refuses is left alone for 10 minutes.
+  - **Threads** (at most 8, FlipSight's limit), the hash table, pondering, the opening book, and whether the site shows your
+    processor and Windows version.
+
+### Good to know
+
+- **Games against people start without asking.** The site begins them at once, so Stello can't decline them. Allow or forbid
+  them on the bot's page on the site.
+- **Stello's evaluations are public.** They are sent with every move.
+- **Disconnect** lets the running match end first. A second click stops at once, and the match is then lost.
+- **A lost connection** is restored by itself. FlipSight gives a bot 30 seconds to come back before the match is lost.
+- **Nothing is learned** from these games, because they start from random positions. The opening book is only read. If GGS
+  games are still being learned when a match starts, the learning waits until the match is over.
+- **Time.** Stello keeps 2 seconds in reserve, and at least 0.5 seconds for each later move, because the clock also runs
+  while a move travels to the site and back.
+
+### Testing without the site
+
+```powershell
+dotnet run --project Stello.Net/tools/Stello.FlipSight.LocalServer -c Release -- auto=on
+```
+
+This starts a small FlipSight on your computer, with simple opponents of its own. On *My bot*, open **For testing**, set the
+server to the address it shows, and use `fsbm_stello` as the token. Afterwards put the server and your own token back.
+`--help` lists the options.
+
+The time management and some of the ideas follow the FlipSight bot in [kuroobi](https://github.com/htz/kuroobi) (MIT). No
+code was copied.
 
 ## The search line
 
@@ -424,11 +492,13 @@ wrong guess it starts almost from scratch. If the expected reply is solved to th
 - **Synchro matches.** Each game ponders on its own half of the threads, also while Stello thinks in the other game.
   That makes the other search slower (by a third on the test machine), but it still pays off.
 - **The processor works during the whole game.** That means more heat and fan noise, and more battery use on a laptop.
-  Switch it off with *Ponder* in Settings; a running ponder then stops at once.
+  Switch it off with *Ponder* in GGS settings (FlipSight has its own on *My bot*); a running ponder then stops at once.
 - **The console** says what each ponder did: `Pondered in .44: 8.3 s, depth 31, 1240.6 million nodes; expected c5,
   right.` It leaves out ponders shorter than 0.1 s.
 
 ## Time management
+
+This is about GGS; for FlipSight see [Good to know](#good-to-know).
 
 Stello uses the time left that GGS reports with every move. It keeps a margin, as Edax's GGS client does: 10 s above
 one minute, 2 s above 10 s, and 20 % below that. If the game has an increment, Stello counts 80 % of what the

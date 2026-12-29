@@ -498,7 +498,49 @@ every reply, then the best three in turn.
 - Screenshots under Wine: a single game, a synchro match in the smallest window, and Settings.
 - Not checked: a game on the real GGS, and the app on Windows.
 
+## FlipSight (2026-12-29)
+
+Stello GGS also plays on FlipSight (othelloclub.com), on the branch `feature/flipsight`. The user guide has a section on it.
+
+**The protocol, where the API description is short or silent**
+- A match is two games that advance in step. A game that is ahead must wait. **That also holds when the same player is to move
+  again after a forced pass**: in 15 public matches (1,648 moves, 28 of them after a pass) nobody moved while ahead. Stello
+  first got this wrong, and the server answered `not_your_turn`.
+- So it is Stello's turn in only one game at a time. Stello thinks with all 8 threads, and ponders the other game with all 8
+  when it has nothing to think about. kuroobi gives each game 4.
+- Games against people start without asking. The planned settings for them (allow, longest clock) were left out, because the
+  program can't decline such a game.
+- The events don't carry the opponent's evaluations. The game records do, so the graph is completed after the match.
+- An answer to a challenge can arrive after its match has ended. Automatic challenges then waited forever; fixed, with a test.
+
+**Checked**
+
+| Test | Result |
+|---|---|
+| FlipSight tests, with a local server that also breaks connections and skips events | all pass |
+| The starter kit's own connector and example engine against Stello, over HTTPS | 2 complete matches, no errors |
+| Real engine on the local server, 60 s clocks, pondering | 11 matches: no time losses, no refused moves |
+| The real site, practice mode | 3 matches: no errors, all unrated |
+| Screenshots under Wine | the four pages, also in the smallest window |
+
+The matches on the real site, 8 threads, against FlipSight's own bots:
+
+| Opponent (rating) | Result, both games | Least time left |
+|---|---:|---:|
+| Dino (924) | +126 | 27.3 s |
+| Luna (1989) | +66 | 28.4 s |
+| FlipMind Jr. (2896, its strongest) | +22 (0 and +22) | 27.4 s |
+
+A move lost 0.28 s on the way. Three matches show that it works, not how strong Stello is there.
+
+- **Time left unused.** Stello ended these games with 27–36 of its 60 seconds, and up to 50 against the local server. It solves
+  the ending early, while the engine divides the time evenly. Using more of it earlier may gain strength. Not measured.
+- Not checked: the app on Windows, a rated match, an automatic match on the real site, and a game against a person.
+
 ## Next
+
+- On Windows, FlipSight: paste the token on *My bot*, connect with *Practice* on, and challenge a bot. Then switch *Practice*
+  off and let one automatic match run. Before that, set simultaneous games to 1 under *Manage* on the site (it is 2).
 
 - On Windows, play a game with pondering on: the *Pondering* line, the status bar, the fan and the clock. If you like, run
   `ponder-load` and `ponder-replay --synchro` there.
