@@ -44,9 +44,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Install Emscripten SDK
-        uses: emscripten-core/setup-emsdk@v15
+        uses: emscripten-core/setup-emsdk@v16
         with:
-          version: '7.0.0'
+          version: '7.0.5'
 
       # StelloNativeEngine=false: the web app does not need Stello.Engine's native library (stello_engine).
       # StelloWasmThreads=required: the threaded engine must be built here (a local build without Emscripten only warns).

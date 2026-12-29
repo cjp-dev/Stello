@@ -17,6 +17,17 @@ public sealed class EgaroucidFactAttribute : FactAttribute
     }
 }
 
+public sealed class EgaroucidTheoryAttribute : TheoryAttribute
+{
+    public EgaroucidTheoryAttribute()
+    {
+        if (EgaroucidResources.FindDirectory() is null)
+        {
+            Skip = "Egaroucid 7.8's resources were not found (Egaroucid-main 7.8.2/bin/resources or EGAROUCID_RESOURCES)";
+        }
+    }
+}
+
 /// <summary>The fixtures written by tools/Egaroucid.Reference/make-fixtures.sh from the C++ Egaroucid.</summary>
 internal static class Fixtures
 {

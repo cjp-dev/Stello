@@ -173,7 +173,7 @@ public class MatchAdapterTests
         }
     }
 
-    [Theory]
+    [EgaroucidTheory]
     [InlineData("engine=egaroucid,time-ms=20", "strict time on")]
     [InlineData("engine=egaroucid,time-ms=20,time-strict=off", "strict time off")]
     public void ParseSide_EgaroucidTimeStrictDefaultsOnAndCanBeDisabled(string sideText, string expected)
