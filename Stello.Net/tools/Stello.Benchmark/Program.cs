@@ -64,6 +64,15 @@ internal static class Program
                                     the count and FNV-1a checksums to compare with `stello eval-split`, and the speed.
           make-positions [--starts <file>] [--games 20] [--depth 6] [--empties 48,42,36,30,26] [--out <file>]
                                     Write the midgame positions for mid-bench from games the engine plays against itself.
+          ponder-replay --games <file> [--max-starts 16] [--opponent <side>] [--time-ms 1000] [--ponder-ms N] [--threads 6]
+                    [--workers N] [--hash-bits 21] [--positions N] [--synchro] [--clock-s N]
+                                    What searching in the opponent's time gains: in positions from the games in the file (played
+                                    first against --opponent if it doesn't exist), the time Stello's next search needs to reach
+                                    the depth it reaches without a ponder. --synchro: another engine searches on as many threads
+                                    while Stello ponders and searches, as in the other game of a synchro match.
+                                    --clock-s: instead the time used with N s left for the game.
+          ponder-load --games <file> [--time-ms 1000] [--threads N] [--positions 20]
+                                    How much a thinking engine slows down when a second one ponders on as many threads.
 
         Egaroucid 8.0.0 resources are read from Egaroucid-main/bin/resources in the repository, or from $EGAROUCID8_RESOURCES.
         The default files are in the Data folder next to the tool. match and mid-quality write their results to
@@ -87,6 +96,7 @@ internal static class Program
             {
                 "match" => ["resume"],
                 "make-starts" => ["prefix-free"],
+                "ponder-replay" => ["synchro"],
                 _ => [],
             };
             Options options = Options.Parse(args[1..], flags);
@@ -105,6 +115,8 @@ internal static class Program
                 "make-exact" => QualityCommands.MakeExact(options),
                 "mid-quality" => QualityCommands.MidQuality(options),
                 "parity-data" => ParityCommands.ParityData(options),
+                "ponder-replay" => PonderCommands.Replay(options),
+                "ponder-load" => PonderCommands.Load(options),
                 _ => Fail(Usage),
             };
         }
