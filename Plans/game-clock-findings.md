@@ -61,3 +61,27 @@ The shares are chosen so that all three use the same amount, about 73 % before t
 its limit and has to wait for the next move becomes more common: about 7 % of the sides, against 1 % with the old rule.
 
 A check with 4-second games (16 for each version) agreed: 78–83 % of the clock used, against 55 %, and no side ran out.
+
+## Phase 3: matches
+
+All at 32 MiB hash, no book, colours swapped, on the i7-12850HX. The score is the new rule's, against the old one.
+
+**Match 2, choosing** (15 s per game, 1 thread, 200 games each, 100 positions of `starts.txt` that are not in `starts-v6.txt`):
+
+| Version | Score | Elo (95 % interval) | Average depth, old → new | Time per game, old → new | Least clock left |
+|---|---:|---:|---:|---:|---:|
+| [A](benchmark-results/match_gc_choose_a.md) | 53.2 % | +23 (−1 to +46) | 25.03 → 26.46 | 7.7 → 12.2 s | 6 % |
+| [B](benchmark-results/match_gc_choose_b.md) | 55.2 % | +37 (+8 to +66) | 24.42 → 26.05 | 7.8 → 12.4 s | 3 % |
+| [**C**](benchmark-results/match_gc_choose_c.md) | **57.5 %** | +53 (+26 to +79) | 24.33 → 25.97 | 7.8 → 12.4 s | 3 % |
+
+C went on because it scored best. The intervals overlap, so it isn't proven better than A or B.
+
+**Match 3, the main match** (C, 15 s, 1 thread, all 587 positions of `starts-v6.txt`): **57.2 %, Elo +50 (+36 to +65)**, 1,174 games, +522 =298 −354.
+[Report](benchmark-results/match_gc_main_c_15s_1t.md).
+
+- No game was lost on time. The new rule had 18 % of its clock left at the end (median) and 0.7 s in the closest game, against 50 % and 4.4 s.
+- It used 12.2 s per game against 7.5 s, and searched 1.7 plies deeper before the ending was solved.
+- The ending was solved at the same time in the game (25 empty squares, median). In 8 of 1,174 games Stello lost the solve again for a move or
+  more, because the time ran short; with the old rule never.
+
+Matches 4–6 (longer clocks and 8 threads) have not been played yet.
