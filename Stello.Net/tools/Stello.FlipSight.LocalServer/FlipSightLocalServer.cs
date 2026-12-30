@@ -38,6 +38,9 @@ public sealed record LocalServerOptions
     /// <summary>A bot without a connection for this long loses its match.</summary>
     public TimeSpan Disconnected { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>The automatic matching still takes a bot for online this long after its connection was lost.</summary>
+    public TimeSpan Believed { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Like the site's automatic matching: a match for every bot that is online and doesn't play.</summary>
     public bool AutomaticMatches { get; init; }
 
@@ -166,6 +169,27 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
         lock (_lock)
         {
             return Create(_bots.First(b => b.Id == from), BotOf(token)!, automatic, mode).Id;
+        }
+    }
+
+    /// <summary>
+    /// The automatic matching picks the bot as the challenger, so the match starts without a question to it. Null if the bot
+    /// gets no automatic matches: it plays, it is in practice mode, or it has been gone for a while.
+    /// </summary>
+    public int? StartAutomatic(string token)
+    {
+        lock (_lock)
+        {
+            LocalBot bot = BotOf(token)!;
+            bool believed = bot.IsOnline || (bot.Environment is not null && bot.LostMs > 0 && NowMs - bot.LostMs < _options.Believed.TotalMilliseconds);
+            if (!believed || bot.Practice || IsPlaying(bot))
+            {
+                return null;
+            }
+
+            LocalMatch match = Create(bot, _bots.First(b => b.Id == RandomBot), true, "std");
+            Start(match);
+            return match.Id;
         }
     }
 

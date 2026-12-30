@@ -551,8 +551,40 @@ A move lost 0.28 s on the way. Three matches show that it works, not how strong 
   the ending early, while the engine divides the time evenly. Using more of it earlier may gain strength. Not measured.
 - Not checked: the app on Windows, a rated match, an automatic match on the real site, and a game against a person.
 
+### First evening with the new clock rule, and leaving (2026-12-30)
+
+Stello played on the real site with automatic matches for an hour: 8 threads, 60 s clocks, rated. The figures are from the
+site's public pages.
+
+| | Morning, old clock rule | Evening, new clock rule |
+|---|---:|---:|
+| Matches played to the end | 9 | 14 |
+| Won – drawn – lost | 8 – 1 – 0 | 8 – 1 – 5 |
+| Clock left at the end: least / median / most | 24.6 / 31.4 / 37.6 s | 4.3 / 10.8 / 18.2 s |
+
+The opponents in the morning were weaker on average, so the scores can't be compared. No game was lost on time, and the 0.3 s
+reserve stays. All five losses were 63–65. The endings of the six matches that weren't won were solved afterwards: Stello
+lost no discs from 30 empty squares on.
+
+**A 15th match was lost by disconnecting.** The site started it at the moment Stello left. Stello made no move, and after
+27 seconds the site ended the match with the reason `disconnect` (−26 rating points). The site gives a bot 30 seconds to come
+back, so Stello had most likely left some seconds before the match began, while the site still took it for online.
+
+**Fixed:** Stello reports `practice: true` when it wants to leave, because the site's guide says that such a bot gets no
+automatic matches. It leaves 5 seconds after the site has taken that, or after 10 seconds if the site doesn't answer.
+- A match that has started by then is played, and so is one from a challenge that waits for its answer.
+- It is only reported when no match runs, so that a running rated match isn't touched. The next connection reports the
+  setting from *My bot* again.
+- *Connect GGS* and closing the program had the same gap, and leave in the same way.
+
+**Checked:** 426 tests, with a local server that starts matches for a bot that has just gone, as the site did; and the real
+window under Wine: it stays open while Stello leaves and then closes. **Not checked:** that the real site stops pairing the
+bot within the 5 seconds.
+
 ## Next
 
+- On Windows, FlipSight with automatic matches on: click **Disconnect** while no match runs. Afterwards, look on the site
+  that no match was started and lost.
 - On Windows, FlipSight: paste the token on *My bot*, connect with *Practice* on, and challenge a bot. Then switch *Practice*
   off and let one automatic match run. Before that, set simultaneous games to 1 under *Manage* on the site (it is 2).
 

@@ -437,7 +437,10 @@ side has 60 seconds for each game (180 in some automatic matches). The discs of 
 - **Games against people start without asking.** The site begins them at once, so Stello can't decline them. Allow or forbid
   them on the bot's page on the site.
 - **Stello's evaluations are public.** They are sent with every move.
-- **Disconnect** lets the running match end first. A second click stops at once, and the match is then lost.
+- **Disconnect** lets the running match end first. Then Stello tells the site that it takes no more automatic matches, and
+  leaves about 5 seconds later. If the site has just started a match, Stello plays it before it leaves, and it waits for the
+  answer to its own challenge. A second click stops at once, after a question; a match that runs or has just started is then
+  lost. Connecting to GGS and closing the program leave in the same careful way.
 - **A lost connection** is restored by itself. FlipSight gives a bot 30 seconds to come back before the match is lost.
 - **Nothing is learned** from these games, because they start from random positions. The opening book is only read. If GGS
   games are still being learned when a match starts, the learning waits until the match is over.

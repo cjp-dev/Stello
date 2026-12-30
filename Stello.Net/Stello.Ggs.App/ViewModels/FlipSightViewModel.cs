@@ -234,9 +234,10 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
         }
 
         bool now = false;
-        if (bot is { IsLeaving: true, IsPlaying: true })
+        if (bot.IsLeaving)
         {
-            now = Confirm?.Invoke("Disconnect", "A match is running. If Stello disconnects now, it loses the match after 30 seconds.\n\nDisconnect now?") == true;
+            now = Confirm?.Invoke("Disconnect", (bot.IsPlaying ? "A match is running. If Stello disconnects now, it loses the match after 30 seconds."
+                : "Stello disconnects by itself in a moment. If it disconnects now and the site has just started a match, it loses that match.") + "\n\nDisconnect now?") == true;
             if (!now)
             {
                 return;
@@ -245,10 +246,45 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
 
         if (!await bot.DisconnectAsync(now))
         {
-            Say("Stello disconnects when the running match is over.");
+            Say(LeavingText(bot));
         }
 
         Update();
+    }
+
+    private static string LeavingText(FlipSightBot bot) =>
+        bot.IsPlaying ? "Stello disconnects when the running match is over."
+        : bot.Outstanding is { } waiting ? $"Stello disconnects when {waiting.Name} has answered the challenge."
+        : "Stello takes no more matches and disconnects in a few seconds.";
+
+    /// <summary>The program is about to close: disconnects, and asks if a match would be lost.</summary>
+    /// <returns>Whether it may close.</returns>
+    public async Task<bool> MayCloseAsync()
+    {
+        if (Bot is not { } bot || !IsOnline)
+        {
+            return true;
+        }
+
+        if (!bot.IsPlaying)
+        {
+            Task<bool> leaving = bot.LeaveAsync();
+            Update();
+            if (await leaving)
+            {
+                Update();
+                return true;
+            }
+
+            if (!bot.IsPlaying && !bot.IsLeaving)
+            {
+                // Connected again meanwhile.
+                return false;
+            }
+        }
+
+        return Confirm?.Invoke("Close Stello GGS", (bot.IsPlaying ? "A match is running on FlipSight. If Stello GGS closes now, Stello loses it after 30 seconds."
+            : "Stello waits for the answer to a challenge on FlipSight. If Stello GGS closes now and the other bot accepts, Stello loses the match.") + "\n\nClose anyway?") == true;
     }
 
     /// <summary>GGS is wanted instead: disconnects, unless a match runs. Then it returns that.</summary>
@@ -264,9 +300,13 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
             return "Stello has a match running on FlipSight. Connect to GGS when it is over.";
         }
 
-        await bot.DisconnectAsync(now: true);
+        Task<bool> leaving = bot.LeaveAsync();
         Update();
-        return null;
+        bool left = await leaving;
+        Update();
+        return left ? null
+            : bot.IsPlaying ? "A match on FlipSight had just started. Connect to GGS when it is over."
+            : "Stello has not left FlipSight yet. Connect to GGS when it has.";
     }
 
     /// <summary>The bot's state changed (call it on the UI thread).</summary>
@@ -279,7 +319,7 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
         StatusText = Status switch
         {
             FlipSightStatus.Connecting => "Connecting…",
-            FlipSightStatus.Online => bot!.IsLeaving ? "Leaving after the match" : $"Online as {name}",
+            FlipSightStatus.Online => bot!.IsLeaving ? (matches.Count > 0 ? "Leaving after the match" : "Leaving…") : $"Online as {name}",
             FlipSightStatus.Reconnecting => "Connection lost; trying again…",
             FlipSightStatus.Refused => "Token refused",
             _ => "Not connected",
@@ -295,7 +335,7 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
             FlipSightStatus.Reconnecting => bot!.Problem ?? "",
             FlipSightStatus.Online when bot!.Info is { PlaysStandard: false } => "Standard Othello is not selected for this bot. Select it under Manage on the bot's page.",
             FlipSightStatus.Online when bot!.Info is { IsPaused: true } => "The site has paused the bot's automatic matches.",
-            FlipSightStatus.Online when bot!.IsLeaving => "Stello disconnects when the running match is over.",
+            FlipSightStatus.Online when bot!.IsLeaving => LeavingText(bot),
             FlipSightStatus.Online when matches.Count > 0 => "Playing.",
             FlipSightStatus.Online when bot!.Outstanding is { } waiting => $"Waiting for {waiting.Name}'s answer.",
             FlipSightStatus.Online => "Waiting for a match.",

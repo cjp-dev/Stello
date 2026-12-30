@@ -22,6 +22,8 @@ internal sealed class FlipSightHarness : IAsyncDisposable
         Records = TimeSpan.FromMilliseconds(50),
         Challenge = TimeSpan.FromMilliseconds(20),
         PublicMatch = TimeSpan.FromMilliseconds(10),
+        Leave = TimeSpan.FromMilliseconds(100),
+        LeaveLimit = TimeSpan.FromSeconds(1),
         ConnectionsPerWindow = 1000,
     };
 

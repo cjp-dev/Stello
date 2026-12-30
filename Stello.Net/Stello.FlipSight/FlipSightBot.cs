@@ -65,6 +65,10 @@ public sealed class FlipSightBot : IAsyncDisposable
     private long? _accepted;
     private bool _wasBusy;
     private string? _environment;
+    private long _environmentAt;
+    private bool _toldNoMatches;
+    private bool _takesNoMatches;
+    private long? _idleSince;
     private bool _sendingEnvironment;
     private bool _challenging;
     private long _lastChallenge;
@@ -112,7 +116,7 @@ public sealed class FlipSightBot : IAsyncDisposable
     /// <summary>The site's bot; null until the first connection.</summary>
     public FlipSightBotInfo? Info { get; private set; }
 
-    /// <summary>Stello disconnects when the running match is over, and takes no new one.</summary>
+    /// <summary>Stello disconnects as soon as no match is running or can start, and takes no new one.</summary>
     public bool IsLeaving { get; private set; }
 
     public FlipSightOutstanding? Outstanding { get; private set; }
@@ -189,7 +193,7 @@ public sealed class FlipSightBot : IAsyncDisposable
         {
             if (IsConnected)
             {
-                IsLeaving = false;
+                (IsLeaving, _takesNoMatches) = (false, false);
             }
             else
             {
@@ -201,7 +205,7 @@ public sealed class FlipSightBot : IAsyncDisposable
                 _api = new FlipSightApi(_settings.Server, _settings.Token);
                 _stream = new FlipSightStream(_api, _timings, OnEvent, OnDown, () => { lock (_lock) { return _runs.Count > 0; } });
                 _stop = new CancellationTokenSource();
-                (Status, Problem, IsLeaving) = (FlipSightStatus.Connecting, null, false);
+                (Status, Problem, IsLeaving, _takesNoMatches) = (FlipSightStatus.Connecting, null, false, false);
                 (_serverOffset, _environment, _wantBots, _recordsDue) = (null, null, true, Now);
                 (_readingBots, _readingRecords, _readingMatch, _sendingEnvironment, _challenging) = (false, false, false, false, false);
                 FlipSightApi api = _api;
@@ -216,16 +220,17 @@ public sealed class FlipSightBot : IAsyncDisposable
     }
 
     /// <summary>
-    /// Disconnects when the running match is over, or at once: the opponent then wins it after 30 seconds.
+    /// Disconnects when no match is running or can start, or at once: the opponent then wins a match after 30 seconds, also
+    /// one that the site starts just after Stello has gone.
     /// </summary>
     /// <returns>Whether Stello is disconnected now.</returns>
     public async Task<bool> DisconnectAsync(bool now = false)
     {
         lock (_lock)
         {
-            if (IsConnected && Busy && !now)
+            if (IsConnected && !now && !IsLeaving && (Busy || Status == FlipSightStatus.Online))
             {
-                IsLeaving = true;
+                (IsLeaving, _idleSince) = (true, Busy ? null : Now);
             }
         }
 
@@ -237,6 +242,24 @@ public sealed class FlipSightBot : IAsyncDisposable
 
         await StopAsync(FlipSightStatus.Disconnected, null).ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>Disconnects and waits for that, but not until a match is over.</summary>
+    /// <returns>Whether Stello is disconnected now; otherwise it goes on leaving.</returns>
+    public async Task<bool> LeaveAsync()
+    {
+        if (await DisconnectAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        long started = Now;
+        while (IsLeaving && !IsPlaying && Now - started < (_timings.Leave + _timings.LeaveLimit).TotalMilliseconds)
+        {
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        return Status is FlipSightStatus.Disconnected or FlipSightStatus.Refused;
     }
 
     /// <summary>The token and the server apply from the next connection, the rest from now on.</summary>
@@ -405,7 +428,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             }
 
             _decided.Clear();
-            (_accepted, Outstanding, IsLeaving) = (null, null, false);
+            (_accepted, Outstanding, IsLeaving, _takesNoMatches) = (null, null, false, false);
             (Status, Problem) = (status, problem);
             CheckBusy();
         }
@@ -658,6 +681,11 @@ public sealed class FlipSightBot : IAsyncDisposable
             }
 
             _runs[match.Id] = run = new MatchRun(match, part, match.Legs);
+            if (IsLeaving && _idleSince is not null)
+            {
+                Note("The site had just started a match. Stello plays it before it leaves.");
+            }
+
             Note($"Match {match.Id} against {NameOf(match)} started.");
             if (!match.IsHuman && !_bots.ContainsKey(match.Opponent(me.Id)))
             {
@@ -1070,7 +1098,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             bool leave;
             lock (_lock)
             {
-                leave = IsLeaving && !Busy;
+                leave = CanLeave();
                 if (Status == FlipSightStatus.Online && !leave)
                 {
                     CheckMoves();
@@ -1107,6 +1135,42 @@ public sealed class FlipSightBot : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Whether Stello can go without losing a match. The site pairs the bots that it takes for online, and it still does that
+    /// for a while after Stello has gone. So it is told first, and a match that has started by then is played.
+    /// </summary>
+    private bool CanLeave()
+    {
+        if (!IsLeaving)
+        {
+            return false;
+        }
+
+        if (Busy)
+        {
+            _idleSince = null;
+            return false;
+        }
+
+        // Not before the match is over: it would be unrated.
+        _takesNoMatches = true;
+        long idle = Now - (_idleSince ??= Now);
+        if (idle > ChallengeTimeout.TotalMilliseconds)
+        {
+            return true;
+        }
+
+        if (_challenging || Outstanding is not null || (Info is { } me && _state.Matches.Any(m => m.IsPending && !m.IsHuman && m.BotA == me.Id)))
+        {
+            // It starts when the other bot accepts.
+            return false;
+        }
+
+        return _environment is not null && _toldNoMatches
+            ? Now - _environmentAt >= _timings.Leave.TotalMilliseconds
+            : idle >= _timings.LeaveLimit.TotalMilliseconds;
+    }
+
     private void CheckMoves()
     {
         foreach (GameRun game in _runs.Values.SelectMany(r => r.Games).Where(g => g.Leg.IsActive))
@@ -1138,7 +1202,8 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     private void SendEnvironment(FlipSightApi api, CancellationToken stop)
     {
-        JsonObject environment = CreateEnvironment(_settings);
+        bool noMatches = _takesNoMatches || _settings.Practice;
+        JsonObject environment = CreateEnvironment(_settings, noMatches);
         string text = environment.ToJsonString();
         if (_sendingEnvironment || _environment == text)
         {
@@ -1154,7 +1219,7 @@ public sealed class FlipSightBot : IAsyncDisposable
                 _sendingEnvironment = false;
                 if (reply.IsOk)
                 {
-                    _environment = text;
+                    (_environment, _environmentAt, _toldNoMatches) = (text, Now, noMatches);
                     if (reply.Json.Get("bot") is { } bot && FlipSightBotInfo.From(bot) is { } info)
                     {
                         _state.Bot = info;
@@ -1164,7 +1229,7 @@ public sealed class FlipSightBot : IAsyncDisposable
                 else if (!reply.IsTransient)
                 {
                     // It would be refused again.
-                    _environment = text;
+                    (_environment, _environmentAt, _toldNoMatches) = (text, Now, noMatches);
                     Note($"The site refused the engine's data, so the bot may be shown as offline: {reply.Error}.", GgsTrafficKind.Error);
                 }
             }
@@ -1174,7 +1239,8 @@ public sealed class FlipSightBot : IAsyncDisposable
     }
 
     /// <summary>What the site is told about the engine. It needs the number of threads for both games of a match together.</summary>
-    internal static JsonObject CreateEnvironment(FlipSightSettings settings)
+    /// <param name="practice">The site makes no automatic matches for the bot, and none of its matches are rated.</param>
+    internal static JsonObject CreateEnvironment(FlipSightSettings settings, bool practice)
     {
         int threads = Math.Clamp(settings.Threads, 1, FlipSightSettings.MaxThreads);
         var environment = new JsonObject
@@ -1184,7 +1250,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             ["threads_total"] = threads,
             ["hash_mb"] = (1L << settings.HashBits) * 64 / (1 << 20),
             ["ponder"] = settings.Ponder,
-            ["practice"] = settings.Practice,
+            ["practice"] = practice,
         };
         if (settings.ShowComputer)
         {
