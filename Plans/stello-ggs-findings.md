@@ -483,6 +483,20 @@ every reply, then the best three in turn.
     prove that it shrinks with more time.
   - On GGS expect less: the times are longer, and most strong opponents ponder too. Not measured.
 
+**The reply from the last search instead of a new guess?** (2026-12-30) Stello's last search already
+expects a reply, and a longer search should expect a better one. A test compared it, read from the hash table, with the 100 ms guess.
+Stello searches and plays its move, both ways name the reply, and Egaroucid 8 answers with the same time as Stello (448 positions, 3 threads, 128 MiB hash):
+
+| Time per move | Last search right | 100 ms guess right | They differ | then last search right | then guess right |
+|---|---:|---:|---:|---:|---:|
+| 1 s | 82.4 % | 83.9 % | 25 | 7 | 14 |
+| 10 s | 86.2 % | 86.4 % | 24 | 11 | 12 |
+
+- **Equally good**, and the same reply in about 95 % of the positions. The differences are within chance (p = 0.19 and 1.0).
+- A longer last search does foresee more replies, but so does the guess after it, because it starts from the same hash table.
+- The table always knew a reply. So the 100 ms could be saved, but that is only 1 % of the pondering time at 10 s per move.
+- **Pondering stays as it is.** The test command and the engine function that read the reply were not kept.
+
 **How it works**
 - `Ponderer` (`Stello.Engine`): 100 ms on the opponent's position for the guess, then the position after it until the
   opponent moves. A forced reply or a pass needs no guess. Edax keeps the running search after a right guess; Stello stops
