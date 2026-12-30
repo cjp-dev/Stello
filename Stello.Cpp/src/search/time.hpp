@@ -10,7 +10,6 @@
 
 namespace stello::time {
 
-inline constexpr int64_t FAST_ENDGAME_EMPTIES = 6;
 inline constexpr int64_t MAX_TIME_MS = (std::numeric_limits<int64_t>::max)() / 1024;
 
 inline constexpr int64_t clamp_time_ms(int64_t ms) noexcept {
@@ -53,18 +52,21 @@ struct TimeBudget {
     friend constexpr bool operator==(const TimeBudget&, const TimeBudget&) noexcept = default;
 };
 
-inline TimeBudget for_game(int64_t remaining_ms, int32_t empties) noexcept {
-    const int64_t slow_empties = (std::max)(static_cast<int64_t>(empties) - FAST_ENDGAME_EMPTIES, int64_t{0});
-    const int64_t moves_left = slow_empties >> 1;
-    if (remaining_ms < 0) {
-        remaining_ms = 10;
-    } else {
-        remaining_ms = clamp_time_ms(remaining_ms);
-    }
+/// The number of empty squares where the ending is usually solved, for the time left on the clock and the threads. Measured in
+/// Plans/game-clock-findings.md (25 to 29 empty squares) and set about one lower, so that a late solve doesn't run short.
+inline double solve_empties(int64_t remaining_ms, uint32_t threads) noexcept {
+    const double clock = static_cast<double>((std::max)(remaining_ms, int64_t{1})) / 15'000.0;
+    const double workers = static_cast<double>((std::max)(threads, uint32_t{1}));
+    return (std::clamp)(24.0 + std::log2(clock) + 2.0 / 3.0 * std::log2(workers), 6.0, 34.0);
+}
 
-    int64_t move_time = (moves_left > 0) ? (remaining_ms / moves_left) : remaining_ms;
-    move_time = (move_time >> 2) + 3 * (move_time / 256) * (64 - slow_empties)
-        + 3 * (move_time % 256) * (64 - slow_empties) / 256;
+/// Shares the clock over the moves until the ending is solved; the moves after that take almost no time. A move gets 54 % of an
+/// even share: the rest pays for extended moves and for the solve. The middle of the game gets more than the opening.
+inline TimeBudget for_game(int64_t remaining_ms, int32_t empties, uint32_t threads) noexcept {
+    remaining_ms = (remaining_ms < 0) ? int64_t{10} : clamp_time_ms(remaining_ms);
+    const double moves = (std::max)(2.0, (empties - solve_empties(remaining_ms, threads)) / 2.0);
+    const double share = 0.54 * (empties > 44 ? 0.85 : empties >= 36 ? 1.25 : 1.0);
+    const auto move_time = static_cast<int64_t>(static_cast<double>(remaining_ms) / moves * share);
     return {move_time / 15 * 10 + (move_time % 15) * 10 / 15, move_time};
 }
 
@@ -75,7 +77,7 @@ inline TimeBudget for_midgame(const SearchLimits& limits, int32_t empties) noexc
             return {ms / 3 * 2 + (ms % 3) * 2 / 3, ms};
         }
         case TimeControlMode::TimePerGame:
-            return for_game(limits.time_ms(), empties);
+            return for_game(limits.time_ms(), empties, limits.threads());
         default:
             return TimeBudget::unlimited();
     }

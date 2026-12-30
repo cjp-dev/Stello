@@ -56,38 +56,39 @@ The soft limit is two thirds of the hard limit in every timed mode (below). For 
 `time::for_midgame(limits, empties)`:
 
 - **Time per move:** hard = the given time, soft = 2/3 of it (as the C++ `tider`/`rtider` tables, where `tider` was about 2/3 of `rtider`).
-- **Time per game:** from the remaining time $T$ and the number of empty squares $e$ (C++ `calc_time`), in integer arithmetic:
+- **Time per game:** the time left on the clock is shared over the moves until the ending is solved. The moves after that take almost no time. With the remaining time $T$, the number of empty squares $e$ and $c$ threads:
 
 $$
 \begin{aligned}
-s &= \max(0,\ e - 6) \qquad \text{(the last 6 squares take almost no time)} \\
-n &= \lfloor s / 2 \rfloor \qquad \text{(the computer's moves left)} \\
-t &= T / n \qquad \text{(or } T \text{ if } n = 0\text{)} \\
-\text{hard} &= \left\lfloor \frac{t}{4} \right\rfloor + \left\lfloor \frac{3\,t\,(64 - s)}{256} \right\rfloor \\
+S &= 24 + \log_2\frac{T}{15\ \text{s}} + \frac{2}{3}\log_2 c \qquad \text{(where the ending is usually solved, kept between 6 and 34)} \\
+n &= \max\left(2,\ \frac{e - S}{2}\right) \qquad \text{(the computer's moves until then)} \\
+\text{hard} &= \left\lfloor 0.54 \cdot w \cdot \frac{T}{n} \right\rfloor, \qquad w = \begin{cases} 0.85 & e > 44 \\ 1.25 & 36 \le e \le 44 \\ 1 & e < 36 \end{cases} \\
 \text{soft} &= \left\lfloor \frac{10 \cdot \text{hard}}{15} \right\rfloor
 \end{aligned}
 $$
 
-  Early in the game $64 - s$ is small, so a move gets about a third of its average share $t$; near the end it gets almost all of it. This saves time for the middle and end of the game, where the search matters most:
+  $S$ was measured in games: the ending is first solved at 25 empty squares with 15 seconds per game and 1 thread, and at 29 with 60 seconds and 8 threads. The formula is set about one lower, so that a late solve does not run short. A move gets only 54 % of an even share, because moves can be extended (below) and the solve itself takes a large part of the clock. The middle of the game gets more than the opening:
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#1e7a3c, #d98c1a"}}}}%%
 xychart-beta
-    title "Time for one move, in % of the average share t"
-    x-axis "Empty squares" [60, 50, 40, 30, 20, 10]
-    y-axis "% of t" 0 --> 100
-    line [37, 48, 60, 72, 84, 95]
-    line [24, 32, 40, 48, 56, 64]
+    title "Time for one move with 60 seconds left (1 thread), in % of the clock"
+    x-axis "Empty squares" [60, 56, 52, 48, 44, 40, 36, 32, 28, 24]
+    y-axis "% of the clock" 0 --> 30
+    line [2.7, 3.1, 3.5, 4.2, 7.5, 9.6, 13.5, 18.0, 27.0, 27.0]
+    line [1.8, 2.0, 2.4, 2.8, 5.0, 6.4, 9.0, 12.0, 18.0, 18.0]
 ```
 
-  The green line is the hard limit, $\frac{1}{4} + \frac{3\,(64 - s)}{256}$ of $t$; the orange line is the soft limit, two thirds of it. The 6 is `FAST_ENDGAME_EMPTIES` (C++ `lookahead − 2` at the default level). If the clock is already below zero, the remaining time is taken as 10 ms (the same in the endgame budget).
+  The green line is the hard limit; the orange line is the soft limit, two thirds of it. If the clock is already below zero, the remaining time is taken as 10 ms (the same in the endgame budget).
+
+  A game normally ends with about a fifth of the clock left. Until December 2026 the time was shared over all moves until 6 squares were empty, as in C++ (`calc_time`), and half of the clock was never used. The new rule won by +50 Elo at 15 seconds per game and +39 at 60 seconds; at 5 minutes the two were even ([findings](../Plans/game-clock-findings.md)).
 - **Fixed depth and solve:** no time limit.
 
 #### Dynamic `TimePerGame` extension and heuristic early exit
 
 In `TimePerGame`, `midgame_iterations` (`TpgMoveState` in `Stello.Cpp/src/search/engine.hpp` and `engine_impl.hpp`) adjusts the midgame budget dynamically during ordinary midgame iterations only (leaving `TimePerMove`, `FixedDepth`, and `Solve` unchanged):
 
-- **Instability / fail-low extension:** At `look >= 7`, if the best move changes at iteration end, `hard_ms` extends by `1.3×`; if the root score drops by `>= 150` centidiscs (`1.50` discs) on root move `0` (`look >= 7`) or at the end of an ordinary iteration, `hard_ms` extends by `1.4×`, recomputing `soft_ms` (`soft_time_percent` or two-thirds). Total extension per move is capped at $\max(\text{base\_hard},\ \min(1.5 \times \text{base\_hard},\ \text{remaining\_ms} / 4))$ so it never drops below `base_hard`.
+- **Instability / fail-low extension:** At `look >= 7`, if the best move changes at iteration end, `hard_ms` extends by `1.3×`; if the root score drops by `>= 150` centidiscs (`1.50` discs) on root move `0` (`look >= 7`) or at the end of an ordinary iteration, `hard_ms` extends by `1.4×`, recomputing `soft_ms` (`soft_time_percent` or two-thirds). Total extension per move is capped at $\max(\text{base\_hard},\ \min(1.5 \times \text{base\_hard},\ \text{remaining\_ms} / 4))$ so it never drops below `base_hard`. Near the ending, where the hard limit is already more than a quarter of the clock, a move is therefore not extended.
 - **Selective-endgame handover:** When ordinary midgame finishes and hands over to selective endgame stages `1, 2, 4`, both the caller's original soft limit and `s.hard_limit_ms = budget.hard_ms` are restored to the unextended `for_midgame` budget (`base_mid_hard_ms`), so selective stages do not inherit an extended midgame hard limit and `for_solver_capped` (below) remains anchored to `base_mid_hard_ms`.
 - **Once-per-move heuristic early exit:** Once `look >= 11`, `stable_streak >= 3`, `root_moves.size() > 1`, non-wipeout `best.score > -ROOT_WINDOW + 300`, and `elapsed_ms >= 45% of soft_ms`, if `stop_iterating` did not stop yet, the engine checks all alternative root moves `root_moves[1..]` with selective null-window searches one ply shallower (`look - 2` at child vs `look - 1` for the incumbent) against `best.score - 300`. If every alternative fails low (`<= best.score - 300`), ordinary midgame stops early; otherwise it re-checks `stop_iterating` and continues. Passing means no alternative cleared that shallower selective bound, not a same-depth or exact endgame proof.
 
@@ -98,6 +99,8 @@ When the search switches to the solver, `time::for_endgame` (`time::for_solver` 
 $$m = \lfloor R / 2 \rfloor, \qquad \text{hard} = \text{elapsed} + m, \qquad \text{soft} = \text{elapsed} + \left\lfloor \frac{10\,m}{15} \right\rfloor$$
 
 Both limits are measured from the start of the search, so the soft limit includes the time already spent before the solver. In C++ (`time::for_solver_capped`), when selective endgame stages finish under `TimePerGame`, the solver window is anchored at solver entry (`elapsed`), its hard span is capped first (`capped_span = min(rest / 2, 4 * midgame_hard_ms)`), and the soft limit (`soft_time_percent` or the default two thirds) is applied to `capped_span` above that offset. That soft limit decides whether pass 2 (exact disc maximization) starts after pass 1 (WLD, `stop_iterating`: `elapsed > soft`), while pass 2 also enforces a tighter hard cap (`min(rest / 2, 2 * midgame_hard_ms)` from solver entry) and `should_admit_exact_after_wld` at `>= 28` empties. With a time per move, the midgame budget is kept.
+
+Near the ending the midgame limit is up to 27 % of the clock, so the two caps are usually above `rest / 2` and half of the rest decides. In all, one move never takes more than about 64 % of the time left.
 
 Right after selective endgame stages `1, 2, 4` finish (`16` or more empty squares, chapter 08), `estimate_wld_ms_after_stage4` estimates WLD proof time from the completed stage-4 duration and score (`4 × stage4_ms` for `|stage4_score| >= 6`, `12 × stage4_ms` for tight `< 6` margins) against `capped_span`. If the estimated WLD proof exceeds `capped_span`, the search returns the stage-4 move immediately instead of starting a likely timed-out WLD pass.
 
@@ -149,20 +152,20 @@ Values from `time::for_midgame` and `time::for_endgame` (soft / hard):
 
 | Situation | Soft | Hard |
 |---|---|---|
-| Game clock 5 min, 60 empty squares (first move) | 2.7 s | 4.1 s |
-| Game clock 5 min, 50 empty squares | 4.4 s | 6.6 s |
-| Game clock 3 min, 40 empty squares | 4.2 s | 6.4 s |
-| Game clock 2 min, 30 empty squares | 4.8 s | 7.2 s |
-| Game clock 1 min, 20 empty squares | 4.8 s | 7.2 s |
-| Game clock 30 s, 14 empty squares | 4.5 s | 6.8 s |
+| Game clock 5 min, 60 empty squares (first move) | 5.8 s | 8.7 s |
+| Game clock 5 min, 50 empty squares | 8.5 s | 12.7 s |
+| Game clock 3 min, 40 empty squares | 13.0 s | 19.6 s |
+| Game clock 2 min, 30 empty squares | 21.6 s | 32.4 s |
+| Game clock 1 min, 20 empty squares | 10.8 s | 16.2 s |
+| Game clock 30 s, 14 empty squares | 5.4 s | 8.1 s |
 | 5 s per move | 3.3 s | 5.0 s |
 | Endgame, 60 s left, 2 s already used for this move | 21.3 s | 31.0 s |
 
-For the first move with 5 minutes: $s = 54$, $n = 27$, $t = 300\,000 / 27 = 11\,111$ ms, hard $= 2\,777 + \lfloor 3 \cdot 11\,111 \cdot 10 / 256 \rfloor = 2\,777 + 1\,302 = 4\,079$ ms, soft $= 2\,719$ ms. For the endgame row: $R = 60 - 2 = 58$ s, $m = 29$ s, hard $= 2 + 29 = 31.0$ s, and soft $= 2 + \lfloor 10 \cdot 29 / 15 \rfloor = 21.3$ s (with `for_solver_capped` capping $m$ at `4 * midgame_hard_ms` after Stage 4 in `TimePerGame`).
+The game clock rows are for 1 thread. For the first move with 5 minutes: $S = 24 + \log_2 20 = 28.32$, $n = (60 - 28.32) / 2 = 15.84$, hard $= \lfloor 0.54 \cdot 0.85 \cdot 300\,000 / 15.84 \rfloor = 8\,693$ ms, soft $= 5\,795$ ms. For the endgame row: $R = 60 - 2 = 58$ s, $m = 29$ s, hard $= 2 + 29 = 31.0$ s, and soft $= 2 + \lfloor 10 \cdot 29 / 15 \rfloor = 21.3$ s (with `for_solver_capped` capping $m$ at `4 * midgame_hard_ms` after Stage 4 in `TimePerGame`).
 
 ## Design notes
 
-- **Seconds instead of levels.** C++ had levels 0–14 that mapped to times in the tables `tider` and `rtider`. Stello uses seconds and plies directly; the formulas for the game clock are the same.
+- **Seconds instead of levels.** C++ had levels 0–14 that mapped to times in the tables `tider` and `rtider`. Stello uses seconds and plies directly. The formula for the game clock was the same until December 2026 (above).
 - **Deadline checks instead of a timer and `longjmp`.** C++ used a Windows multimedia timer that set a flag, and jumped out of the search with `longjmp`. Stello checks the clock every 1024 nodes and unwinds: via `throw Abort` in C++20 (`STELLO_ABORT_EXCEPTIONS=ON`, [evolution 13](stello-evolution/13-stello-4-0-the-engine-in-cpp.md)) or returning `Abort` in Rust/fallback builds, never escaping across the C ABI.
 - **Two kinds of stop.** C++ had a "Træk nu" (Move Now) menu item without any code behind it. Stello has both Move Now and cancel.
 - **The engine does not know the clock.** The app keeps the computer's clock, passes the time left in `TimePerGame`, sets the clock after each move to its value at the start of the search minus the search time (charged once, although the display clock also ticks during the search), and restores it on Back and Forward (chapter 14).

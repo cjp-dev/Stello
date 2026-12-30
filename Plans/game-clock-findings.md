@@ -98,3 +98,28 @@ C went on because it scored best. The intervals overlap, so it isn't proven bett
 - The solve was lost again for a move or more in 9 of 600, 1 of 300 and 3 of 200 games.
 
 **Decision: the new rule is adopted.** Match 3 is a clear win, none of matches 4–6 shows it to be worse, and no game was lost on time.
+
+## Phase 4: the new rule in the engine
+
+- `for_game` in [time.hpp](../Stello.Cpp/src/search/time.hpp) is version C, and the old rule is gone. It now also takes the number of threads.
+- **Nothing else changed:** 100 benchmark positions at depth 14 give the same nodes, moves and scores as the engine from `ba25793`, and the test values
+  for time per move are the same.
+- **Tests:** the times in the tests with a game clock are new. A new test runs from 1 ms to 60 minutes, 1 to 60 empty squares and 1 to 256 threads:
+  a move never gets more than 34 % of the clock, and more time on the clock never gives a move less.
+- [Chapter 09](../docs/09-time-control.md) has the new formula, chart and example.
+
+**One move can now take much more of the clock.** The solver may use half of what is left, but not more than 4 times the midgame limit (2 times for the exact
+score). With the old, low midgame limit that second rule often stopped it; now it rarely does.
+
+| Largest part of the remaining clock used by one move | Old | New |
+|---|---:|---:|
+| 15 s, 1 thread | 38 % | 60 % |
+| 60 s, 1 thread | 33 % | 56 % |
+| 15 s, 8 threads | 34 % | 57 % |
+| 5 minutes, 1 thread | 31 % | 54 % |
+
+- An example is `g01e30` with 2 minutes left. Both rules prove the win after 3.8 seconds. The old one then plays; the new one goes on looking for the largest win
+  and uses 62 seconds in all.
+- A C++ test required less than 20 seconds there. It now checks what holds for every move: never more than 64 % of the clock.
+- The rule won its matches with this behaviour, and no game was lost on time, so it stays as it was measured. Lower limits for the solver
+  could be tried, but they need matches of their own.

@@ -547,8 +547,11 @@ STELLO_TEST(time_budget_and_for_solver_tests) {
     STELLO_CHECK(time::TimeBudget::unlimited().with_soft_percent(50, 0) == time::TimeBudget::unlimited());
     STELLO_CHECK(time::for_midgame(SearchLimits::fixed_depth(5), 40) == time::TimeBudget::unlimited());
 
-    STELLO_CHECK(time::for_midgame(SearchLimits::time_per_game_ms(60'000), 40) == (time::TimeBudget{1414, 2122}));
-    STELLO_CHECK(time::for_midgame(SearchLimits::time_per_game_ms(-5), 6) == (time::TimeBudget{6, 9}));
+    // The values changed on 2026-12-30, when for_game began to share the clock over the moves until the ending is solved instead of
+    // until 6 squares are empty (Plans/game-clock-findings.md). The other tests with a game clock got new times for the same reason.
+    STELLO_CHECK(time::for_midgame(SearchLimits::time_per_game_ms(60'000), 40) == (time::TimeBudget{3856, 5785}));
+    STELLO_CHECK(time::for_midgame(*SearchLimits::time_per_game_ms(60'000).with_threads(8), 40) == (time::TimeBudget{4500, 6750}));
+    STELLO_CHECK(time::for_midgame(SearchLimits::time_per_game_ms(-5), 6) == (time::TimeBudget{1, 2}));
     const time::TimeBudget mid{1, 2};
     STELLO_CHECK(time::for_endgame(SearchLimits::time_per_move_ms(100), mid, 50) == mid);
     STELLO_CHECK(time::for_endgame(SearchLimits::time_per_game_ms(10'000), mid, 1'000) == (time::TimeBudget{4000, 5500}));
@@ -584,6 +587,30 @@ STELLO_TEST(time_budget_and_for_solver_tests) {
     STELLO_CHECK(time::for_solver_capped(pm, pm_b, 300, 50, 100) == (time::TimeBudget{450, 900}));
     STELLO_CHECK(time::for_solver_capped(SearchLimits::fixed_depth(5), time::TimeBudget::unlimited(), 300, 50, 100) == time::TimeBudget::unlimited());
     STELLO_CHECK(time::for_solver_capped(SearchLimits::solve(), time::TimeBudget::unlimited(), 300, 50, 100) == time::TimeBudget::unlimited());
+}
+
+STELLO_TEST(game_clock_share_tests) {
+    // From 1 ms to 60 minutes, 1 to 60 empty squares and 1 to 256 threads: a move never gets more than 34 % of the clock (half of
+    // it when it is extended), and more time on the clock never gives a move less.
+    for (const uint32_t threads : {uint32_t{1}, uint32_t{8}, uint32_t{24}, uint32_t{256}}) {
+        for (int32_t empties = 1; empties <= 60; ++empties) {
+            time::TimeBudget last{0, 0};
+            for (int64_t clock_ms = 1; clock_ms <= 3'600'000; clock_ms += 1 + clock_ms / 50) {
+                const time::TimeBudget budget = time::for_game(clock_ms, empties, threads);
+                STELLO_CHECK(budget.hard_ms >= 0 && budget.hard_ms * 100 <= clock_ms * 34);
+                STELLO_CHECK(budget.soft_ms >= 0 && budget.soft_ms <= budget.hard_ms);
+                STELLO_CHECK(budget.hard_ms >= last.hard_ms && budget.soft_ms >= last.soft_ms);
+                last = budget;
+            }
+        }
+    }
+
+    // Longer clocks and more threads solve the ending earlier.
+    STELLO_CHECK_EQ(time::solve_empties(15'000, 1), 24.0);
+    STELLO_CHECK_EQ(time::solve_empties(60'000, 1), 26.0);
+    STELLO_CHECK_EQ(time::solve_empties(15'000, 8), 26.0);
+    STELLO_CHECK_EQ(time::solve_empties(0, 1), time::solve_empties(1, 1));
+    STELLO_CHECK_EQ(time::solve_empties(time::MAX_TIME_MS, 256), 34.0);
 }
 
 STELLO_TEST(wld_admission_decision_tests) {
@@ -1475,13 +1502,15 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
         }
     }
 
-    // TimePerGame (2 min remaining) at 30 empties respects move budget instead of burning rest/2 (60 s).
+    // One move never takes more than 64 % of the clock: at most 27 % for the midgame search, then at most half of the rest for the
+    // solver. (Before 2026-12-30 this checked that a move with 2 minutes left took less than 20 s. The solver's own limit follows the
+    // midgame limit, which is now higher, so half of the rest is what usually stops it.)
     {
         const auto [board, player] = find_bench_pos("midgame.txt", "g01e30");
         search::SearchEngine engine(16);
-        const auto outcome = engine.search(board, player, SearchLimits::time_per_game_ms(120'000));
+        const auto outcome = engine.search(board, player, SearchLimits::time_per_game_ms(10'000));
         STELLO_CHECK(outcome.ok);
-        STELLO_CHECK(outcome.result.elapsed < std::chrono::seconds(20));
+        STELLO_CHECK(outcome.result.elapsed < std::chrono::milliseconds(6'900));
         STELLO_CHECK(outcome.result.mv.square.has_value());
         STELLO_CHECK((board.legal_moves(player) & outcome.result.mv.square->bit()) != 0);
     }
@@ -1501,8 +1530,8 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
                 [&](const SearchInfo& info) {
                     if (info.kind == ScoreKind::WinLossDraw) {
                         saw_wld = true;
-                        // Above 2,693 ms soft limit and below 4,040 ms hard cap so WLD completes cleanly without Exact.
-                        g_manual_ms.store(3'000, std::memory_order_relaxed);
+                        // Above 5,000 ms soft limit and below 7,500 ms hard cap so WLD completes cleanly without Exact.
+                        g_manual_ms.store(6'000, std::memory_order_relaxed);
                     } else if (info.kind == ScoreKind::Exact) {
                         saw_exact = true;
                     }
@@ -1517,14 +1546,14 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
         }
     }
 
-    // Soft percentage applies to capped solver allowance (g21e24: 10,000 ms, soft_time_percent = 10 -> 350 ms soft).
+    // Soft percentage applies to capped solver allowance (g21e24: 10,000 ms, soft_time_percent = 10 -> 500 ms soft).
     {
         const auto [board, player] = find_bench_pos("midgame-exact.txt", "g21e24");
         const auto base_limits = SearchLimits::time_per_game_ms(10'000);
         SearchOptions opts;
         opts.soft_time_percent = 10;
 
-        // 400 ms arm: exceeds capped 350 ms soft limit so WLD completes and Exact is suppressed.
+        // 600 ms arm: exceeds capped 500 ms soft limit so WLD completes and Exact is suppressed.
         {
             g_manual_ms.store(0, std::memory_order_relaxed);
             search::SearchEngine engine(16, opts);
@@ -1536,7 +1565,7 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
                 [&](const SearchInfo& info) {
                     if (info.kind == ScoreKind::WinLossDraw) {
                         saw_wld = true;
-                        g_manual_ms.store(400, std::memory_order_relaxed);
+                        g_manual_ms.store(600, std::memory_order_relaxed);
                     } else if (info.kind == ScoreKind::Exact) {
                         saw_exact = true;
                     }
@@ -1550,7 +1579,7 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
             STELLO_CHECK(outcome.result.score < 0);
         }
 
-        // 100 ms positive control: stays below 350 ms soft limit so Exact proceeds and returns -4.
+        // 100 ms positive control: stays below 500 ms soft limit so Exact proceeds and returns -4.
         {
             g_manual_ms.store(0, std::memory_order_relaxed);
             search::SearchEngine engine(16, opts);
@@ -1632,11 +1661,11 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
             STELLO_CHECK((board.legal_moves(player) & outcome.result.mv.square->bit()) != 0);
         }
 
-        // Case C: selective-endgame handover uses original soft (583 ms) and original hard (875 ms)
+        // Case C: selective-endgame handover uses original soft (1,800 ms) and original hard (2,700 ms)
         // deadlines on g21e24 even when ordinary midgame extended s.hard_limit_ms.
-        STELLO_CHECK(time::for_midgame(SearchLimits::time_per_game_ms(10'000), 24) == (time::TimeBudget{583, 875}));
+        STELLO_CHECK(time::for_midgame(SearchLimits::time_per_game_ms(10'000), 24) == (time::TimeBudget{1800, 2700}));
         {
-            // Arm 1: 584 ms at completion of ordinary depth 16 prevents stage 1 from starting.
+            // Arm 1: 1,801 ms at completion of ordinary depth 16 prevents stage 1 from starting.
             g_manual_ms.store(0, std::memory_order_relaxed);
             search::SearchEngine engine(16);
             engine.set_clock(&manual_clock);
@@ -1645,7 +1674,7 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
             bool saw_exact = false;
             engine.set_iteration_done([&](int32_t depth, int32_t) {
                 if (depth == 16) {
-                    g_manual_ms.store(584, std::memory_order_relaxed);
+                    g_manual_ms.store(1'801, std::memory_order_relaxed);
                 }
             });
             const auto outcome = engine.search(
@@ -1669,7 +1698,7 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
             STELLO_CHECK((board.legal_moves(player) & outcome.result.mv.square->bit()) != 0);
         }
         {
-            // Arm 2: clock jumps to 876 ms on first stage-1 progress report -> aborts stage 1 and returns depth-16 fallback.
+            // Arm 2: clock jumps to 2,701 ms on first stage-1 progress report -> aborts stage 1 and returns depth-16 fallback.
             g_manual_ms.store(0, std::memory_order_relaxed);
             search::SearchEngine engine(16);
             engine.set_clock(&manual_clock);
@@ -1681,7 +1710,7 @@ STELLO_TEST(selective_endgame_progress_and_time_per_game_tests) {
                 [&](const SearchInfo& info) {
                     if (info.depth == 24 && info.kind == ScoreKind::Heuristic) {
                         saw_stage1 = true;
-                        g_manual_ms.store(876, std::memory_order_relaxed);
+                        g_manual_ms.store(2'701, std::memory_order_relaxed);
                     } else if (info.kind == ScoreKind::WinLossDraw) {
                         saw_wld = true;
                     } else if (info.kind == ScoreKind::Exact) {
@@ -1771,13 +1800,13 @@ STELLO_TEST(phase1_c2_c3_c5_search_and_time_regression_tests) {
     // C5: Huge and negative time bounds never trigger signed overflow or out-of-order soft/hard budgets.
     {
         constexpr int64_t huge = (std::numeric_limits<int64_t>::max)();
-        const time::TimeBudget g_huge = time::for_game(huge, 60);
+        const time::TimeBudget g_huge = time::for_game(huge, 60, 1);
         STELLO_CHECK(g_huge.hard_ms > 0 && g_huge.hard_ms <= time::MAX_TIME_MS);
         STELLO_CHECK(g_huge.soft_ms >= 0 && g_huge.soft_ms <= g_huge.hard_ms);
 
-        const time::TimeBudget g_neg = time::for_game(-5000, 20);
+        const time::TimeBudget g_neg = time::for_game(-5000, 20, 1);
         STELLO_CHECK(g_neg.hard_ms >= 0 && g_neg.soft_ms >= 0 && g_neg.soft_ms <= g_neg.hard_ms);
-        STELLO_CHECK(time::for_game(-5000, 6).hard_ms > 0);
+        STELLO_CHECK(time::for_game(-5000, 6, 1).hard_ms > 0);
 
         const auto half_max_limits = SearchLimits::time_per_move_ms(huge / 2);
         const time::TimeBudget m_huge = time::for_midgame(half_max_limits, 60);
@@ -2372,10 +2401,12 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
     // 2. Shipped 79d5f0f TimePerGame score-drop extensions vs TimePerMove invariance.
     {
         // 2a. Completed-iteration drop currently applies at shallow depths too (g21e28: G6 stays best while score
-        //     drops from -300 at depth 1 to -681 at depth 2; base soft/hard 2,698 / 4,047 ms at 60,000 ms/game).
+        //     drops from -300 at depth 1 to -681 at depth 2; base soft/hard 644 / 966 ms at
+        //     5,000 ms/game, extended to 833 / 1,250 ms). At 60,000 ms/game the base is already above a quarter of the clock,
+        //     where moves are no longer extended.
         const auto [g21_b, g21_p] = find_bench_pos("midgame-exact.txt", "g21e28");
-        const auto g21_budget = time::for_midgame(SearchLimits::time_per_game_ms(60'000), 28);
-        STELLO_CHECK(g21_budget == (time::TimeBudget{2698, 4047}));
+        const auto g21_budget = time::for_midgame(SearchLimits::time_per_game_ms(5'000), 28);
+        STELLO_CHECK(g21_budget == (time::TimeBudget{644, 966}));
         {
             g_manual_ms.store(0, std::memory_order_relaxed);
             search::SearchEngine eng(16);
@@ -2387,12 +2418,12 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
                     d1_score = score;
                 } else if (depth == 2) {
                     d2_score = score;
-                    g_manual_ms.store(2699, std::memory_order_relaxed);
+                    g_manual_ms.store(700, std::memory_order_relaxed);
                 } else if (depth >= 3) {
                     g_manual_ms.store(10'000, std::memory_order_relaxed);
                 }
             });
-            const auto out = eng.search(g21_b, g21_p, SearchLimits::time_per_game_ms(60'000));
+            const auto out = eng.search(g21_b, g21_p, SearchLimits::time_per_game_ms(5'000));
             STELLO_CHECK(out.ok);
             STELLO_CHECK_EQ(d1_score, -300);
             STELLO_CHECK_EQ(d2_score, -681);
@@ -2404,7 +2435,7 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             eng.set_clock(&manual_clock);
             eng.set_iteration_done([&](int32_t depth, int32_t) {
                 if (depth >= 2) {
-                    g_manual_ms.store(2699, std::memory_order_relaxed);
+                    g_manual_ms.store(700, std::memory_order_relaxed);
                 }
             });
             const auto out = eng.search(g21_b, g21_p, SearchLimits::time_per_move_ms(g21_budget.hard_ms));
@@ -2412,12 +2443,12 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             STELLO_CHECK_EQ(out.result.depth, 2);
         }
 
-        // 2b. Depth-8 score drop (g01e48, C4 stays best from depth 7 score 231 to depth 8 score -12; base 966 / 1,450 ms)
-        //     currently triggers both the move-0 extension (1,450 -> 2,030 ms, soft 1,353 ms) and iteration-end
-        //     extension (2,030 -> 2,175 ms, soft 1,450 ms), so clock 1,400 ms at depth-8 completion admits depth 9.
+        // 2b. Depth-8 score drop (g01e48, C4 stays best from depth 7 score 231 to depth 8 score -12; base 1,668 / 2,503 ms)
+        //     currently triggers both the move-0 extension (2,503 -> 3,504 ms, soft 2,336 ms) and iteration-end
+        //     extension (3,504 -> 3,754 ms, soft 2,502 ms), so clock 2,400 ms at depth-8 completion admits depth 9.
         const auto [g01_b, g01_p] = find_bench_pos("midgame.txt", "g01e48");
         const auto g01_budget = time::for_midgame(SearchLimits::time_per_game_ms(60'000), 48);
-        STELLO_CHECK(g01_budget == (time::TimeBudget{966, 1450}));
+        STELLO_CHECK(g01_budget == (time::TimeBudget{1668, 2503}));
         {
             g_manual_ms.store(0, std::memory_order_relaxed);
             search::SearchEngine eng(16);
@@ -2429,7 +2460,7 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
                     d7_score = score;
                 } else if (depth == 8) {
                     d8_score = score;
-                    g_manual_ms.store(1400, std::memory_order_relaxed);
+                    g_manual_ms.store(2400, std::memory_order_relaxed);
                 } else if (depth >= 9) {
                     g_manual_ms.store(10'000, std::memory_order_relaxed);
                 }
@@ -2446,7 +2477,7 @@ STELLO_TEST(tpg_dynamic_time_and_verified_early_exit_tests) {
             eng.set_clock(&manual_clock);
             eng.set_iteration_done([&](int32_t depth, int32_t) {
                 if (depth >= 8) {
-                    g_manual_ms.store(1400, std::memory_order_relaxed);
+                    g_manual_ms.store(2400, std::memory_order_relaxed);
                 }
             });
             const auto out = eng.search(g01_b, g01_p, SearchLimits::time_per_move_ms(g01_budget.hard_ms));
