@@ -28,7 +28,7 @@ internal static class MatchCommands
 
     internal static int Match(Options options, string folder, Func<Action<CancellationToken>, bool> cancellable)
     {
-        options.Allow("a", "b", "starts", "max-starts", "workers", "name", "resume");
+        options.Allow("a", "b", "starts", "max-starts", "workers", "name", "resume", "trace");
         string sideAText = options.Text("a") ?? throw new ArgumentException("Give side A with --a, e.g. --a time-ms=100.");
         string sideBText = options.Text("b") ?? throw new ArgumentException("Give side B with --b, e.g. --b time-ms=200.");
         MatchSide a = ParseSide(sideAText);
@@ -52,6 +52,13 @@ internal static class MatchCommands
         using MatchJournal journal = options.Flag("resume")
             ? MatchJournal.Resume(gamesPath, settings, starts)
             : MatchJournal.Create(gamesPath, settings, starts);
+
+        // One line per move. A resumed match adds to the file.
+        using StreamWriter? trace = options.Text("trace") is { } tracePath ? new StreamWriter(tracePath, append: options.Flag("resume")) : null;
+        if (trace is { BaseStream.Length: 0 })
+        {
+            trace.WriteLine(MatchMoveTrace.Header);
+        }
 
         Console.WriteLine($"match: A = {a.Name} ({Describe(a)}), B = {b.Name} ({Describe(b)})");
         // With threads=N sides, --workers × N should not exceed the cores (each game's engines search in turn).
@@ -82,7 +89,19 @@ internal static class MatchCommands
             journal.AFirstGames(),
             journal.BFirstGames(),
             (startIndex, second, game) => journal.Append(new MatchGameRecord(
-                MatchJournal.FormatVersion, settings, startIndex, second ? 1 : 0, starts[startIndex], MatchGameData.From(game)))));
+                MatchJournal.FormatVersion, settings, startIndex, second ? 1 : 0, starts[startIndex], MatchGameData.From(game))),
+            trace is null ? null : moves =>
+            {
+                lock (trace)
+                {
+                    foreach (MatchMoveTrace move in moves)
+                    {
+                        trace.WriteLine(move.Line());
+                    }
+
+                    trace.Flush();
+                }
+            }));
         pairs = journal.Pairs();
 
         if (pairs.Count == 0)

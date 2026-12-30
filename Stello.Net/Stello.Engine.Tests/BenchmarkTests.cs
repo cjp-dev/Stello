@@ -283,6 +283,35 @@ public class BenchmarkTests
     }
 
     [Fact]
+    public void EngineMatch_Trace_HasEveryMoveAndTheClockRunningDown()
+    {
+        List<string> starts = BookMatch.StartsAtPly(BookTestData.Master, 8).Take(1).ToList();
+        var clock = new MatchSide("1 s", SearchLimits.TimePerGame(TimeSpan.FromSeconds(1), useOpeningBook: false), HashBits: 12);
+        var depth = new MatchSide("depth 2", SearchLimits.FixedDepth(2, useOpeningBook: false), HashBits: 12);
+        var traced = new List<IReadOnlyList<MatchMoveTrace>>();
+
+        MatchPair pair = new EngineMatch(clock, depth, workers: 1).Play(starts, null, CancellationToken.None, traced: traced.Add)[0];
+
+        Assert.Equal([false, true], traced.Select(g => g[0].Second));
+        foreach ((MatchGame game, IReadOnlyList<MatchMoveTrace> moves) in new[] { pair.AFirst, pair.BFirst }.Zip(traced))
+        {
+            Assert.Equal(game.Moves.Count(m => !m.IsPass), moves.Count);
+            Assert.All(moves.Where(m => m.IsB), m => Assert.Equal(TimeSpan.Zero, m.Left));
+            TimeSpan left = TimeSpan.FromSeconds(1);
+            foreach (MatchMoveTrace move in moves.Where(m => !m.IsB))
+            {
+                Assert.Equal(left, move.Left);
+                left -= move.Used;
+            }
+
+            Assert.Equal(game.ElapsedA, TimeSpan.FromSeconds(1) - left);
+        }
+
+        Assert.Equal("4,2,B,31,1500,2.5,18,Exact,77", new MatchMoveTrace(
+            3, true, true, 31, TimeSpan.FromSeconds(1.5), TimeSpan.FromMilliseconds(2.5), 18, ScoreKind.Exact, 77).Line());
+    }
+
+    [Fact]
     public void SideStats_SkipsMovesThatNeedNoSearch()
     {
         var book = new SearchResult(Move.Pass, 10, ScoreKind.Book, 0, 0, 0, TimeSpan.Zero);

@@ -32,6 +32,20 @@ internal readonly record struct SideStats(int Searched, long Nodes, TimeSpan Tim
     }
 }
 
+/// <summary>One move of a match game, for looking at how a side spends its time (match <c>--trace</c>).</summary>
+/// <param name="Start">The start position's index.</param>
+/// <param name="Second">The second game of the pair, where B plays the side to move first.</param>
+/// <param name="Left">What was left of the side's clock before the move; zero without a clock for the game.</param>
+internal readonly record struct MatchMoveTrace(
+    int Start, bool Second, bool IsB, int Empties, TimeSpan Left, TimeSpan Used, int Depth, ScoreKind Kind, long Nodes)
+{
+    public const string Header = "start,game,side,empties,left_ms,used_ms,depth,kind,nodes";
+
+    public string Line() => string.Create(
+        System.Globalization.CultureInfo.InvariantCulture,
+        $"{Start + 1},{(Second ? 2 : 1)},{(IsB ? 'B' : 'A')},{Empties},{Left.TotalMilliseconds:0},{Used.TotalMilliseconds:0.0},{Depth},{Kind},{Nodes}");
+}
+
 /// <summary>Which side first exceeded its game-clock allowance during a game, if any.</summary>
 internal enum ClockOverrunSide
 {
@@ -229,6 +243,7 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
     /// <param name="aFirstGames">Previously completed games where A played the side to move, one entry per start.</param>
     /// <param name="bFirstGames">Previously completed games where B played the side to move, one entry per start.</param>
     /// <param name="gamePlayed">Called after each newly completed game with its start index and whether it is the second game in the pair.</param>
+    /// <param name="traced">Called with the moves of each newly completed game, from the thread that played it.</param>
     /// <returns>The pairs in the order of <paramref name="starts"/>.</returns>
     /// <exception cref="FormatException">A start position is not a legal line from d3.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
@@ -238,7 +253,8 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
         CancellationToken cancellationToken,
         IReadOnlyList<MatchGame?>? aFirstGames = null,
         IReadOnlyList<MatchGame?>? bFirstGames = null,
-        Action<int, bool, MatchGame>? gamePlayed = null)
+        Action<int, bool, MatchGame>? gamePlayed = null,
+        Action<IReadOnlyList<MatchMoveTrace>>? traced = null)
     {
         if (aFirstGames is not null && aFirstGames.Count != starts.Count || bFirstGames is not null && bFirstGames.Count != starts.Count)
         {
@@ -276,7 +292,7 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
                         playerA ??= A.NewPlayer();
                         playerB ??= B.NewPlayer();
                         WarmUpPlayers(board, toMove);
-                        first = PlayGame(board, toMove, toMove.Opponent(), playerA, playerB, cancellationToken);
+                        first = PlayTraced(false, toMove.Opponent());
                         gamePlayed?.Invoke(index, false, first);
                         newGame = true;
                     }
@@ -291,9 +307,22 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
                         playerA ??= A.NewPlayer();
                         playerB ??= B.NewPlayer();
                         WarmUpPlayers(board, toMove);
-                        second = PlayGame(board, toMove, toMove, playerA, playerB, cancellationToken);
+                        second = PlayTraced(true, toMove);
                         gamePlayed?.Invoke(index, true, second);
                         newGame = true;
+                    }
+
+                    MatchGame PlayTraced(bool isSecond, Player colourB)
+                    {
+                        List<MatchMoveTrace>? moves = traced is null ? null : [];
+                        MatchGame game = PlayGame(board, toMove, colourB, playerA!, playerB!, cancellationToken,
+                            moves is null ? null : move => moves.Add(move with { Start = index, Second = isSecond }));
+                        if (moves is not null)
+                        {
+                            traced!(moves);
+                        }
+
+                        return game;
                     }
 
                     var pair = new MatchPair(starts[index], first, second);
@@ -349,7 +378,8 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
         };
 
     private MatchGame PlayGame(
-        Board board, Player toMove, Player colourB, IMatchPlayer playerA, IMatchPlayer playerB, CancellationToken cancellationToken)
+        Board board, Player toMove, Player colourB, IMatchPlayer playerA, IMatchPlayer playerB, CancellationToken cancellationToken,
+        Action<MatchMoveTrace>? moved)
     {
         playerA.NewGame();
         playerB.NewGame();
@@ -396,6 +426,9 @@ internal sealed class EngineMatch(MatchSide a, MatchSide b, int workers)
             {
                 waiting?.StopPonder();
             }
+
+            moved?.Invoke(new MatchMoveTrace(
+                0, false, isB, empties, limits.Mode == TimeControlMode.TimePerGame ? limits.Time : TimeSpan.Zero, used, result.Depth, result.Kind, result.Nodes));
 
             if (isB)
             {

@@ -9,9 +9,10 @@ internal static class Program
     private const string Usage = """
         Usage: Stello.Benchmark <command> [options]
 
-          match --a <side> --b <side> [--starts <file>] [--max-starts N] [--workers N] [--name <name>] [--resume]
+          match --a <side> --b <side> [--starts <file>] [--max-starts N] [--workers N] [--name <name>] [--resume] [--trace <file.csv>]
                                     Play side A against side B, two games per start position with the colours swapped.
                                     Append each finished game to match_<name>.games.jsonl; --resume continues a compatible match.
+                                    --trace writes a line per move: clock left, time used, depth, solved or not.
                                     A side is a list such as "time-ms=100", "depth=8", "game-s=60,hash-bits=20,name=new"
                                     or "engine=stello-v6,time-ms=100": engine (stello = current C++ engine, stello-v6 = C++ 6.0,
                                     stello-v5 = C++ 5.0, stello-v4 = C++ 4.0, stello-v3 = Rust 3.1, stello-v2 = Stello 2.0 in C#, stello-v1 = Stello 1,
