@@ -29,6 +29,9 @@ public sealed record LocalServerOptions
     /// <summary>How long the server's own bots think about a move.</summary>
     public TimeSpan Delay { get; init; } = TimeSpan.FromSeconds(0.5);
 
+    /// <summary>How long a bot's move travels, while its clock runs: a new length for every move, between these two.</summary>
+    public (TimeSpan Least, TimeSpan Most) Travel { get; init; }
+
     /// <summary>A match is aborted if a bot makes no first move in this time.</summary>
     public TimeSpan FirstMove { get; init; } = TimeSpan.FromSeconds(30);
 
@@ -393,6 +396,12 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
         }
 
         string action = request?["action"]?.GetValue<string>() ?? "";
+        if (action == "agent_move" && _options.Travel.Most > TimeSpan.Zero)
+        {
+            (TimeSpan least, TimeSpan most) = _options.Travel;
+            await Task.Delay(least + ((most - least) * Random.Shared.NextDouble())).ConfigureAwait(false);
+        }
+
         (int status, JsonObject json, string? lines) = Act(bot, action, request ?? []);
         if (action == "agent_challenge" && ChallengeDelay > TimeSpan.Zero)
         {

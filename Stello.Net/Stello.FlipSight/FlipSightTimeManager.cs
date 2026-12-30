@@ -12,8 +12,8 @@ public sealed class FlipSightTimeManager
     /// <summary>Never used.</summary>
     public static readonly TimeSpan Reserve = TimeSpan.FromSeconds(2);
 
-    /// <summary>The least that is kept back for each later move.</summary>
-    public static readonly TimeSpan LeastLoss = TimeSpan.FromSeconds(0.5);
+    /// <summary>The least that is kept back for each later move. On the real site a move lost 0.28 seconds.</summary>
+    public static readonly TimeSpan LeastLoss = TimeSpan.FromSeconds(0.3);
 
     private static readonly TimeSpan MostLoss = TimeSpan.FromSeconds(5);
 

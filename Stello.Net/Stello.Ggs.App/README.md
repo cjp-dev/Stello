@@ -441,7 +441,7 @@ side has 60 seconds for each game (180 in some automatic matches). The discs of 
 - **A lost connection** is restored by itself. FlipSight gives a bot 30 seconds to come back before the match is lost.
 - **Nothing is learned** from these games, because they start from random positions. The opening book is only read. If GGS
   games are still being learned when a match starts, the learning waits until the match is over.
-- **Time.** Stello keeps 2 seconds in reserve, and at least 0.5 seconds for each later move, because the clock also runs
+- **Time.** Stello keeps 2 seconds in reserve, and at least 0.3 seconds for each later move, because the clock also runs
   while a move travels to the site and back.
 
 ### Testing without the site

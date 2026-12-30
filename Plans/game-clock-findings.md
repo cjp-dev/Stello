@@ -123,3 +123,28 @@ score). With the old, low midgame limit that second rule often stopped it; now i
 - A C++ test required less than 20 seconds there. It now checks what holds for every move: never more than 64 % of the clock.
 - The rule won its matches with this behaviour, and no game was lost on time, so it stays as it was measured. Lower limits for the solver
   could be tried, but they need matches of their own.
+
+## Phase 5: FlipSight's reserve
+
+`FlipSightTimeManager` keeps back 2 seconds and something for each later move. The least for a later move is now 0.3 seconds instead of 0.5; the real site
+cost 0.28 seconds a move. Until something is measured, 0.44 is kept back, and on a slower connection the measured loss still decides.
+
+**Test** (2026-12-30): Stello with the new engine against itself on the local server, 60-second clocks, pondering on, 4 threads for each side, three matches
+at a time. The server has a new option for it, `travel=0.2-0.36`: the seconds a move is on its way while the clock runs.
+
+| Answers | Matches | Clocks | Loss measured per move | Clock left at the end: least | median |
+|---|---:|---:|---:|---:|---:|
+| Normal, 0.2–0.36 s | 10 | 40 | 0.28–0.29 s | 6.5 s | 10.1 s |
+| Slow and uneven, 0.1–1.5 s | 5 | 20 | 0.58–0.83 s | 3.0 s | 8.8 s |
+
+- **No game came below 2 seconds**, none was lost on time, and there were no errors. So 0.3 stays.
+- In the live matches of 2026-12-29, before both changes, 27–36 of the 60 seconds were left.
+
+## Status
+
+All phases are done on `feature/game-clock`. It is not merged into `main` yet; that also deploys the website.
+
+**To check on Windows:** a game with 5 minutes per game in the desktop app (do the longer moves feel right?), and a FlipSight match (the clocks on
+*Matches* show how much is left at the end).
+
+**Not done, and would need matches of their own:** lower limits for the solver when the win is already proven, and a longer match at 5 minutes per game.

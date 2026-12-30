@@ -130,8 +130,15 @@ public class FlipSightStateTests
     {
         var time = new FlipSightTimeManager();
         Board opening = WithDiscs(12);
-        // 26 moves: 2 s in reserve and half a second for each of the other 25.
-        Assert.Equal(60 - 2 - 12.5, time.TimeLeft(TimeSpan.FromSeconds(60), opening).TotalSeconds, 3);
+        // 26 moves: 2 s in reserve, and for each of the other 25 a tenth more than the 0.4 s expected before anything is measured.
+        Assert.Equal(60 - 2 - 11, time.TimeLeft(TimeSpan.FromSeconds(60), opening).TotalSeconds, 3);
+        for (int i = 0; i < 60; i++)
+        {
+            time.Measure(TimeSpan.FromSeconds(2.1), TimeSpan.FromSeconds(2));
+        }
+
+        // On a fast connection at least 0.3 s for each.
+        Assert.Equal(60 - 2 - 7.5, time.TimeLeft(TimeSpan.FromSeconds(60), opening).TotalSeconds, 3);
         for (int i = 0; i < 60; i++)
         {
             time.Measure(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(2));
