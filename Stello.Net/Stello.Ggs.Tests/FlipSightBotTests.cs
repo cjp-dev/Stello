@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Stello.Engine;
 using Stello.FlipSight;
 using Stello.FlipSight.LocalServer;
@@ -218,6 +219,94 @@ public class FlipSightBotTests
         // And it can come back, and then finds the record.
         Assert.Null(h.Bot.Connect());
         await h.Until(() => h.Bot.Results.Results() is [{ Outcome: "loss" }], "the record");
+    }
+
+    [Fact]
+    public async Task A_match_that_starts_while_Stello_leaves_is_played()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync();
+        Assert.False(await h.Bot.DisconnectAsync());
+        int id = Assert.NotNull(h.Server.StartAutomatic(FlipSightHarness.Token));
+        await h.NextFinishAsync();
+        Assert.Equal("discs", h.Server.StatusOf(id).Reason);
+        await h.Until(() => h.Bot.Status == FlipSightStatus.Disconnected, "Stello to leave");
+        Assert.Contains(h.Notes, n => n.StartsWith("The site had just started a match.", StringComparison.Ordinal));
+        Assert.Null(h.Server.StartAutomatic(FlipSightHarness.Token));
+    }
+
+    [Fact]
+    public async Task The_site_starts_no_match_after_Stello_has_left()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync();
+        Assert.True(await h.Bot.LeaveAsync());
+        Assert.False(h.Bot.IsLeaving);
+        Assert.Contains("\"practice\":true", h.Server.EnvironmentOf(FlipSightHarness.Token));
+        Assert.Null(h.Server.StartAutomatic(FlipSightHarness.Token));
+
+        // The next connection takes matches again.
+        Assert.Null(h.Bot.Connect());
+        await h.Until(() => h.Bot.IsReady, "online");
+        Assert.Contains("\"practice\":false", h.Server.EnvironmentOf(FlipSightHarness.Token));
+
+        // Leaving at once is what goes wrong: the site still starts a match, and Stello loses it.
+        Assert.True(await h.Bot.DisconnectAsync(now: true));
+        Assert.NotNull(h.Server.StartAutomatic(FlipSightHarness.Token));
+    }
+
+    [Fact]
+    public async Task Connecting_again_while_leaving_stays_and_takes_matches()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync(timings: FlipSightHarness.Fast with { Leave = TimeSpan.FromSeconds(30) });
+        Assert.False(await h.Bot.DisconnectAsync());
+        await h.Until(() => h.Server.EnvironmentOf(FlipSightHarness.Token)!.Contains("\"practice\":true", StringComparison.Ordinal), "the site to be told");
+        Assert.Null(h.Bot.Connect());
+        Assert.False(h.Bot.IsLeaving);
+        await h.Until(() => h.Server.EnvironmentOf(FlipSightHarness.Token)!.Contains("\"practice\":false", StringComparison.Ordinal), "the site to be told again");
+        Assert.NotNull(h.Server.StartAutomatic(FlipSightHarness.Token));
+        await h.NextFinishAsync();
+        Assert.Equal(FlipSightStatus.Online, h.Bot.Status);
+    }
+
+    [Fact]
+    public async Task A_running_match_stays_rated_when_Stello_is_to_leave()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync(options: new LocalServerOptions { Delay = TimeSpan.FromMilliseconds(15), Ping = TimeSpan.FromMilliseconds(200) });
+        Assert.NotNull(h.Server.StartAutomatic(FlipSightHarness.Token));
+        await h.Until(() => h.Bot.Matches.Count == 1, "the match");
+        Assert.False(await h.Bot.DisconnectAsync());
+        while (h.Finished.IsEmpty)
+        {
+            string told = h.Server.EnvironmentOf(FlipSightHarness.Token)!;
+            Assert.True(told.Contains("\"practice\":false", StringComparison.Ordinal) || !h.Bot.IsPlaying);
+            await Task.Delay(5);
+        }
+
+        await h.Until(() => h.Bot.Status == FlipSightStatus.Disconnected, "Stello to leave");
+        Assert.Contains("\"practice\":true", h.Server.EnvironmentOf(FlipSightHarness.Token));
+    }
+
+    [Fact]
+    public async Task Stello_waits_for_the_answer_to_its_challenge_before_it_leaves()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync(
+            options: new LocalServerOptions { Delay = TimeSpan.FromMilliseconds(1), Ping = TimeSpan.FromMilliseconds(200), FirstMove = TimeSpan.FromMilliseconds(200) });
+        using var other = new FlipSightApi(h.Server.Address, "fsbm_other");
+        using HttpResponseMessage stream = await other.OpenStreamAsync(CancellationToken.None);
+        FlipSightReply told = await other.EnvironmentAsync(new JsonObject { ["threads_total"] = 1 });
+        Assert.True(told.IsOk);
+        await h.Until(() => h.Server.IsOnline("fsbm_other"), "the other bot");
+        h.Bot.RefreshBots();
+        await h.Until(() => h.Bot.Bots.Any(b => b.Name == "other"), "the list with the other bot");
+        Assert.Null(await h.Bot.ChallengeAsync(h.Bot.Bots.Single(b => b.Name == "other").Id));
+        long match = h.Bot.Outstanding!.MatchId;
+
+        // Longer than Stello waits otherwise.
+        Assert.False(await h.Bot.LeaveAsync());
+        Assert.True(h.Bot is { IsLeaving: true, Status: FlipSightStatus.Online });
+
+        Assert.True((await other.AcceptAsync(match)).IsOk);
+        await h.Until(() => h.Bot.Status == FlipSightStatus.Disconnected && !h.Finished.IsEmpty, "Stello to leave after the match");
+        Assert.Equal("no_first_move", h.Server.StatusOf((int)match).Reason);
     }
 
     [Fact]

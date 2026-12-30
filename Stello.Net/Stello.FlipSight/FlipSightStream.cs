@@ -41,6 +41,12 @@ public sealed record FlipSightTimings
 
     /// <summary>Between two looks at a match as everyone sees it, for the opponent's evaluations.</summary>
     public TimeSpan PublicMatch { get; init; } = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>Stello stays this long after telling the site that it takes no more matches, because one may just have started.</summary>
+    public TimeSpan Leave { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Stello leaves after this long if the site can't be told.</summary>
+    public TimeSpan LeaveLimit { get; init; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>

@@ -14,6 +14,8 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly Dictionary<PlayerDetailsViewModel, PlayerDetailsWindow> _details = [];
+    private bool _isLeaving;
+    private bool _mayClose;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -29,6 +31,39 @@ public partial class MainWindow : Window
         viewModel.Console.SetClipboard = SetClipboard;
         viewModel.Console.ChooseFile = ChooseFile;
         viewModel.Chat.Opened += () => Activate();
+    }
+
+    /// <summary>FlipSight must know first that Stello takes no more matches. That takes a few seconds.</summary>
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_mayClose || e.Cancel || !_viewModel.FlipSight.IsOnline)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (_isLeaving)
+        {
+            return;
+        }
+
+        _isLeaving = true;
+        // A window can't be closed again before this call has returned.
+        await System.Windows.Threading.Dispatcher.Yield();
+        try
+        {
+            _mayClose = await _viewModel.FlipSight.MayCloseAsync();
+        }
+        finally
+        {
+            _isLeaving = false;
+        }
+
+        if (_mayClose)
+        {
+            Close();
+        }
     }
 
     private SavedSettings? EditSettings(SavedSettings current)

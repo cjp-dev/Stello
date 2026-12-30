@@ -104,6 +104,37 @@ public class FlipSightPagesTests
     }
 
     [Fact]
+    public async Task Disconnecting_closing_and_GGS_wait_for_a_match_that_just_started()
+    {
+        await using Pages p = await Pages.StartAsync(token: true, delay: 5);
+        Assert.True(await p.App.MayCloseAsync());
+        await p.Do(() => p.App.ConnectCommand.ExecuteAsync(null));
+        await p.Until(() => p.App.Bot!.IsReady);
+        await p.Do(() => p.App.DisconnectCommand.ExecuteAsync(null));
+        Assert.Equal(("Leaving…", "Disconnect now"), (p.App.StatusText, p.App.DisconnectText));
+        Assert.Contains("in a few seconds", p.App.Detail);
+        await p.Until(() => p.App.Status == FlipSightStatus.Disconnected);
+        Assert.Equal(0, p.Asked);
+
+        await p.Do(() => p.App.ConnectCommand.ExecuteAsync(null));
+        await p.Until(() => p.App.Bot!.IsReady);
+        Task<string?> way = p.App.MakeWayAsync();
+        Assert.NotNull(p.Server.StartAutomatic("fsbm_stello"));
+        Assert.Contains("had just started", await way);
+        await p.Until(() => p.App.Status == FlipSightStatus.Disconnected);
+
+        await p.Do(() => p.App.ConnectCommand.ExecuteAsync(null));
+        await p.Until(() => p.App.Bot!.IsReady);
+        Assert.NotNull(p.Server.StartAutomatic("fsbm_stello"));
+        await p.Until(() => p.App.Bot!.IsPlaying);
+        Assert.False(await p.App.MayCloseAsync());
+        Assert.Equal((1, false), (p.Asked, p.App.Bot!.IsLeaving));
+        await p.Until(() => !p.App.Bot!.IsPlaying);
+        Assert.True(await p.App.MayCloseAsync());
+        Assert.Equal((1, FlipSightStatus.Disconnected), (p.Asked, p.App.Status));
+    }
+
+    [Fact]
     public async Task Settings_are_saved_and_used_at_once()
     {
         await using Pages p = await Pages.StartAsync(token: true);
