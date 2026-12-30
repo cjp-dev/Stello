@@ -595,13 +595,13 @@ the site; the log only shows that nothing was wrong on Stello's side.
 
 **Fixed:** Stello reports practice mode before it opens the connection, and takes no matches for 35 seconds, the time after
 which a match is known to have gone well. Challenges wait too. After a connection lost for less than 20 seconds there is no
-such wait, and never while a match runs. Checked with a local server that ends early matches as the site did, not yet on the
-real site.
+such wait, and never while a match runs. Checked with a local server that ends early matches as the site did, and once on the
+real site at 22:19: the first match after connecting was rated and played to the end, with 10.9 and 14.6 s left. One good
+start doesn't prove that it can't happen again.
 
 ## Next
 
-- On Windows, FlipSight with automatic matches on: connect, and look that the first match starts after more than 35 seconds
-  and is played.
+- If a FlipSight match is ever lost within a second of its start again, look at that session's log first.
 - On Windows, FlipSight: paste the token on *My bot*, connect with *Practice* on, and challenge a bot. Then switch *Practice*
   off and let one automatic match run. Before that, set simultaneous games to 1 under *Manage* on the site (it is 2).
 
