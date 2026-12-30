@@ -19,6 +19,9 @@ internal sealed class LocalBot(int id, string name, bool isBuiltIn)
     /// <summary>The lines for the open stream; null without one.</summary>
     public System.Threading.Channels.Channel<string>? Stream { get; set; }
 
+    /// <summary>When the stream was opened.</summary>
+    public long OpenedMs { get; set; }
+
     /// <summary>When the stream was lost.</summary>
     public long LostMs { get; set; }
 

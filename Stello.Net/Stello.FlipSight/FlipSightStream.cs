@@ -42,6 +42,12 @@ public sealed record FlipSightTimings
     /// <summary>Between two looks at a match as everyone sees it, for the opponent's evaluations.</summary>
     public TimeSpan PublicMatch { get; init; } = TimeSpan.FromSeconds(1.5);
 
+    /// <summary>
+    /// Stello takes no matches this long after connecting. The site can start one at once and end it 0.2 s later as lost by
+    /// disconnecting; one that started after 35 s went well.
+    /// </summary>
+    public TimeSpan Settle { get; init; } = TimeSpan.FromSeconds(35);
+
     /// <summary>Stello stays this long after telling the site that it takes no more matches, because one may just have started.</summary>
     public TimeSpan Leave { get; init; } = TimeSpan.FromSeconds(5);
 

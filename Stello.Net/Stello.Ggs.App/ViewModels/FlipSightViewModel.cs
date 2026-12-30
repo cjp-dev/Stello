@@ -338,6 +338,7 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
             FlipSightStatus.Online when bot!.IsLeaving => LeavingText(bot),
             FlipSightStatus.Online when matches.Count > 0 => "Playing.",
             FlipSightStatus.Online when bot!.Outstanding is { } waiting => $"Waiting for {waiting.Name}'s answer.",
+            FlipSightStatus.Online when !bot!.IsReady => "Just connected. Stello takes matches in about half a minute.",
             FlipSightStatus.Online => "Waiting for a match.",
             FlipSightStatus.Connecting => "",
             _ => "Stello plays on FlipSight or on GGS, one at a time.",

@@ -254,6 +254,65 @@ public class FlipSightBotTests
     }
 
     [Fact]
+    public async Task No_match_starts_before_the_site_has_noticed_that_Stello_is_back()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.StartAsync(
+            options: new LocalServerOptions { Delay = TimeSpan.FromMilliseconds(1), Ping = TimeSpan.FromMilliseconds(200), Unnoticed = TimeSpan.FromMilliseconds(300) },
+            timings: FlipSightHarness.Fast with { Settle = TimeSpan.FromMilliseconds(600) });
+
+        // The site remembers a session that ended without a word, so it would make a match at once.
+        using (var before = new FlipSightApi(h.Server.Address, FlipSightHarness.Token))
+        {
+            await before.EnvironmentAsync(FlipSightBot.CreateEnvironment(h.Bot.Settings, practice: false));
+        }
+
+        Assert.Null(h.Bot.Connect());
+        int? started = null;
+        int offered = 0;
+        await h.Until(() =>
+        {
+            started ??= h.Server.StartAutomatic(FlipSightHarness.Token);
+            if (offered == 0 && started is null && h.Bot.Status == FlipSightStatus.Online)
+            {
+                Assert.False(h.Bot.IsReady);
+                Assert.StartsWith("Stello has only just connected", h.Bot.ChallengeAsync(FlipSightLocalServer.RandomBot).Result);
+                offered = 1;
+            }
+
+            return started is not null;
+        }, "the first automatic match");
+        Assert.Equal(1, offered);
+        await h.NextFinishAsync();
+        Assert.Equal("discs", h.Server.StatusOf(started!.Value).Reason);
+    }
+
+    [Fact]
+    public async Task A_match_offered_just_after_connecting_is_accepted_later()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.StartAsync(timings: FlipSightHarness.Fast with { Settle = TimeSpan.FromMilliseconds(500) });
+        Assert.Null(h.Bot.Connect());
+        await h.Until(() => h.Bot.Status == FlipSightStatus.Online, "the connection");
+        int id = h.Server.Offer(FlipSightLocalServer.RandomBot, FlipSightHarness.Token);
+        await Task.Delay(200);
+        Assert.Equal("pending", h.Server.StatusOf(id).Status);
+        await h.NextFinishAsync();
+        Assert.Equal("discs", h.Server.StatusOf(id).Reason);
+    }
+
+    [Fact]
+    public async Task The_site_ends_a_match_that_starts_too_early()
+    {
+        // What happened on the real site: without the waiting time the match is lost at once.
+        await using FlipSightHarness h = await FlipSightHarness.StartAsync(
+            options: new LocalServerOptions { Delay = TimeSpan.FromMilliseconds(1), Ping = TimeSpan.FromMilliseconds(200), Unnoticed = TimeSpan.FromSeconds(30) },
+            timings: FlipSightHarness.Fast with { Settle = TimeSpan.Zero });
+        Assert.Null(h.Bot.Connect());
+        await h.Until(() => h.Bot.IsReady, "online");
+        int id = Assert.NotNull(h.Server.StartAutomatic(FlipSightHarness.Token));
+        await h.Until(() => h.Server.StatusOf(id).Reason == "disconnect", "the site to end the match");
+    }
+
+    [Fact]
     public async Task Connecting_again_while_leaving_stays_and_takes_matches()
     {
         await using FlipSightHarness h = await FlipSightHarness.OnlineAsync(timings: FlipSightHarness.Fast with { Leave = TimeSpan.FromSeconds(30) });
