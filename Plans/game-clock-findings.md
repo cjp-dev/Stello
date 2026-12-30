@@ -84,4 +84,17 @@ C went on because it scored best. The intervals overlap, so it isn't proven bett
 - The ending was solved at the same time in the game (25 empty squares, median). In 8 of 1,174 games Stello lost the solve again for a move or
   more, because the time ran short; with the old rule never.
 
-Matches 4–6 (longer clocks and 8 threads) have not been played yet.
+**Matches 4–6, longer clocks and more threads** (C, positions of `starts-v6.txt`):
+
+| # | Match | Games | Score (95 % interval) | Elo | Average depth, old → new | Time per game, old → new | Clock left, new (median / least) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 4 | [60 s, 1 thread](benchmark-results/match_gc_c_60s_1t.md) | 600 | **55.6 %** (53.2 to 58.0 %) | +39 (+22 to +56) | 28.02 → 29.62 | 27.8 → 48.9 s | 18 % / 2.6 s |
+| 5 | [15 s, 8 threads](benchmark-results/match_gc_c_15s_8t.md) | 300 | **56.0 %** (52.4 to 59.6 %) | +42 (+17 to +67) | 28.49 → 29.97 | 6.6 → 11.7 s | 21 % / 1.0 s |
+| 6 | [5 minutes, 1 thread](benchmark-results/match_gc_c_300s_1t.md) | 200 | 50.7 % (47.0 to 54.5 %) | +5 (−21 to +31) | 31.51 → 32.87 | 126.4 → 244.1 s | 18 % / 12.6 s |
+
+- **No game was lost on time** in any match.
+- **At 5 minutes no gain is shown.** The new rule searches 1.4 plies deeper there too, but 200 games can't show a gain of a few Elo, and can't
+  rule out a small loss either.
+- The solve was lost again for a move or more in 9 of 600, 1 of 300 and 3 of 200 games.
+
+**Decision: the new rule is adopted.** Match 3 is a clear win, none of matches 4–6 shows it to be worse, and no game was lost on time.
