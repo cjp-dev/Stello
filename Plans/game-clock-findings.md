@@ -142,7 +142,7 @@ at a time. The server has a new option for it, `travel=0.2-0.36`: the seconds a 
 
 ## Status
 
-All phases are done on `feature/game-clock`. It is not merged into `main` yet; that also deploys the website.
+All phases are done, and `feature/game-clock` was merged into `main` on 2026-12-30.
 
 **To check on Windows:** a game with 5 minutes per game in the desktop app (do the longer moves feel right?), and a FlipSight match (the clocks on
 *Matches* show how much is left at the end).
