@@ -578,13 +578,30 @@ automatic matches. It leaves 5 seconds after the site has taken that, or after 1
 - *Connect GGS* and closing the program had the same gap, and leave in the same way.
 
 **Checked:** 426 tests, with a local server that starts matches for a bot that has just gone, as the site did; and the real
-window under Wine: it stays open while Stello leaves and then closes. **Not checked:** that the real site stops pairing the
-bot within the 5 seconds.
+window under Wine: it stays open while Stello leaves and then closes. On the real site at 22:06: Stello left after a match, and
+no match was started and lost.
+
+**Another match was lost just after connecting**, at 22:01 (−17 rating points). From the app's log and the site's page:
+
+| Time | |
+|---|---|
+| 22:01:14.8 | The connection opens; it stays open for the whole session |
+| 22:01:15.9 | The site starts an automatic match |
+| 22:01:16.2 | The site ends it, 0.2 s after its start, with the reason `disconnect` |
+| 22:01:49.5 | The next match starts, and is played normally |
+
+The site's check for lost bots most likely still went by the session that had ended 20 minutes before. That is a guess about
+the site; the log only shows that nothing was wrong on Stello's side.
+
+**Fixed:** Stello reports practice mode before it opens the connection, and takes no matches for 35 seconds, the time after
+which a match is known to have gone well. Challenges wait too. After a connection lost for less than 20 seconds there is no
+such wait, and never while a match runs. Checked with a local server that ends early matches as the site did, not yet on the
+real site.
 
 ## Next
 
-- On Windows, FlipSight with automatic matches on: click **Disconnect** while no match runs. Afterwards, look on the site
-  that no match was started and lost.
+- On Windows, FlipSight with automatic matches on: connect, and look that the first match starts after more than 35 seconds
+  and is played.
 - On Windows, FlipSight: paste the token on *My bot*, connect with *Practice* on, and challenge a bot. Then switch *Practice*
   off and let one automatic match run. Before that, set simultaneous games to 1 under *Manage* on the site (it is 2).
 

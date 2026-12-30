@@ -437,6 +437,8 @@ side has 60 seconds for each game (180 in some automatic matches). The discs of 
 - **Games against people start without asking.** The site begins them at once, so Stello can't decline them. Allow or forbid
   them on the bot's page on the site.
 - **Stello's evaluations are public.** They are sent with every move.
+- **Just after connecting** Stello takes no matches for 35 seconds, and you can't challenge anyone yet. The site can otherwise
+  start a match at once and end it as lost, because it hasn't noticed that Stello is back.
 - **Disconnect** lets the running match end first. Then Stello tells the site that it takes no more automatic matches, and
   leaves about 5 seconds later. If the site has just started a match, Stello plays it before it leaves, and it waits for the
   answer to its own challenge. A second click stops at once, after a question; a match that runs or has just started is then

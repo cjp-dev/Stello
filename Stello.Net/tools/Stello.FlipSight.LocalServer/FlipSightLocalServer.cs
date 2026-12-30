@@ -38,6 +38,12 @@ public sealed record LocalServerOptions
     /// <summary>A bot without a connection for this long loses its match.</summary>
     public TimeSpan Disconnected { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// As the site does: this long after a bot has connected, the check for lost connections still goes by when it was seen
+    /// before, and ends a new match at once.
+    /// </summary>
+    public TimeSpan Unnoticed { get; init; }
+
     /// <summary>The automatic matching still takes a bot for online this long after its connection was lost.</summary>
     public TimeSpan Believed { get; init; } = TimeSpan.FromSeconds(30);
 
@@ -318,7 +324,7 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
                 old.Writer.TryComplete();
             }
 
-            bot.Stream = stream;
+            (bot.Stream, bot.OpenedMs) = (stream, NowMs);
             stream.Writer.TryWrite(Line(new JsonObject { ["type"] = "hello", ["bot_id"] = bot.Id, ["state_follows"] = true, ["api"] = 2, ["moves"] = true }));
             var matches = new JsonArray();
             foreach (LocalMatch match in _matches.Values.Where(m => m.Status is "pending" or "running" && m.Players.Contains(bot)))
@@ -917,7 +923,9 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
                 continue;
             }
 
-            if (!bot.IsConnected && now - Math.Max(bot.LostMs, match.StartedMs) > _options.Disconnected.TotalMilliseconds)
+            bool unnoticed = bot.IsConnected && now - bot.OpenedMs < _options.Unnoticed.TotalMilliseconds;
+            if ((!bot.IsConnected && now - Math.Max(bot.LostMs, match.StartedMs) > _options.Disconnected.TotalMilliseconds)
+                || (unnoticed && now - bot.LostMs > _options.Disconnected.TotalMilliseconds))
             {
                 End(match, "disconnect", 1 - part);
                 return;

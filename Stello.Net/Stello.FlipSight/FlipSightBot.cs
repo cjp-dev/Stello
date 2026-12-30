@@ -33,6 +33,9 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     private static readonly TimeSpan RowPause = TimeSpan.FromMinutes(5.2);
 
+    // After a longer break than this the site may take Stello for gone, although it is back (it waits 30 s for a lost bot).
+    private static readonly TimeSpan LongBreak = TimeSpan.FromSeconds(20);
+
     // How long after its time has run out the site may take to say that the opponent has lost.
     private static readonly TimeSpan TimeoutGrace = TimeSpan.FromSeconds(5);
 
@@ -69,6 +72,8 @@ public sealed class FlipSightBot : IAsyncDisposable
     private bool _toldNoMatches;
     private bool _takesNoMatches;
     private long? _idleSince;
+    private long? _lastEvent;
+    private long _settledAt;
     private bool _sendingEnvironment;
     private bool _challenging;
     private long _lastChallenge;
@@ -107,8 +112,8 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     public FlipSightStatus Status { get; private set; }
 
-    /// <summary>Connected, and the site has the engine's data: only then does it take challenges.</summary>
-    public bool IsReady => Status == FlipSightStatus.Online && _environment is not null;
+    /// <summary>Connected for long enough, and the site has the engine's data: only then does Stello take matches.</summary>
+    public bool IsReady => Status == FlipSightStatus.Online && _environment is not null && Now >= _settledAt && _toldNoMatches == _settings.Practice;
 
     /// <summary>Why the connection was lost or refused.</summary>
     public string? Problem { get; private set; }
@@ -206,7 +211,7 @@ public sealed class FlipSightBot : IAsyncDisposable
                 _stream = new FlipSightStream(_api, _timings, OnEvent, OnDown, () => { lock (_lock) { return _runs.Count > 0; } });
                 _stop = new CancellationTokenSource();
                 (Status, Problem, IsLeaving, _takesNoMatches) = (FlipSightStatus.Connecting, null, false, false);
-                (_serverOffset, _environment, _wantBots, _recordsDue) = (null, null, true, Now);
+                (_serverOffset, _environment, _wantBots, _recordsDue, _lastEvent) = (null, null, true, Now, null);
                 (_readingBots, _readingRecords, _readingMatch, _sendingEnvironment, _challenging) = (false, false, false, false, false);
                 FlipSightApi api = _api;
                 FlipSightStream stream = _stream;
@@ -319,8 +324,8 @@ public sealed class FlipSightBot : IAsyncDisposable
         {
             string? problem =
                 Status != FlipSightStatus.Online || _api is null ? "Stello isn't connected to FlipSight."
-                : _environment is null ? "Stello has only just connected; try again in a moment."
                 : IsLeaving ? "Stello is about to disconnect."
+                : !IsReady ? "Stello has only just connected; try again in half a minute."
                 : Busy ? "Stello plays one match at a time."
                 : Outstanding is { } waiting ? $"{waiting.Name} hasn't answered yet."
                 : _challenging ? "A challenge is on its way."
@@ -385,6 +390,9 @@ public sealed class FlipSightBot : IAsyncDisposable
         string? refused = null;
         try
         {
+            // The site remembers what it was told last, and may make a match as soon as the connection is open. If this fails,
+            // the connection tells why.
+            await api.EnvironmentAsync(CreateEnvironment(Settings, practice: true), stop).ConfigureAwait(false);
             refused = await stream.RunAsync(stop).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -462,7 +470,13 @@ public sealed class FlipSightBot : IAsyncDisposable
                 // The delays of the last connection say nothing about this one.
                 _serverOffset = null;
                 _environment = null;
+                if (_lastEvent is not long last || Now - last > LongBreak.TotalMilliseconds)
+                {
+                    _settledAt = Now + (long)_timings.Settle.TotalMilliseconds;
+                }
             }
+
+            _lastEvent = Now;
 
             if (message.Number("server_now_ms") is double server)
             {
@@ -605,9 +619,10 @@ public sealed class FlipSightBot : IAsyncDisposable
             : !_settings.Accept ? "accepting matches is off"
             : Busy ? "Stello plays one match at a time"
             : null;
-        if (why is null && (Outstanding is not null || _challenging))
+        if (why is null && (Outstanding is not null || _challenging || !IsReady))
         {
             // Both could start. The other one is settled before this one expires, or this one is lost.
+            // And just after connecting there is time enough to answer later.
             return;
         }
 
@@ -1202,7 +1217,8 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     private void SendEnvironment(FlipSightApi api, CancellationToken stop)
     {
-        bool noMatches = _takesNoMatches || _settings.Practice;
+        // Never while a match runs: it would be unrated.
+        bool noMatches = _takesNoMatches || _settings.Practice || (!Busy && Now < _settledAt);
         JsonObject environment = CreateEnvironment(_settings, noMatches);
         string text = environment.ToJsonString();
         if (_sendingEnvironment || _environment == text)
@@ -1387,7 +1403,7 @@ public sealed class FlipSightBot : IAsyncDisposable
 
     private void ChallengeNext()
     {
-        if (_settings.Challenges == FlipSightChallenges.None || _environment is null || IsLeaving || Busy || Outstanding is not null || _challenging
+        if (_settings.Challenges == FlipSightChallenges.None || !IsReady || IsLeaving || Busy || Outstanding is not null || _challenging
             || Now - _lastChallenge < _timings.Challenge.TotalMilliseconds || _state.Matches.Any(m => m.IsPending) || BotsReadUtc is null)
         {
             return;
