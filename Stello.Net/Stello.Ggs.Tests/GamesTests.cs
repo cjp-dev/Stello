@@ -199,7 +199,9 @@ public class GamesTests
         Assert.Equal($"Eval +4{sep}4", game.Stello.Eval);
 
         game.Update(View(Player.Black, Player.Black, "", search with { Kind = ScoreKind.Exact, EvalDiscs = 18 }));
-        Assert.Equal(("+18", "solved"), (best.BestValue, best.BestNote));
+        Assert.Equal(("+18", "solved", "Eval +18 · solved"), (best.BestValue, best.BestNote, game.Stello.Eval));
+        game.Update(View(Player.Black, Player.Black, "", search with { Kind = ScoreKind.WinLossDraw, EvalDiscs = -9 }));
+        Assert.Equal(("−9", "loss proven", "Eval −9 · loss proven"), (best.BestValue, best.BestNote, game.Stello.Eval));
         game.Update(View(Player.Black, Player.Black, "", search with { Thinking = false }));
         Assert.DoesNotContain(game.Squares, s => s.BestValue != "");
         Assert.StartsWith("Played: d3", game.SearchInfo);

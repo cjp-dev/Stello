@@ -311,7 +311,7 @@
                                     <TextBlock Grid.Row="1" Style="{StaticResource AnalysisLabel}" Text="Depth:" />
                                     <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource AnalysisField}" Text="{Binding Depth, Converter={StaticResource EmptyTextToDash}}" TextWrapping="Wrap" />
                                     <TextBlock Grid.Row="2" Style="{StaticResource AnalysisLabel}" Text="Score:" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource AnalysisField}" Text="{Binding Score, Converter={StaticResource EmptyTextToDash}}" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource AnalysisField}" Text="{Binding Score, Converter={StaticResource EmptyTextToDash}}" TextWrapping="Wrap" />
                                     <TextBlock Grid.Row="3" Style="{StaticResource AnalysisLabel}" Text="Best move:" />
                                     <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource AnalysisField}" Text="{Binding BestMove, Converter={StaticResource EmptyTextToDash}}" />
                                     <TextBlock Grid.Row="4" Style="{StaticResource AnalysisLabel}" Text="Nodes:" />

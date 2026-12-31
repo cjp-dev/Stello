@@ -126,7 +126,7 @@ public class FormatTests
     [InlineData(32610, ScoreKind.Heuristic, 10)]
     [InlineData(-32604, ScoreKind.Heuristic, -4)]
     [InlineData(6, ScoreKind.Exact, 6)]
-    [InlineData(1, ScoreKind.WinLossDraw, 2)]
+    [InlineData(1437, ScoreKind.WinLossDraw, 14.37)]
     public void Scores_convert_to_discs(int score, ScoreKind kind, double discs) =>
         Assert.Equal(discs, GgsScore.ToDiscs(score, kind));
 

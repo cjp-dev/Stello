@@ -9,6 +9,8 @@ public sealed partial class AnalysisViewModel : ObservableObject
 {
     private const int WinScore = 32600;
 
+    private SteadyScore _steady = new();
+
     public event Action? Updated;
 
     [ObservableProperty]
@@ -32,8 +34,10 @@ public sealed partial class AnalysisViewModel : ObservableObject
     [ObservableProperty]
     private string _time = "";
 
+    /// <summary>Empties the panel for a new search.</summary>
     public void Clear()
     {
+        _steady = new SteadyScore();
         Move = Depth = Score = BestMove = Nodes = Speed = Time = "";
         Updated?.Invoke();
     }
@@ -41,8 +45,7 @@ public sealed partial class AnalysisViewModel : ObservableObject
     public void Update(SearchInfo info)
     {
         Move = info.CurrentMove.ToString();
-        Depth = FormatDepth(info.Depth, info.Kind);
-        Score = FormatScore(info.Score, info.Kind);
+        ShowScore(_steady.Update(info.Score, info.Kind), info.Depth);
         BestMove = info.BestMove?.ToString() ?? "";
         Nodes = info.Nodes.ToString("N0", CultureInfo.CurrentCulture);
         Speed = FormatSpeed(info.Nodes, info.Elapsed);
@@ -54,12 +57,17 @@ public sealed partial class AnalysisViewModel : ObservableObject
     {
         Move = result.Move.ToString();
         BestMove = result.Move.ToString();
-        Depth = FormatDepth(result.Depth, result.Kind);
-        Score = FormatScore(result.Score, result.Kind);
+        ShowScore(_steady.Finish(result.Score, result.Kind), result.Depth);
         Nodes = result.Nodes.ToString("N0", CultureInfo.CurrentCulture);
         Speed = FormatSpeed(result.Nodes, elapsed);
         Time = FormatTime(elapsed);
         Updated?.Invoke();
+    }
+
+    private void ShowScore((int Score, ScoreKind Kind) shown, int depth)
+    {
+        Depth = FormatDepth(depth, shown.Kind);
+        Score = FormatScore(shown.Score, shown.Kind, _steady.HasEstimate);
     }
 
     private static string FormatSpeed(long nodes, TimeSpan elapsed)
@@ -72,11 +80,15 @@ public sealed partial class AnalysisViewModel : ObservableObject
         return "";
     }
 
-    public static string FormatScore(int score, ScoreKind kind) => kind switch
+    /// <param name="score">As <see cref="SteadyScore"/> gives it.</param>
+    /// <param name="hasEstimate">Whether the score of a proven win or loss is an estimate, or only its sign is known.</param>
+    public static string FormatScore(int score, ScoreKind kind, bool hasEstimate = true) => kind switch
     {
         ScoreKind.None => "",
         ScoreKind.Book => "Book",
+        ScoreKind.WinLossDraw when hasEstimate && score != 0 => $"{HeuristicDiscs(score)}, {(score > 0 ? "win" : "loss")} proven",
         ScoreKind.WinLossDraw => score > 0 ? "Win" : score < 0 ? "Loss" : "Draw",
+        ScoreKind.Exact when score == 0 => "0 discs, draw proven",
         ScoreKind.Exact => $"{score:+0;-0;0} discs",
         _ when score > WinScore => "Win",
         _ when score < -WinScore => "Loss",

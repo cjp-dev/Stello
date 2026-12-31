@@ -48,10 +48,20 @@ public sealed class WebHostTests
     public void EngineProtocol_MoveNowResult_RejectsIllegalReportedMove()
     {
         var staleIllegal = new SearchInfo(6, Square.Parse("a1"), Square.Parse("h8"), 120, ScoreKind.Heuristic, 100, 90, TimeSpan.FromMilliseconds(5));
-        SearchResult res = EngineProtocol.MoveNowResult(Board.Initial, Player.Black, staleIllegal, TimeSpan.FromMilliseconds(10));
+        SearchResult res = EngineProtocol.MoveNowResult(Board.Initial, Player.Black, staleIllegal, (staleIllegal.Score, staleIllegal.Kind), TimeSpan.FromMilliseconds(10));
 
         Assert.NotNull(res.Move.Square);
         Assert.True(Board.Initial.IsLegal(Player.Black, res.Move.Square.Value));
+    }
+
+    [Fact]
+    public void EngineProtocol_MoveNowResult_CallsNothingProvenInTheMiddleOfAProof()
+    {
+        var losing = new SearchInfo(24, Square.Parse("d3"), Square.Parse("d3"), -2, ScoreKind.WinLossDraw, 100, 90, TimeSpan.Zero);
+        SearchResult stopped = EngineProtocol.MoveNowResult(Board.Initial, Player.Black, losing, (600, ScoreKind.Heuristic), TimeSpan.Zero);
+        Assert.Equal((600, ScoreKind.Heuristic), (stopped.Score, stopped.Kind));
+        stopped = EngineProtocol.MoveNowResult(Board.Initial, Player.Black, losing, (600, ScoreKind.WinLossDraw), TimeSpan.Zero);
+        Assert.Equal((1, ScoreKind.WinLossDraw), (stopped.Score, stopped.Kind));
     }
 
     [Fact]

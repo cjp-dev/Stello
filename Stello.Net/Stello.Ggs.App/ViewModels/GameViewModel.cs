@@ -46,7 +46,7 @@ public sealed partial class PlayerLine : ObservableObject
     [ObservableProperty]
     public partial string Clock { get; set; } = "";
 
-    /// <summary>The latest evaluation the player sent, from the player's own side.</summary>
+    /// <summary>The latest evaluation the player sent, from the player's own side, and what Stello's search has proven.</summary>
     [ObservableProperty]
     public partial string Eval { get; set; } = "";
 
@@ -102,7 +102,7 @@ public sealed partial class GameViewModel : ObservableObject
         _view = view;
         bool thinking = view.Search is { Thinking: true } && !view.IsOver;
         Player? mine = view.OurColor;
-        ShowPlayer(Stello, view.Sides.FirstOrDefault(s => s.Player.Name == _login), StelloEval(view));
+        ShowPlayer(Stello, view.Sides.FirstOrDefault(s => s.Player.Name == _login), StelloEval(view), view.Search is { } own ? SearchText.Proof(own.Kind, own.EvalDiscs) : "");
         ShowPlayer(Opponent, view.Sides.FirstOrDefault(s => s.Player.Name != _login), LastEval(view, mine?.Opponent()));
 
         ulong legal = view.IsOver ? 0 : view.Board.LegalMoves(view.ToMove);
@@ -161,12 +161,12 @@ public sealed partial class GameViewModel : ObservableObject
     /// <summary><c>+4.4</c>, with one decimal at most.</summary>
     internal static string Text(double? discs) => discs?.ToString("+0.#;−0.#;0", CultureInfo.CurrentCulture) ?? "";
 
-    private void ShowPlayer(PlayerLine line, GgsSide? side, double? eval)
+    private void ShowPlayer(PlayerLine line, GgsSide? side, double? eval, string proof = "")
     {
         line.Color = side?.Color;
         line.Name = side?.Player.Name ?? "?";
         line.Rating = side?.Player.Rating is double and not 0 and var rating ? rating.ToString("0", CultureInfo.CurrentCulture) : "";
-        line.Eval = eval is null ? "" : $"Eval {Text(eval)}";
+        line.Eval = eval is null ? "" : $"Eval {Text(eval)}{(proof.Length > 0 ? $" · {proof}" : "")}";
         line.IsToMove = !_view.IsOver && side?.Color == _view.ToMove;
     }
 
@@ -196,8 +196,7 @@ public sealed partial class GameViewModel : ObservableObject
 
     private static string Note(GgsSearchStatus s) => s.Kind switch
     {
-        ScoreKind.Exact => "solved",
-        ScoreKind.WinLossDraw => "win/loss",
+        ScoreKind.Exact or ScoreKind.WinLossDraw => SearchText.Proof(s.Kind, s.EvalDiscs),
         ScoreKind.Book => "book",
         ScoreKind.None => "",
         _ => s.Depth > 0 ? $"depth {s.Depth}" : "",

@@ -7,7 +7,9 @@ namespace Stello.Engine;
 /// <param name="Score">The value of the position from Stello's point of view, as <see cref="SearchResult.Score"/>.</param>
 /// <param name="Empties">The empty squares of the position that is searched.</param>
 /// <param name="Nodes">Of all the searches of this ponder.</param>
-internal sealed record PonderInfo(Square? Expected, int Score, ScoreKind Kind, int Depth, int Empties, long Nodes, TimeSpan Elapsed);
+/// <param name="Steady">The score to show, as <see cref="SteadyScore"/> gives it, also from Stello's point of view.</param>
+internal sealed record PonderInfo(
+    Square? Expected, int Score, ScoreKind Kind, int Depth, int Empties, long Nodes, TimeSpan Elapsed, (int Score, ScoreKind Kind) Steady);
 
 /// <summary>
 /// Searches while the opponent thinks. The result is not a move: the searches fill the engine's hash table, which is
@@ -86,11 +88,13 @@ internal static class Ponderer
             int empties = position.EmptyCount;
             SearchLimits limits = SearchLimits.TimePerMove(time, useOpeningBook: false, engine.HashBits) with { Threads = threads };
             long before = nodes;
+            var steady = new SteadyScore();
             SearchResult result = engine.Search(
-                position, toMove, limits, new Callback(info => Report(info.BestMove, info.Score, info.Kind, info.Depth, info.Nodes)), cancellationToken);
-            Report(result.Move.Square, result.Score, result.Kind, result.Depth, result.Nodes);
+                position, toMove, limits, new Callback(info =>
+                    Report(info.BestMove, info.Score, info.Kind, info.Depth, info.Nodes, steady.Update(info.Score, info.Kind))), cancellationToken);
+            Report(result.Move.Square, result.Score, result.Kind, result.Depth, result.Nodes, steady.Finish(result.Score, result.Kind));
 
-            void Report(Square? best, int score, ScoreKind kind, int depth, long searched)
+            void Report(Square? best, int score, ScoreKind kind, int depth, long searched, (int Score, ScoreKind Kind) shown)
             {
                 nodes = before + searched;
                 if (opponentsPosition && best is not null)
@@ -98,7 +102,9 @@ internal static class Ponderer
                     expected = best;
                 }
 
-                last = new PonderInfo(expected, toMove == us ? score : -score, kind, depth, empties, nodes, System.Diagnostics.Stopwatch.GetElapsedTime(started));
+                int sign = toMove == us ? 1 : -1;
+                last = new PonderInfo(
+                    expected, sign * score, kind, depth, empties, nodes, System.Diagnostics.Stopwatch.GetElapsedTime(started), (sign * shown.Score, shown.Kind));
                 progress?.Report(last);
             }
         }
