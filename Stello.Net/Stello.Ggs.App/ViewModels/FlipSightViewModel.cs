@@ -368,7 +368,8 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
         Figures = bot?.Info is not { } info ? [] :
         [
             new("Bot", info.Name),
-            new("Rating", info.Rating is double rating ? rating.ToString("0", CultureInfo.CurrentCulture) + (info.Deviation is double d ? $" ±{d.ToString("0", CultureInfo.CurrentCulture)}" : "") : "–"),
+            new("Rating 1 min", FlipSightBotRow.Text(info.Rating, info.Deviation)),
+            new("Rating 3 min", FlipSightBotRow.Text(info.LongRating, info.LongDeviation)),
             .. info is { Wins: int won, Losses: int lost } ? new ResultFigure[] { new("Won – drawn – lost", $"{won} – {info.Draws ?? 0} – {lost}") } : [],
             new("Automatic matches", info.AutoMatch ? "on" : "off"),
             new("Lost per move", $"{bot.MoveLoss.TotalSeconds.ToString("0.00", CultureInfo.CurrentCulture)} s"),

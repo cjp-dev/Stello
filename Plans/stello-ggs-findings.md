@@ -648,8 +648,21 @@ was planned first and dropped.
   encrypted, the chat login alone, both together, messages both ways, a message to nobody, and the bot leaving while the chat
   login stays.
 
+## FlipSight: the rating for 3 minutes (2026-12-31)
+
+- **The site keeps two ratings for standard Othello:** `rating` for matches of 1 minute, and `variant_ratings.std3` for its
+  automatic matches of 3 minutes. The app read only the first, so a match of 3 minutes showed the wrong ratings for both
+  players. The public list has both; FlipSight's own FlipMind Jr. and the bots that imitate people have no `std3`.
+- **Now** a match shows the rating it counts for, and the result changes that one. A bot without a rating for 3 minutes is shown
+  with its usual one. *Bots* and the start of *My bot* show both.
+- **Challenges** are always 1 minute, so *all bots online with a higher rating* still compares those ratings.
+- **The list of bots is read again when a match starts,** at most once a minute. Before, it was read when connecting and
+  otherwise only with *Bots* open or automatic challenges on, so after some hours an opponent's rating could be old.
+- The local server keeps both ratings too: `clock=180` gives matches that count for the second.
+
 ## Next
 
+- On Windows, FlipSight: during a match of 3 minutes, compare both ratings with the site.
 - On Windows, enter a chat login in *GGS settings*, connect both, and write from one to the other. Close and start the program:
   both connect without typing a password. Then connect FlipSight: the chat login stays connected.
 - On Windows, replay a match from GGS *Results* and one from FlipSight *Results*: the arrow keys, the play button until the

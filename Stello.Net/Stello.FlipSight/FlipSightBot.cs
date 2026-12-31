@@ -563,7 +563,7 @@ public sealed class FlipSightBot : IAsyncDisposable
     {
         if (_state.Bot is { } bot)
         {
-            Info = _bots.TryGetValue(bot.Id, out FlipSightBotInfo? listed) ? bot with { Rating = listed.Rating ?? bot.Rating, IsPaused = listed.IsPaused } : bot;
+            Info = _bots.TryGetValue(bot.Id, out FlipSightBotInfo? listed) ? bot.With(listed) : bot;
         }
 
         foreach (FlipSightMatch match in _state.Matches.ToList())
@@ -702,10 +702,8 @@ public sealed class FlipSightBot : IAsyncDisposable
             }
 
             Note($"Match {match.Id} against {NameOf(match)} started.");
-            if (!match.IsHuman && !_bots.ContainsKey(match.Opponent(me.Id)))
-            {
-                _wantBots = true;
-            }
+            // The opponent may be new, and its rating has changed since the list was read.
+            _wantBots |= !match.IsHuman;
         }
 
         run.Update(match, ServerNow);
@@ -1053,14 +1051,15 @@ public sealed class FlipSightBot : IAsyncDisposable
         } + (result is int r && outcome != "aborted" ? $" ({r.ToString("+0;−0;0", CultureInfo.InvariantCulture)})" : "")
           + (match.FinishReason is { } reason and not "discs" ? $", {ExplainFinish(reason)}" : "")
           + (record is { IsRated: true, RatingBefore: double b, RatingAfter: double a } ? string.Create(CultureInfo.InvariantCulture, $", rating {b:0} → {a:0}") : "") + ".");
-        // Automatic matches of 3 minutes have a rating of their own.
-        if (Info is { } info && record is { RatingAfter: double rating, IsHuman: false } && record.TimeLimit <= FlipSightRecord.UsualTime)
+        if (Info is { } info && record is { RatingAfter: double rating, IsHuman: false })
         {
-            Info = info with { Rating = rating };
-            _state.Bot = _state.Bot is { } bot ? bot with { Rating = rating } : null;
+            // Automatic matches of 3 minutes have a rating of their own.
+            FlipSightBotInfo Rated(FlipSightBotInfo old) => match.HasLongRating ? old with { LongRating = rating } : old with { Rating = rating };
+            Info = Rated(info);
+            _state.Bot = _state.Bot is { } bot ? Rated(bot) : null;
             if (_bots.TryGetValue(info.Id, out FlipSightBotInfo? listed))
             {
-                _bots[info.Id] = listed with { Rating = rating };
+                _bots[info.Id] = Rated(listed);
             }
         }
     }
@@ -1239,7 +1238,7 @@ public sealed class FlipSightBot : IAsyncDisposable
                     if (reply.Json.Get("bot") is { } bot && FlipSightBotInfo.From(bot) is { } info)
                     {
                         _state.Bot = info;
-                        Info = info with { Rating = Info?.Rating ?? info.Rating, IsPaused = Info?.IsPaused ?? false };
+                        Info = Info is { } old ? info.With(old) : info with { IsPaused = false };
                     }
                 }
                 else if (!reply.IsTransient)
@@ -1386,7 +1385,7 @@ public sealed class FlipSightBot : IAsyncDisposable
                     BotsReadUtc = DateTime.UtcNow;
                     if (Info is { } me && _bots.TryGetValue(me.Id, out FlipSightBotInfo? listed))
                     {
-                        Info = me with { Rating = listed.Rating ?? me.Rating, IsPaused = listed.IsPaused };
+                        Info = me.With(listed);
                     }
                 }
                 else
@@ -1468,7 +1467,7 @@ public sealed class FlipSightBot : IAsyncDisposable
     private FlipSightMatchView View(MatchRun run, string? outcome = null, int? result = null)
     {
         long opponent = run.Match.Opponent(Info?.Id ?? 0);
-        double? rating = _bots.GetValueOrDefault(opponent)?.Rating;
+        double? own = Info?.RatingIn(run.Match), rating = _bots.GetValueOrDefault(opponent)?.RatingIn(run.Match);
         string name = NameOf(opponent);
         return new FlipSightMatchView(
             run.Match.Id,
@@ -1478,7 +1477,7 @@ public sealed class FlipSightBot : IAsyncDisposable
             run.Match.IsRated && !_settings.Practice,
             run.Match.TimeLimit,
             run.StartedUtc,
-            [.. run.Games.Select(g => g.View(Info?.Name ?? EngineName, Info?.Rating, name, rating, ServerNow, outcome is not null))],
+            [.. run.Games.Select(g => g.View(Info?.Name ?? EngineName, own, name, rating, ServerNow, outcome is not null))],
             outcome,
             result,
             run.Match.FinishReason);

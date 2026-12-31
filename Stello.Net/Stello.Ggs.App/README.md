@@ -462,7 +462,9 @@ side has 60 seconds for each game (180 in some automatic matches). The discs of 
 
 - **Matches** has the running match with both boards, the clocks, the search line and the evaluation graphs, and this
   session's earlier matches. It works like *Games*. The opponent's evaluations are filled in when the match is over.
-- **Bots** lists the site's bots with rating, state and results against others. Select one and press **Challenge**.
+- **Bots** lists the site's bots with their ratings, state and results against others. The site keeps one rating for
+  matches of 1 minute and one for its automatic matches of 3 minutes; a match shows the one it counts for. The
+  ratings are read again when a match starts. Select a bot and press **Challenge**.
   FlipSight takes three matches in a row against the same bot; then wait 5 minutes.
 - **Results** has the rating graph and all matches, including those the bot played with another program. Double-click one to
   [replay it](#replaying-a-match); right-click it for its page on the site.
