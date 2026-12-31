@@ -130,6 +130,24 @@
                                 <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center" />
                             </DockPanel>
                         </Button>
+                        <Button ToolTip="The login that only chats. It can be connected beside the bot">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource MenuButton}">
+                                    <Setter Property="Command" Value="{Binding ConnectChatCommand}" />
+                                    <Setter Property="Tag" Value="Connect chat" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChatOnline}" Value="True">
+                                            <Setter Property="Command" Value="{Binding DisconnectChatCommand}" />
+                                            <Setter Property="Tag" Value="Disconnect chat" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <DockPanel>
+                                <Path Data="{StaticResource IconConnect}" Style="{StaticResource MenuIcon}" />
+                                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Button>
                         <Button ToolTip="Stello plays on one server at a time">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource MenuButton}">

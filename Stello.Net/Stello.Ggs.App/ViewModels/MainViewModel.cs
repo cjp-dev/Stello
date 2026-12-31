@@ -34,7 +34,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly GgsResultStore _results;
     private readonly GgsReplays _replays;
     private GgsChatStore _chat = new();
-    private string _chatLogin = "";
+    private string _loadedLogin = "";
+
+    // The login that only chats: its connection, and its conversations (null without such a login).
+    private GgsChatClient? _client;
+    private GgsChatStore? _clientChat;
+    private string _loadedChatLogin = "";
     private SavedSettings _saved;
     private GgsSession? _session;
     private (string Login, int HashBits, bool Learn)? _sessionKey;
@@ -46,7 +51,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _saved = SettingsStore.Load();
         Console = new ConsoleViewModel(() => _session?.Bot, Notice);
         Console.Failed += error => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error));
-        Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs);
+        Chat = new ChatViewModel(() => _session?.Bot, () => _chat, () => _saved.Ggs, () => _client, () => _clientChat);
         Tournaments = new TournamentsViewModel(() => _session?.Bot);
         FlipSight = new FlipSightViewModel(_saved.FlipSight, new FlipSightHost(
             AppPaths.DataFolder, AppPaths.ShippedBookFile, SaveSettings, QueueRefresh, action => _dispatcher.BeginInvoke(action), AddLine, LeaveGgsAsync,
@@ -131,6 +136,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [NotifyPropertyChangedFor(nameof(IsOnline))]
     public partial GgsStatus Status { get; set; } = GgsStatus.Disconnected;
 
+    /// <summary>The state of the login that only chats.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectChatCommand), nameof(DisconnectChatCommand))]
+    [NotifyPropertyChangedFor(nameof(IsChatOnline))]
+    public partial GgsStatus ChatStatus { get; set; } = GgsStatus.Disconnected;
+
     [ObservableProperty]
     public partial bool AutoAccept { get; set; }
 
@@ -162,7 +173,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public SavedSettings Saved => _saved;
 
     /// <summary>Connected, or trying to be.</summary>
-    public bool IsOnline => Status is GgsStatus.Connecting or GgsStatus.LoggingIn or GgsStatus.Ready or GgsStatus.WaitingToReconnect;
+    public bool IsOnline => Status != GgsStatus.Disconnected;
+
+    public bool IsChatOnline => ChatStatus != GgsStatus.Disconnected;
 
     [RelayCommand(CanExecute = nameof(CanConnect))]
     private async Task ConnectAsync()
@@ -177,6 +190,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             }
 
             settings = _saved.Ggs.Clone();
+        }
+
+        if (IsChatOnline && GgsSettings.CheckLogins(settings.Login, _client!.Login) is { } same)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, same));
+            return;
         }
 
         if (await FlipSight.MakeWayAsync() is { } busy)
@@ -236,6 +255,63 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (_session is not null)
         {
             await _session.Bot.DisconnectAsync();
+        }
+
+        Refresh();
+    }
+
+    /// <summary>Connects the login that only chats. It stays connected whatever the bot does, also on FlipSight.</summary>
+    [RelayCommand(CanExecute = nameof(CanConnectChat))]
+    private async Task ConnectChatAsync()
+    {
+        if (_saved.Ggs is { ChatLogin.Length: 0 } or { ChatPassword.Length: 0 })
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, "Set the chat login and its password in GGS settings first."));
+            if (!OpenSettings() || _saved.Ggs is { ChatLogin.Length: 0 } or { ChatPassword.Length: 0 })
+            {
+                return;
+            }
+        }
+
+        GgsSettings settings = _saved.Ggs.Clone();
+        // The bot may still be connected with the login it had before the settings were changed.
+        if (GgsSettings.CheckLogins(IsOnline ? _session!.Bot.Login : settings.Login, settings.ChatLogin) is { } same)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, same));
+            return;
+        }
+
+        LoadChatLogin();
+        if (_client is null)
+        {
+            _client = new GgsChatClient(settings, () => new GgsConnection(), _clientChat!);
+            // The lines themselves are the bot's in the console; here only what happened.
+            _client.Traffic += t =>
+            {
+                if (t.Kind is GgsTrafficKind.Note or GgsTrafficKind.Error)
+                {
+                    _dispatcher.BeginInvoke(() => AddLine(t with { Text = $"Chat login: {t.Text}" }));
+                }
+            };
+            _client.StateChanged += QueueRefresh;
+        }
+        else
+        {
+            _client.UpdateSettings(settings);
+        }
+
+        await _client.ConnectAsync();
+        Refresh();
+    }
+
+    private bool CanConnectChat() => !IsChatOnline;
+
+    [RelayCommand(CanExecute = nameof(IsChatOnline))]
+    private async Task DisconnectChatAsync()
+    {
+        if (_client is not null)
+        {
+            await _client.DisconnectAsync();
         }
 
         Refresh();
@@ -314,6 +390,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             // Every login, whichever page is open: new opponents are found and their data fetched.
             _session?.Bot.RefreshPlayers(GgsPlayersRefresh.Start);
         }
+        else if (value == GgsStatus.Disconnected)
+        {
+            // The settings may have another login by now.
+            LoadLogin();
+        }
+    }
+
+    partial void OnChatStatusChanged(GgsStatus value)
+    {
+        if (value == GgsStatus.Disconnected)
+        {
+            LoadChatLogin();
+        }
     }
 
     private void OpenDetails(string login)
@@ -339,12 +428,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         _clock.Stop();
         await FlipSight.DisposeAsync().ConfigureAwait(false);
-        if (_session is { } session)
-        {
-            await session.Bot.DisconnectAsync().ConfigureAwait(false);
-        }
-
+        await Task.WhenAll(_session?.Bot.DisconnectAsync() ?? Task.CompletedTask, _client?.DisconnectAsync() ?? Task.CompletedTask).ConfigureAwait(false);
         await CloseSessionAsync().ConfigureAwait(false);
+        if (_client is { } client)
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private bool OpenSettings()
@@ -367,6 +456,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note, "The login, hash size and learning settings apply from the next Connect."));
         }
 
+        _client?.UpdateSettings(_saved.Ggs);
+        if (IsChatOnline && _client!.Login != _saved.Ggs.ChatLogin)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note, "The new chat login applies from the next Connect chat."));
+        }
+
         LoadLogin();
         return true;
     }
@@ -374,23 +469,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Each login has its own conversations and results; a running session keeps the login it connected with.</summary>
     private void LoadLogin()
     {
+        LoadChatLogin();
         string login = _saved.Ggs.Login;
-        if (login == _chatLogin || Status != GgsStatus.Disconnected)
+        if (login == _loadedLogin || Status != GgsStatus.Disconnected)
         {
             Chat.Update();
             Results.Update();
             return;
         }
 
-        string? problem = null;
-        _chatLogin = login;
-        _chat = login.Length == 0 ? new GgsChatStore() : GgsChatStore.Load(AppPaths.ChatFile(login), out problem);
-        _chat.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
-        if (problem is not null)
-        {
-            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, problem));
-        }
-
+        _loadedLogin = login;
+        _chat = login.Length == 0 ? new GgsChatStore() : LoadChat(login);
         if (_results.Import(AppPaths.GamesList, login) is > 0 and var imported)
         {
             AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note, $"Added {imported} earlier {(imported == 1 ? "match" : "matches")} from games.txt to the results."));
@@ -398,6 +487,34 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         Chat.Update();
         Results.Update();
+    }
+
+    /// <summary>The same for the chat login.</summary>
+    private void LoadChatLogin()
+    {
+        string login = _saved.Ggs.ChatLogin;
+        if (login == _loadedChatLogin || IsChatOnline)
+        {
+            return;
+        }
+
+        _loadedChatLogin = login;
+        _clientChat = login.Length == 0 ? null : LoadChat(login);
+        // It keeps the login it was made with.
+        _ = _client?.DisposeAsync().AsTask();
+        _client = null;
+    }
+
+    private GgsChatStore LoadChat(string login)
+    {
+        GgsChatStore chat = GgsChatStore.Load(AppPaths.ChatFile(login), out string? problem);
+        chat.SaveFailed += error => _dispatcher.BeginInvoke(() => AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, error)));
+        if (problem is not null)
+        {
+            AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Error, problem));
+        }
+
+        return chat;
     }
 
     private void SaveSettings()
@@ -458,6 +575,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         GgsBot? bot = _session?.Bot;
         Status = bot?.Status ?? GgsStatus.Disconnected;
+        ChatStatus = _client?.Status ?? GgsStatus.Disconnected;
         StatusText = Status switch
         {
             GgsStatus.Ready => $"Logged in as {bot!.Login}",

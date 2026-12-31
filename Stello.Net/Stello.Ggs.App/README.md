@@ -28,14 +28,14 @@ The menu at the left opens the pages. The colours are always dark, whatever Wind
 | **Players** | The opponents Stello knows, and challenging them |
 | **Tournaments** | The tournaments on GGS, their tables and games, and joining them. The number is how many take players |
 | **Results** | Earlier matches and the rating graph |
-| **Chat** | Messages. The number is how many you haven't seen |
+| **Chat** | Messages, also with a second login of your own. The number is how many you haven't seen |
 | **Console** | The server traffic. A red dot means an error you haven't seen |
 
 Below them are the four pages of [FlipSight](#flipsight): **Matches**, **Bots**, **Results** and **My bot**.
 
 - **The dots at *GGS* and *FlipSight*** are green when Stello is logged in there, yellow while it connects, and grey otherwise.
-- **Connect GGS** and **Connect FlipSight**, which become **Disconnect …**, and **GGS settings** are at the bottom of the
-  menu. Stello plays on one server at a time: connecting to one disconnects the other. That is refused while the other has a
+- **Connect GGS**, **Connect chat** and **Connect FlipSight**, which become **Disconnect …**, and **GGS settings** are at the
+  bottom of the menu. **Connect chat** is for [the chat login](#the-chat-login). Stello plays on one server at a time: connecting to one disconnects the other. That is refused while the other has a
   game running.
 - **The status bar** shows the latest error or note from the console for 10 seconds; click it to open the console with all
   lines shown.
@@ -339,6 +339,26 @@ number in the menu is the number of messages you haven't seen.
 Messages sent with `tell` in the console are shown here too. Each login has its own conversations, and the latest 1000
 messages of each conversation are kept.
 
+### The chat login
+
+You can write under your own name while Stello plays under the bot's. For this, the app has room for exactly two GGS logins:
+the **bot**, and a **chat login** that only chats.
+
+1. In **GGS settings**, enter the *Chat login* and its password. It must be another login than the bot's. The password is
+   stored encrypted like the bot's. A login that GGS doesn't know is created the first time.
+2. Press **Connect chat**. Either login can be connected without the other. The top of the *Chat* page shows both, with a
+   green dot when connected.
+
+- **One list for both.** Each conversation is marked with the login it belongs to, and *Sent as …* below the box says who you
+  write as. A message sent to the bot is answered as the bot.
+- **New conversations and `.chat`** use the chat login while it is connected, otherwise the bot.
+- **It takes no games.** GGS refuses requests to it (`open 0`), and the app declines one that arrives anyway. It isn't
+  listed on *Players*.
+- **It stays connected** when the bot disconnects or Stello goes to FlipSight, until you press **Disconnect chat** or close
+  the program.
+- **In the console** you see when it connects, disconnects or fails, marked *Chat login*. Its traffic isn't shown or logged,
+  and commands typed there are the bot's.
+
 ## Console
 
 The **Console** page shows everything sent to GGS (`>>`) and received from it (`<<`), and Stello's own notes (`--`) and
@@ -378,10 +398,10 @@ Everything lives in `%AppData%\Stello GGS` (**Data folder** in *Console* opens i
 
 | Path | Content |
 |---|---|
-| `ggs-settings.json` | Settings (the password and the FlipSight token DPAPI-encrypted) |
+| `ggs-settings.json` | Settings (the passwords and the FlipSight token DPAPI-encrypted) |
 | `players.json` | The opponents on the Players page, with your *Verified* marks. If it is damaged, it is renamed to `players.json.bad` and a new list is started |
 | `results.jsonl` | The matches on the Results page, one line per match |
-| `chat-<login>.jsonl` | The conversations on the Chat page, one line per message |
+| `chat-<login>.jsonl` | The conversations on the Chat page, one line per message; a file for each login |
 | `logs\yyyyMMdd-HHmmss.log` | The whole session's traffic (`<<` received, `>>` sent, `--` notes, `!!` errors; the password is masked) |
 | `games\*.ggf` | Every finished game in GGF (GGS's archive format, readable by NBoard and other programs) |
 | `games.txt` | One line per game: date, id, type, players, Black's result, moves |

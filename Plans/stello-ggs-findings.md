@@ -630,8 +630,26 @@ The viewer has one form for a finished game, `ReplayGame`, whatever the source:
 - **Autoplay stops by itself under Wine**, and so does the main window's own clock: Wine's timers stop firing after a while. The
   program itself goes on and answers. This has to be checked on Windows.
 
+## The chat login (2026-12-31)
+
+**Decision by the owner:** the app has exactly two GGS logins, the bot and one that only chats. A list of logins with their own rules
+was planned first and dropped.
+
+- **`GgsChatClient`** is a small client of its own. It has no engine and no game code, so it can't play by mistake. It says
+  `open 0` and `request -`, and declines any request that still arrives. The chat code it shares with the bot is `GgsSentChat`.
+- **The public channel is one conversation, and one login listens at a time.** With both listening, every message would arrive twice.
+  The bot leaves `.chat` while the chat login is connected, and joins again afterwards.
+- **`open 0` doesn't hide a login.** It is still in the list of who is online, so the app leaves the chat login out of *Players*
+  itself.
+- **The logins must differ, also in more than upper and lower case:** each login's conversations are in a file with its name.
+- **Checked with the real app under Wine against the private GGS server:** settings from an older version, both passwords saved
+  encrypted, the chat login alone, both together, messages both ways, a message to nobody, and the bot leaving while the chat
+  login stays.
+
 ## Next
 
+- On Windows, enter a chat login in *GGS settings*, connect both, and write from one to the other. Close and start the program:
+  both connect without typing a password. Then connect FlipSight: the chat login stays connected.
 - On Windows, replay a match from GGS *Results* and one from FlipSight *Results*: the arrow keys, the play button until the
   end, and **Save…**. Then replay another player's rated game from *Players* → **Details…**; that is the first use of
   GGS's archive on the real server.

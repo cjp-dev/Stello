@@ -39,20 +39,25 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
-                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Host" />
                     <TextBox Grid.Column="1" Text="{Binding Host}" />
                     <TextBlock Grid.Row="1" Text="Port" />
                     <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Port}" />
-                    <TextBlock Grid.Row="2" Text="Login (≤ 8 characters)" />
+                    <TextBlock Grid.Row="2" Text="Bot's login (≤ 8 characters)" />
                     <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Login}" MaxLength="8" />
-                    <TextBlock Grid.Row="3" Text="Password" />
+                    <TextBlock Grid.Row="3" Text="Bot's password" />
                     <PasswordBox x:Name="Password" Grid.Row="3" Grid.Column="1" Margin="0,3" />
-                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Remember the password (encrypted for this Windows user)" IsChecked="{Binding RememberPassword}" />
-                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Reconnect when the connection is lost" IsChecked="{Binding AutoReconnect}" />
-                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Take part in the public chat (.chat)" IsChecked="{Binding PublicChat}"
-                              ToolTip="Listen to and write in GGS's public channel. Private messages arrive either way." />
+                    <TextBlock Grid.Row="4" Text="Chat login (optional)" />
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ChatLogin}" MaxLength="8"
+                             ToolTip="A login of your own for chatting while the bot plays. It takes no games. Leave it empty if you don't want one." />
+                    <TextBlock Grid.Row="5" Text="Chat password" />
+                    <PasswordBox x:Name="ChatPassword" Grid.Row="5" Grid.Column="1" Margin="0,3" />
+                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Remember the passwords (encrypted for this Windows user)" IsChecked="{Binding RememberPassword}" />
+                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Reconnect when the connection is lost" IsChecked="{Binding AutoReconnect}" />
+                    <CheckBox Grid.Row="8" Grid.Column="1" Content="Take part in the public chat (.chat)" IsChecked="{Binding PublicChat}"
+                              ToolTip="Listen to and write in GGS's public channel, with the chat login while it is connected. Private messages arrive either way." />
                 </Grid>
             </GroupBox>
 

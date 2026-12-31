@@ -19,6 +19,13 @@ public sealed class GgsSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public string Password { get; set; } = "";
 
+    /// <summary>The second login, which only chats (<see cref="GgsChatClient"/>); empty without one.</summary>
+    public string ChatLogin { get; set; } = "";
+
+    /// <summary>Stored in the same way as <see cref="Password"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ChatPassword { get; set; } = "";
+
     /// <summary>Threads for a search (each game of a synchro match gets half).</summary>
     public int Threads { get; set; } = Math.Max(1, Environment.ProcessorCount);
 
@@ -125,6 +132,20 @@ public sealed class GgsSettings
     public string SeekClock { get; set; } = "05:00//02:00";
 
     public GgsSettings Clone() => (GgsSettings)MemberwiseClone();
+
+    /// <summary>Null if the bot and the chat login can be used together (either may be empty), otherwise the reason.</summary>
+    public static string? CheckLogins(string login, string chatLogin)
+    {
+        if (new[] { login, chatLogin }.Any(l => l.Length > MaxLoginLength || l.Any(char.IsWhiteSpace)))
+        {
+            return $"A login has at most {MaxLoginLength} characters and no spaces.";
+        }
+
+        // Each login's conversations are in a file with its name, and Windows ignores case there.
+        return login.Length > 0 && string.Equals(GgsChatStore.FileName(login), GgsChatStore.FileName(chatLogin), StringComparison.OrdinalIgnoreCase)
+            ? "The chat login must be another login than the bot's."
+            : null;
+    }
 }
 
 /// <summary>Decides which match requests the bot accepts.</summary>

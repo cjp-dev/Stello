@@ -73,6 +73,7 @@ public sealed partial class PlayersViewModel(Func<GgsBot?> bot, GgsPlayerStore s
 {
     private int _version = -1;
     private GgsBot? _shown;
+    private string _hidden = "";
     private List<PlayerRow> _all = [];
 
     public ObservableCollection<PlayerRow> Rows { get; } = [];
@@ -152,14 +153,17 @@ public sealed partial class PlayersViewModel(Func<GgsBot?> bot, GgsPlayerStore s
         bool refreshing = current?.IsRefreshingPlayers ?? false;
         ShowSummary();
         int version = current?.PlayersVersion ?? store.Version;
-        if (refreshing || (version == _version && current == _shown))
+        if (refreshing || (version == _version && current == _shown && settings().ChatLogin == _hidden))
         {
             return;
         }
 
         _version = version;
         _shown = current;
-        IReadOnlyList<GgsPlayerInfo> players = current?.Players ?? [.. store.Players.Where(p => p.Login != settings().Login).Select(p => p.ToInfo())];
+        _hidden = settings().ChatLogin;
+        // The chat login takes no games, so it is no opponent.
+        IReadOnlyList<GgsPlayerInfo> players =
+            [.. (current?.Players ?? store.Players.Where(p => p.Login != settings().Login).Select(p => p.ToInfo())).Where(p => p.Login != _hidden || p.Login == current?.Login)];
         GgsPlayerInfo? me = players.FirstOrDefault(p => p.Login == current?.Login);
         // Trying the formulas takes a moment; keep it off the UI thread.
         string[] accepts = await Task.Run(() => players.Select(p => GgsAcceptance.Summarize(p, me)).ToArray());
