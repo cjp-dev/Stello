@@ -91,7 +91,10 @@ internal static class EngineProtocol
     }
 
     /// <summary>What "move now" plays when the worker is stopped: the best move reported so far.</summary>
-    public static SearchResult MoveNowResult(Board board, Player player, SearchInfo? last, TimeSpan elapsed)
+    /// <param name="shown">
+    /// The score of <paramref name="last"/> as <see cref="SteadyScore"/> gives it: the search may have been in the middle of a proof.
+    /// </param>
+    public static SearchResult MoveNowResult(Board board, Player player, SearchInfo? last, (int Score, ScoreKind Kind) shown, TimeSpan elapsed)
     {
         ulong legal = board.LegalMoves(player);
         Square? candidate = last?.BestMove ?? last?.CurrentMove;
@@ -100,8 +103,8 @@ internal static class EngineProtocol
             : (legal != 0 ? new Square(BitOperations.TrailingZeroCount(legal)) : null);
         return new SearchResult(
             square is { } chosen ? new Move(chosen) : Move.Pass,
-            last?.Score ?? 0,
-            last?.Kind ?? ScoreKind.None,
+            shown.Kind == ScoreKind.WinLossDraw ? Math.Sign(shown.Score) : shown.Score,
+            shown.Kind,
             last?.Depth ?? 0,
             last?.Nodes ?? 0,
             last?.Evaluations ?? 0,

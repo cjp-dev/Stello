@@ -99,6 +99,8 @@ public sealed class WebEngineHost : IEngineHost
         long searchId = Interlocked.Increment(ref _searchId);
         Volatile.Write(ref _activeSearchId, searchId);
         SearchInfo? last = null;
+        var steady = new SteadyScore();
+        (int Score, ScoreKind Kind) shown = default;
         var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using CancellationTokenRegistration cancelled = cancellationToken.Register(() => stopped.TrySetResult(false));
         using CancellationTokenRegistration movedNow = moveNowToken.Register(() => stopped.TrySetResult(true));
@@ -110,6 +112,7 @@ public sealed class WebEngineHost : IEngineHost
                 return;
             }
             last = info;
+            shown = steady.Update(info.Score, info.Kind);
             progress?.Report(info);
         };
         Task<string> search = client.InvokeAsync<string>("call", "search", EngineProtocol.WriteRequest(board, player, limits), searchId).AsTask();
@@ -174,7 +177,7 @@ public sealed class WebEngineHost : IEngineHost
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            return EngineProtocol.MoveNowResult(board, player, last, clock.Elapsed);
+            return EngineProtocol.MoveNowResult(board, player, last, shown, clock.Elapsed);
         }
         finally
         {

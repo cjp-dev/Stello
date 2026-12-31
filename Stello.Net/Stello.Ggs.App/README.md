@@ -521,8 +521,10 @@ While Stello thinks, the line under the board looks like this:
   Then the move, the value and the depth stay as they are, while the nodes and the time go on.
 - **`selective to the end, 24 empties`**: a search to the end has finished, but it also dropped unlikely lines, so the
   value is an estimate.
-- **`win/loss/draw`** and **`exact`**: proven. The first says only who wins (shown as +2 or -2), the second is the final
-  result with best play.
+- **`win proven`**, **`loss proven`** and **`draw proven`**: Stello has searched every line that matters and knows who wins.
+  For a win or loss it doesn't know yet by how much, so the value is still the estimate (at least +2 for a win and at most
+  -2 for a loss). The same words are after Stello's evaluation at the board. GGS and FlipSight get the value only.
+- **`exact`**: the final result with best play. The value can change a little when the estimate becomes exact.
 - **`Mn/s`**: million positions per second, for the whole search.
 
 `Played:` shows the same for the move Stello has just played, and `Book:` a move from the opening book.

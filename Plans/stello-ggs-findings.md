@@ -660,8 +660,29 @@ was planned first and dropped.
   otherwise only with *Bots* open or automatic challenges on, so after some hours an opponent's rating could be old.
 - The local server keeps both ratings too: `clock=180` gives matches that count for the second.
 
+## Steady scores while the winner is proven (2026-12-31)
+
+- **The endgame search first proves who wins** and only then by how much. After the first step the engine gives only a sign, which the
+  app showed and sent as +2 or -2. In 136 matches on FlipSight the score jumped by more than 4 discs 120 times on entering this
+  step, at most by 54.
+- **The estimate was there all along.** Before the proof the engine searches selectively to the end, and reports the result.
+  `SteadyScore` (in `Stello.Engine`) keeps it. No change in the C++ engine, the time use or the moves.
+- **Reports during a proof are not proofs.** They are about the best move so far: a loss, a draw or an exact value can still be
+  replaced by a better move. Only a win is certain at once. The app used to show these for a moment as `-2` or `exact`.
+- **Checked with positions from those matches** (8 threads; before: the score of Stello's move before):
+
+  | Clock left for the search | Positions | Mean jump, old | Mean jump, new | Largest, old | Largest, new |
+  |---|---|---|---|---|---|
+  | 38 s | 6 | 20.4 | 1.6 | 54 | 7 |
+  | 12 s | 18 | 14.6 | 0.7 | 26 | 2.5 |
+
+  With 38 s all six ended with the winner proven, and the score shown was each time the same as the one Stello reported
+  after this phase in the match. With 12 s only two got that far; the others stopped at the estimate.
+- **The ordinary app and the website** use the same class: `+14.0 discs, win proven` instead of `Win`.
+
 ## Next
 
+- On Windows: watch a FlipSight match pass the phase where the winner is proven, on the board, in the graph and on the site.
 - On Windows, FlipSight: during a match of 3 minutes, compare both ratings with the site.
 - On Windows, enter a chat login in *GGS settings*, connect both, and write from one to the other. Close and start the program:
   both connect without typing a password. Then connect FlipSight: the chat login stays connected.

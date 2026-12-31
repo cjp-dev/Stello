@@ -45,8 +45,8 @@ The soft limit is two thirds of the hard limit in every timed mode (below). For 
 |---|---|---|
 | `None` | No search: a pass or a single legal move | (nothing) |
 | `Heuristic` | 1/100 disc from the midgame search; beyond ±32 600 the game is won or lost | In discs with one decimal, "+1.2 discs", or "Win"/"Loss"; depth "8 plies" |
-| `WinLossDraw` | Only the sign is known | "Win", "Loss" or "Draw"; depth "to the end (20 empty)" |
-| `Exact` | The final disc difference with perfect play | "+12 discs" |
+| `WinLossDraw` | Only the sign is known | The estimate from the search before it, "+14.0 discs, win proven" ([`SteadyScore`](../Stello.Net/Stello.Engine/SteadyScore.cs)), or "Win"/"Loss" without one; depth "to the end (20 empty)" |
+| `Exact` | The final disc difference with perfect play | "+12 discs", or "0 discs, draw proven" |
 | `Book` | The move comes from the opening book | Score "Book"; depth empty |
 
 ## Algorithm

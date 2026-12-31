@@ -11,7 +11,10 @@ public sealed record GgsThinkRequest(Board Board, Player ToMove, TimeSpan TimeLe
 /// <param name="Opponent">The side to move in <paramref name="Board"/>.</param>
 public sealed record GgsPonderRequest(Board Board, Player Opponent, int Threads);
 
-/// <summary>The engine's move with its evaluation in discs, from the mover's view.</summary>
+/// <summary>
+/// The engine's move with its evaluation in discs, from the mover's view. With <see cref="ScoreKind.WinLossDraw"/> it is an
+/// estimate, and its sign says whether the win or the loss is proven.
+/// </summary>
 public sealed record GgsThinkResult(Move Move, double EvalDiscs, ScoreKind Kind, int Depth, long Nodes, TimeSpan Elapsed);
 
 /// <summary>Plays the moves of one game at a time; the bot uses one per game of a synchro match. Faked in tests.</summary>
@@ -85,7 +88,7 @@ public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEng
         }
 
         static GgsPonderStatus Status(PonderInfo info) => new(
-            info.Expected is { } square ? new Move(square) : null, GgsScore.ToDiscs(info.Score, info.Kind), info.Kind, info.Depth, info.Nodes, info.Elapsed, info.Empties);
+            info.Expected is { } square ? new Move(square) : null, GgsScore.ToDiscs(info.Steady.Score, info.Steady.Kind), info.Steady.Kind, info.Depth, info.Nodes, info.Elapsed, info.Empties);
     }
 
     private GgsThinkResult Search(GgsThinkRequest request, IProgress<GgsSearchStatus>? progress, CancellationToken cancellationToken, CancellationToken moveNowToken)
@@ -97,13 +100,20 @@ public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEng
 
         int empties = request.Board.EmptyCount;
         bool toEnd = false;
+        var steady = new SteadyScore();
         // Both callbacks come from the searching thread, in order.
         _engine.IterationDone = progress is null ? null : (depth, _) => toEnd = depth >= empties - LastMidgameDistance;
-        SyncProgress<SearchInfo>? engineProgress = progress is null ? null : new(info => progress.Report(new GgsSearchStatus(
-            true, info.BestMove is { } best ? new Move(best) : null, GgsScore.ToDiscs(info.Score, info.Kind), info.Kind,
-            info.Depth, info.Nodes, info.Elapsed, empties, toEnd)));
+        // The result needs the estimate from the reports, also when nobody else reads them.
+        var engineProgress = new SyncProgress<SearchInfo>(info =>
+        {
+            (int score, ScoreKind kind) = steady.Update(info.Score, info.Kind);
+            progress?.Report(new GgsSearchStatus(
+                true, info.BestMove is { } best ? new Move(best) : null, GgsScore.ToDiscs(score, kind), kind,
+                info.Depth, info.Nodes, info.Elapsed, empties, toEnd));
+        });
         SearchResult result = _engine.Search(request.Board, request.ToMove, limits, engineProgress, cancellationToken, moveNowToken);
-        return new GgsThinkResult(result.Move, GgsScore.ToDiscs(result.Score, result.Kind), result.Kind, result.Depth, result.Nodes, result.Elapsed);
+        (int last, ScoreKind lastKind) = steady.Finish(result.Score, result.Kind);
+        return new GgsThinkResult(result.Move, GgsScore.ToDiscs(last, lastKind), lastKind, result.Depth, result.Nodes, result.Elapsed);
     }
 
     public void Dispose()
@@ -111,7 +121,7 @@ public sealed class StelloGgsEngine(int hashBits, GgsBookHolder books) : IGgsEng
     }
 }
 
-/// <summary>Converts engine scores to discs for GGS's move evals.</summary>
+/// <summary>Converts scores, from the engine or a <see cref="SteadyScore"/>, to discs for GGS's move evals.</summary>
 public static class GgsScore
 {
     // SearchEngine.WinScore: a finished game in the midgame search scores this plus the disc difference.
@@ -121,10 +131,9 @@ public static class GgsScore
     {
         ScoreKind.None => 0,
         ScoreKind.Exact => score,
-        ScoreKind.WinLossDraw => Math.Sign(score) * 2,
         _ when score > WinScore => score - WinScore,
         _ when score < -WinScore => score + WinScore,
-        // Heuristic and book values are in 1/100 disc.
+        // Heuristic and book values are in 1/100 disc, and so is the estimate of a proven win or loss.
         _ => Math.Round(score / 100.0, 2),
     };
 }

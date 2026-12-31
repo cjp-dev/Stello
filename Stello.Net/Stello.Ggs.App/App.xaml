@@ -18,7 +18,7 @@
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Clock}" FontFamily="Consolas" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Eval}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,12,0"
-                                   ToolTip="The latest evaluation this player sent, from the player's own side. Many players send none." />
+                                   ToolTip="The latest evaluation this player sent, from the player's own side. Many players send none. For Stello also what its search has proven." />
                         <Ellipse x:Name="Disc" Width="16" Height="16" Stroke="{StaticResource Muted}" StrokeThickness="1" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Rating, Mode=OneWay}" Foreground="{StaticResource Muted}" /></TextBlock>
                     </DockPanel>
