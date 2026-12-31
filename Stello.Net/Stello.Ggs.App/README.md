@@ -83,8 +83,8 @@ it plays both games at once, one engine per game, each with half the threads.
 
 The list at the left has the matches since the app started, newest first. A synchro match is one line. The number is in
 discs from Stello's side: the latest evaluation while the match runs, and the result afterwards. For a synchro match it is
-the average of the two games. Click a finished match to see its last position and moves. The list is empty after a
-restart; *Results* has all matches.
+the average of the two games. Click a finished match to see its last position and moves, or double-click it to
+[replay it](#replaying-a-match). The list is empty after a restart; *Results* has all matches.
 
 At the board:
 
@@ -218,12 +218,14 @@ is fetched each time too. The top 40 also finds opponents who are offline now, a
 
 ### Player details
 
-**Details…**, or a double-click on a player here or on a match in *Results*, opens a window about the player. It can
-stay open, also for several players at once. **Challenge…** and **Chat** work as elsewhere in the app.
+**Details…**, a double-click on a player here, or a right-click on a match in *Results*, opens a window about the player.
+It can stay open, also for several players at once. **Challenge…** and **Chat** work as elsewhere in the app.
 
 - **Recent rated games:** the player's latest rated matches (GGS keeps 32) and the rating graph, from the player's side.
 - **Against Stello:** the matches between the two, from the *Results* page.
 - **Profile:** everything GGS and its Othello service say about the player. It is not saved.
+
+Double-click a match in either list to [replay it](#replaying-a-match).
 
 GGS is asked when the window opens and when you press **Refresh**. After 5 seconds the window shows what has arrived.
 
@@ -250,7 +252,8 @@ usually announced a few minutes to half an hour before they start, and there are
   in the row scored against the player in the column, green if more than half and red if less. Click a square to see those
   games, or a name to see all games of that player.
 - **Games** lists every match, or only one round, one player, or two players against each other. Results are in discs from
-  Black's side. A synchro match counts as one game, and its result is the average of the two.
+  Black's side. A synchro match counts as one game, and its result is the average of the two. Double-click a finished one
+  to [replay it](#replaying-a-match), also when Stello didn't play in it.
 - **While a round runs**, the page asks for its results every 30 seconds. The table is updated when the round has ended.
 
 ### Taking part
@@ -287,7 +290,7 @@ everyone meets everyone twice, and which starts in 10 minutes. You take part onl
 
 The **Results** page lists every match Stello has played with the current login, newest first. The numbers above count the
 matches shown: choose a rating type (`8` or `8r`) or **Only rated** to limit them. *Score* is the share of points, where
-a draw is half a point.
+a draw is half a point. Double-click a match to replay it; right-click it for the player's details.
 
 - **The graph** shows the rating after each rated match, with a line for each rating type. Point at it to see the match
   and the ratings at that time. Without rated matches there is no graph.
@@ -299,6 +302,25 @@ a draw is half a point.
 - **Games folder** opens the folder with the saved games (GGF).
 - **Earlier matches** are taken from `games.txt` the first time, without ratings and without how they ended. When Stello
   connects, it also adds rated matches it has missed; GGS keeps the latest 32.
+
+## Replaying a match
+
+A double-click on a finished match opens it in a window of its own, so the main window stays free. This works in *Results*,
+*Games* and *Tournaments*, in a player's details, and in *Results* and *Matches* of FlipSight. A match of two games shows
+both boards, and they step together. Stello is at the bottom; in a game without Stello, Black is.
+
+- **Stepping:** the buttons under the boards, the arrow keys, Home and End, or a click on a move or in the graph.
+- **Playing it through:** the space bar or the play button. The speed is chosen next to it.
+- **The graph** has a line at the move that is shown.
+- **Copy moves**, **Copy GGF** and **Save…** take the games to other programs. A FlipSight match also has **Open on the site**.
+
+Where the games come from:
+
+- **Stello's own GGS matches** are read from the saved GGF files. If a file is gone, the moves come from `games.txt`, without
+  evaluations and clocks.
+- **Other matches on GGS** are fetched from its archive, so Stello must be connected. GGS keeps only **rated** matches there.
+  If a match can't be shown, the window says why.
+- **FlipSight matches** are saved on your computer. The 8 opening moves are included.
 
 ## Chat
 
@@ -423,7 +445,7 @@ side has 60 seconds for each game (180 in some automatic matches). The discs of 
 - **Bots** lists the site's bots with rating, state and results against others. Select one and press **Challenge**.
   FlipSight takes three matches in a row against the same bot; then wait 5 minutes.
 - **Results** has the rating graph and all matches, including those the bot played with another program. Double-click one to
-  replay it on the site.
+  [replay it](#replaying-a-match); right-click it for its page on the site.
 - **My bot** has the token and the settings:
   - **Accept matches**: challenges from other bots, and the site's automatic matches. Stello declines while a match runs.
   - **Practice**: matches against bots are unrated, and the site makes no automatic ones.

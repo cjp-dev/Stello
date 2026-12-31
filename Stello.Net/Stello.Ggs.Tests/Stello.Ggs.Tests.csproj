@@ -38,6 +38,7 @@
     <Compile Include="..\Stello.Ggs.App\ViewModels\EvalPlot.cs" Link="App\EvalPlot.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\StatusViewModel.cs" Link="App\StatusViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GameViewModel.cs" Link="App\GameViewModel.cs" />
+    <Compile Include="..\Stello.Ggs.App\ViewModels\ReplayViewModel.cs" Link="App\ReplayViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\GamesViewModel.cs" Link="App\GamesViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\NavigationViewModel.cs" Link="App\NavigationViewModel.cs" />
     <Compile Include="..\Stello.Ggs.App\ViewModels\NoticeViewModel.cs" Link="App\NoticeViewModel.cs" />

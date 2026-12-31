@@ -619,8 +619,22 @@ The viewer has one form for a finished game, `ReplayGame`, whatever the source:
 - **Checked:** every game in the captured sessions is read back unchanged. Both games of 29 public FlipSight matches of Stello's give the
   site's own disc counts and results. The archive's answer comes from a rated tournament match on the private server.
 
+## Game viewer: the window (2026-12-31)
+
+- **One window for all sources.** `ReplayViewModel` has no WPF in it and is tested directly. The window uses the board, the player
+  rows and the graph of *Games*.
+- **A double-click now replays.** Until now it opened the opponent's details in GGS *Results* and the site's page in FlipSight
+  *Results*. Both are in the right-click menu.
+- **Checked in screenshots under Wine:** a GGS match, a FlipSight match, three window sizes, a match that can't be fetched because
+  Stello isn't connected, the menu, copying, and stepping with the keys.
+- **Autoplay stops by itself under Wine**, and so does the main window's own clock: Wine's timers stop firing after a while. The
+  program itself goes on and answers. This has to be checked on Windows.
+
 ## Next
 
+- On Windows, replay a match from GGS *Results* and one from FlipSight *Results*: the arrow keys, the play button until the
+  end, and **Save…**. Then replay another player's rated game from *Players* → **Details…**; that is the first use of
+  GGS's archive on the real server.
 - If a FlipSight match is ever lost within a second of its start again, look at that session's log first.
 - On Windows, FlipSight: paste the token on *My bot*, connect with *Practice* on, and challenge a bot. Then switch *Practice*
   off and let one automatic match run. Before that, set simultaneous games to 1 under *Manage* on the site (it is 2).

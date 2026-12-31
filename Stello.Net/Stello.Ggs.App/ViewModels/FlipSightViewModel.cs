@@ -51,12 +51,33 @@ public sealed partial class FlipSightViewModel : ObservableObject, IAsyncDisposa
         Matches = new FlipSightMatchesViewModel(() => Bot);
         Bots = new FlipSightBotsViewModel(() => Bot, Fail);
         Results = new FlipSightResultsViewModel(_results, () => Bot);
+        Results.ShowReplay = Replay;
+        Matches.ShowReplay = row => ReplayRow((FlipSightMatchRow)row);
         if (problem is not null)
         {
             Fail(problem);
         }
 
         Update();
+    }
+
+    /// <summary>Opens the window that replays a match.</summary>
+    public Action<ReplayViewModel>? ShowReplay { get; set; }
+
+    private void Replay(FlipSightRecord match) =>
+        ShowReplay?.Invoke(ReplayViewModel.FlipSight(match, Bot?.Info?.Name ?? FlipSightBot.EngineName));
+
+    /// <summary>A match of this session: the site's record of it has the clocks too.</summary>
+    private void ReplayRow(FlipSightMatchRow row)
+    {
+        if (row.RecordIn(_results.Results()) is { } match)
+        {
+            Replay(match);
+        }
+        else
+        {
+            Fail("FlipSight has not sent the record of this match yet. Try again in a moment.");
+        }
     }
 
     public FlipSightBot? Bot => _session?.Bot;

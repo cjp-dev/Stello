@@ -32,7 +32,7 @@
                             Visibility="{Binding HasRatings, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                         <views:RatingChart Series="{Binding Ratings, Mode=OneWay}" Height="180" />
                     </Border>
-                    <DataGrid ItemsSource="{Binding Recent}">
+                    <DataGrid ItemsSource="{Binding Recent}" MouseDoubleClick="OnDoubleClick" ToolTip="Double-click a match to replay it">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Ended" Binding="{Binding TimeText, Mode=OneWay}" SortMemberPath="Time" />
                             <DataGridTextColumn Header="Opponent" Binding="{Binding OpponentText, Mode=OneWay}" SortMemberPath="Opponent" Width="*" />
@@ -47,7 +47,7 @@
             <TabItem Header="Against Stello" Padding="10,3">
                 <DockPanel Margin="4">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AgainstText, Mode=OneWay}" Margin="0,0,0,4" />
-                    <DataGrid ItemsSource="{Binding AgainstStello}">
+                    <DataGrid ItemsSource="{Binding AgainstStello}" MouseDoubleClick="OnDoubleClick" ToolTip="Double-click a match to replay it">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Ended" Binding="{Binding TimeText, Mode=OneWay}" SortMemberPath="Time" />
                             <DataGridTextColumn Header="Type" Binding="{Binding Type, Mode=OneWay}" />

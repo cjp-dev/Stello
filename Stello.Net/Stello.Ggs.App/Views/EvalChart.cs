@@ -11,7 +11,23 @@ public sealed class EvalChart : FrameworkElement
     public static readonly DependencyProperty HistoryProperty = DependencyProperty.Register(
         nameof(History), typeof(EvalHistory), typeof(EvalChart), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty MarkedProperty = DependencyProperty.Register(
+        nameof(Marked), typeof(int), typeof(EvalChart), new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+
     private double? _pointer;
+
+    /// <summary>A move was clicked: its number.</summary>
+    public event Action<int>? MoveClicked;
+
+    /// <summary>The number of the move with a line through it; 0 for none.</summary>
+    public int Marked
+    {
+        get => (int)GetValue(MarkedProperty);
+        set => SetValue(MarkedProperty, value);
+    }
+
+    /// <summary>What the graph says without evaluations.</summary>
+    public string EmptyText { get; set; } = "No evaluations yet";
 
     public EvalHistory? History
     {
@@ -31,6 +47,17 @@ public sealed class EvalChart : FrameworkElement
         base.OnMouseLeave(e);
         _pointer = null;
         InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        if (MoveClicked is not null && History is { } history
+            && new EvalPlot(history, ActualWidth, ActualHeight).Nearest(e.GetPosition(this).X) is { } move)
+        {
+            MoveClicked(move.Number);
+            e.Handled = true;
+        }
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -66,6 +93,12 @@ public sealed class EvalChart : FrameworkElement
         dc.DrawLine(ChartKit.Grid, new Point(EvalPlot.Left, baseline), new Point(right, baseline));
         DrawLegend(dc, plot, history);
 
+        if (Marked > 0)
+        {
+            double x = Math.Round(plot.X(Marked)) + 0.5;
+            dc.DrawLine(ChartKit.Mark, new Point(x, EvalPlot.Top), new Point(x, plot.StripBottom));
+        }
+
         EvalMove? pointed = _pointer is double pointer ? plot.Nearest(pointer) : null;
         if (pointed is not null)
         {
@@ -95,7 +128,7 @@ public sealed class EvalChart : FrameworkElement
 
         if (plot.Stello.Count + plot.Opponent.Count == 0)
         {
-            FormattedText none = ChartKit.Text(this, "No evaluations yet", ChartKit.Muted);
+            FormattedText none = ChartKit.Text(this, EmptyText, ChartKit.Muted);
             dc.DrawText(none, new Point(EvalPlot.Left + ((plot.PlotWidth - none.Width) / 2), plot.Y(0) - none.Height - 3));
         }
 

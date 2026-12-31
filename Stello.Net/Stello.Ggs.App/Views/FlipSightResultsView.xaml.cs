@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Stello.Ggs.App.ViewModels;
@@ -11,4 +12,10 @@ public partial class FlipSightResultsView : UserControl
 
     private void OnDoubleClick(object sender, MouseButtonEventArgs e) =>
         (DataContext as FlipSightResultsViewModel)?.ReplayCommand.Execute(RowClick.Item<FlipSightResultRow>(e));
+
+    private void OnReplay(object sender, RoutedEventArgs e) =>
+        (DataContext as FlipSightResultsViewModel)?.ReplayCommand.Execute((sender as FrameworkElement)?.DataContext as FlipSightResultRow);
+
+    private void OnSite(object sender, RoutedEventArgs e) =>
+        (DataContext as FlipSightResultsViewModel)?.OpenSiteCommand.Execute((sender as FrameworkElement)?.DataContext as FlipSightResultRow);
 }

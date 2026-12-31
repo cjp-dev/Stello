@@ -216,6 +216,18 @@ public sealed partial class TournamentsViewModel(Func<GgsBot?> bot, TimeProvider
     /// <summary>Opens the window about a player.</summary>
     public Action<string>? ShowDetails { get; set; }
 
+    /// <summary>Opens the window that replays a match.</summary>
+    public Action<GgsTournament, GgsPairing>? ShowReplay { get; set; }
+
+    [RelayCommand]
+    private void Replay(TournamentGameRow? row)
+    {
+        if (row is { Pairing.State: GgsPairingState.Finished } && Tournament is { } tournament)
+        {
+            ShowReplay?.Invoke(tournament, row.Pairing);
+        }
+    }
+
     /// <summary>The bot's state changed.</summary>
     public void Update()
     {

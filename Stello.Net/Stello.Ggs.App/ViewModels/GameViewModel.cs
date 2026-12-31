@@ -203,7 +203,7 @@ public sealed partial class GameViewModel : ObservableObject
         _ => s.Depth > 0 ? $"depth {s.Depth}" : "",
     };
 
-    private static string FormatClock(TimeSpan left)
+    internal static string FormatClock(TimeSpan left)
     {
         string sign = left < TimeSpan.Zero ? "-" : "";
         left = left.Duration();

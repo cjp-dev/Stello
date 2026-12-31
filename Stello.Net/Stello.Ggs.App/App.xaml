@@ -1,6 +1,8 @@
 <Application x:Class="Stello.Ggs.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:engine="clr-namespace:Stello.Engine;assembly=Stello.Engine"
+             xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels"
              xmlns:views="clr-namespace:Stello.Ggs.App.Views"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
@@ -10,6 +12,30 @@
                 <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml" />
                 <ResourceDictionary Source="Themes/Dark.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- A player at the board: disc, name and rating, clock and latest evaluation. -->
+            <DataTemplate x:Key="PlayerRow" DataType="vm:PlayerLine">
+                <Border x:Name="Frame" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Clock}" FontFamily="Consolas" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Eval}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,12,0"
+                                   ToolTip="The latest evaluation this player sent, from the player's own side. Many players send none." />
+                        <Ellipse x:Name="Disc" Width="16" Height="16" Stroke="{StaticResource Muted}" StrokeThickness="1" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Rating, Mode=OneWay}" Foreground="{StaticResource Muted}" /></TextBlock>
+                    </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Color}" Value="{x:Static engine:Player.Black}">
+                        <Setter TargetName="Disc" Property="Fill" Value="{StaticResource BlackDisc}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Color}" Value="{x:Static engine:Player.White}">
+                        <Setter TargetName="Disc" Property="Fill" Value="{StaticResource WhiteDisc}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsToMove}" Value="True">
+                        <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}" />
+                        <Setter TargetName="Frame" Property="Background" Value="#262F42" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <views:EnumMatch x:Key="EnumMatch" />
             <views:Not x:Key="Not" />

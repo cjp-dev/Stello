@@ -12,6 +12,11 @@ public sealed class FlipSightMatchRow(FlipSightMatchView match, string stello) :
 
     public DateTime Started { get; } = match.StartedUtc;
 
+    /// <summary>The site numbers games against people differently in its records, so those are found by the opponent and the time.</summary>
+    internal FlipSightRecord? RecordIn(IReadOnlyList<FlipSightRecord> records) => match.IsHuman
+        ? records.Where(r => r.IsHuman && r.Opponent == Opponent && r.Time >= Started).MinBy(r => r.Time)
+        : records.FirstOrDefault(r => !r.IsHuman && r.Id == Id);
+
     internal void Update(FlipSightMatchView view)
     {
         // The name of a new bot arrives a moment later.

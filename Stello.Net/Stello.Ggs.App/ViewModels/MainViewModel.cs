@@ -32,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly List<PlayerDetailsViewModel> _details = [];
     private readonly GgsPlayerStore _players;
     private readonly GgsResultStore _results;
+    private readonly GgsReplays _replays;
     private GgsChatStore _chat = new();
     private string _chatLogin = "";
     private SavedSettings _saved;
@@ -66,6 +67,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Players.ShowDetails = OpenDetails;
         Results.ShowDetails = OpenDetails;
         Tournaments.ShowDetails = OpenDetails;
+        _replays = new GgsReplays(new GgsArchive(AppPaths.DataFolder), _results, () => _session?.Bot, () => _session?.Bot.Login ?? _saved.Ggs.Login);
+        Results.ShowReplay = OpenReplay;
+        Tournaments.ShowReplay = (tournament, pairing) => ShowReplay?.Invoke(
+            ReplayViewModel.Tournament(tournament, pairing, () => _replays.LoadAsync(tournament, pairing), _session?.Bot.Login ?? _saved.Ggs.Login));
+        Games.ShowReplay = row => ShowReplay?.Invoke(ReplayViewModel.Ggs((MatchRow)row));
+        FlipSight.ShowReplay = replay => ShowReplay?.Invoke(replay);
         _clock = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => TickClocks(), dispatcher);
         _clock.Start();
         AddLine(new GgsTraffic(DateTime.UtcNow, GgsTrafficKind.Note,
@@ -148,6 +155,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Asks the view to show the window about a player, or to bring it to the front if it is open.</summary>
     public Action<PlayerDetailsViewModel>? ShowDetails { get; set; }
+
+    /// <summary>Asks the view to show the window that replays a match, or to bring it to the front if it is open.</summary>
+    public Action<ReplayViewModel>? ShowReplay { get; set; }
 
     public SavedSettings Saved => _saved;
 
@@ -312,11 +322,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (details is null)
         {
             details = new PlayerDetailsViewModel(login, () => _session?.Bot, Players, () => _results.Results(_session?.Bot.Login ?? _saved.Ggs.Login), Chat.Open);
+            details.ShowReplay = OpenReplay;
             _details.Add(details);
         }
 
         ShowDetails?.Invoke(details);
     }
+
+    private void OpenReplay(GgsMatchResult match) => ShowReplay?.Invoke(ReplayViewModel.Ggs(match, _replays.LoadAsync));
 
     /// <summary>The window about a player was closed.</summary>
     public void CloseDetails(PlayerDetailsViewModel details) => _details.Remove(details);

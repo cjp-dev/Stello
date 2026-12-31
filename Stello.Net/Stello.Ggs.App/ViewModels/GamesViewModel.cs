@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Stello.Ggs.App.ViewModels;
 
@@ -67,7 +68,15 @@ public abstract partial class MatchRowBase(string stello, string opponent, strin
 public sealed partial class MatchRow(GgsMatchMessage match, string login, DateTime started) : MatchRowBase(
     login, match.Opponent(login).Name, match.Type.ToString(), $"{match.Type} · {(match.Rated ? "rated" : "unrated")} · {match.Id}", started)
 {
+    public string Login { get; } = login;
+
     public GgsMatchMessage Match { get; } = match;
+
+    /// <summary>The match as the results have it; null before its end, and when it was adjourned.</summary>
+    public GgsMatchResult? Result { get; private set; }
+
+    /// <summary>The games that have ended, to replay them.</summary>
+    public IReadOnlyList<GgsGameRecord> Records { get; private set; } = [];
 
     internal void Update(IReadOnlyList<GgsGameView> views)
     {
@@ -84,11 +93,14 @@ public sealed partial class MatchRow(GgsMatchMessage match, string login, DateTi
         }
 
         Games.FirstOrDefault(g => g.Id == record.Id)?.Finish(record);
+        Records = [.. Records.Where(r => r.Id != record.Id).Append(record).OrderBy(r => r.Id, StringComparer.Ordinal)];
     }
 
     /// <summary>GGS reported the result; null when the match was broken off.</summary>
-    internal void Finish(double? result)
+    internal void Finish(GgsMatchResult match)
     {
+        double? result = match.Result;
+        Result = match;
         End();
         StateText = result is null ? "broken off" : result > 0 ? "won" : result < 0 ? "lost" : "drawn";
         Show(result);
@@ -140,6 +152,18 @@ public abstract partial class MatchListViewModel : ObservableObject
     public partial MatchRowBase? Selected { get; set; }
 
     public bool HasSelected => Selected is not null;
+
+    /// <summary>Opens the window that replays a match.</summary>
+    public Action<MatchRowBase>? ShowReplay { get; set; }
+
+    [RelayCommand]
+    private void Replay(MatchRowBase? row)
+    {
+        if (row is { IsRunning: false })
+        {
+            ShowReplay?.Invoke(row);
+        }
+    }
 
     /// <summary>No match at all, not just none that the filter lets through.</summary>
     [ObservableProperty]
@@ -224,7 +248,7 @@ public sealed class GamesViewModel(Func<GgsBot?> bot) : MatchListViewModel
     public void GameFinished(GgsGameRecord record) => Find([record])?.Finish(record);
 
     /// <summary>A match has ended for good.</summary>
-    public void MatchFinished(GgsMatchResult result, IReadOnlyList<GgsGameRecord> records) => Find(records)?.Finish(result.Result);
+    public void MatchFinished(GgsMatchResult result, IReadOnlyList<GgsGameRecord> records) => Find(records)?.Finish(result);
 
     // These events come before the update in which the match is gone, so it is nearly always the running one.
     private MatchRow? Find(IReadOnlyList<GgsGameRecord> records)
