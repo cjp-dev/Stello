@@ -702,10 +702,8 @@ public sealed class FlipSightBot : IAsyncDisposable
             }
 
             Note($"Match {match.Id} against {NameOf(match)} started.");
-            if (!match.IsHuman && !_bots.ContainsKey(match.Opponent(me.Id)))
-            {
-                _wantBots = true;
-            }
+            // The opponent may be new, and its rating has changed since the list was read.
+            _wantBots |= !match.IsHuman;
         }
 
         run.Update(match, ServerNow);

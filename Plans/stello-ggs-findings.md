@@ -656,6 +656,8 @@ was planned first and dropped.
 - **Now** a match shows the rating it counts for, and the result changes that one. A bot without a rating for 3 minutes is shown
   with its usual one. *Bots* and the start of *My bot* show both.
 - **Challenges** are always 1 minute, so *all bots online with a higher rating* still compares those ratings.
+- **The list of bots is read again when a match starts,** at most once a minute. Before, it was read when connecting and
+  otherwise only with *Bots* open or automatic challenges on, so after some hours an opponent's rating could be old.
 - The local server keeps both ratings too: `clock=180` gives matches that count for the second.
 
 ## Next

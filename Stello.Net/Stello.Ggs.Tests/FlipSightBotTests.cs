@@ -522,6 +522,19 @@ public class FlipSightBotTests
     }
 
     [Fact]
+    public async Task The_opponents_rating_is_read_again_for_each_match()
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync(
+            options: new LocalServerOptions { Delay = TimeSpan.FromMilliseconds(5), Ping = TimeSpan.FromMilliseconds(200) },
+            timings: FlipSightHarness.Fast with { BotList = TimeSpan.FromMilliseconds(20) });
+        Assert.Null(await h.Bot.ChallengeAsync(FlipSightLocalServer.RandomBot));
+        await h.NextFinishAsync();
+        // The match has changed it on the site.
+        Assert.Null(await h.Bot.ChallengeAsync(FlipSightLocalServer.RandomBot));
+        await h.Until(() => h.Bot.Matches.FirstOrDefault() is { OpponentRating: not 1000 and not null }, "the new rating");
+    }
+
+    [Fact]
     public async Task An_answer_to_a_challenge_that_comes_after_the_match_is_not_waited_for()
     {
         await using FlipSightHarness h = await FlipSightHarness.OnlineAsync();
