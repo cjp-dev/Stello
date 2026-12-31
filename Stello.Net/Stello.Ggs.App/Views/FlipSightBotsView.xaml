@@ -37,7 +37,8 @@
             </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Bot" MinWidth="150" Binding="{Binding Name, Mode=OneWay}" />
-                <DataGridTextColumn Header="Rating" MinWidth="90" Binding="{Binding RatingText, Mode=OneWay}" SortMemberPath="Rating" />
+                <DataGridTextColumn Header="Rating 1 min" MinWidth="100" Binding="{Binding RatingText, Mode=OneWay}" SortMemberPath="Rating" />
+                <DataGridTextColumn Header="Rating 3 min" MinWidth="100" Binding="{Binding LongRatingText, Mode=OneWay}" SortMemberPath="LongRating" />
                 <DataGridTextColumn Header="Status" MinWidth="76" Binding="{Binding Status, Mode=OneWay}" SortMemberPath="StatusOrder" />
                 <DataGridTextColumn Header="Owner" MinWidth="110" Binding="{Binding OwnerText, Mode=OneWay}" />
                 <DataGridTextColumn Header="Threads" MinWidth="78" Binding="{Binding ThreadsText, Mode=OneWay}" SortMemberPath="Threads" />

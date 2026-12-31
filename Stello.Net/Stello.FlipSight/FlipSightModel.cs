@@ -4,6 +4,7 @@ using Stello.Engine;
 namespace Stello.FlipSight;
 
 /// <summary>A bot as the site describes it: Stello's own, or one of the public list.</summary>
+/// <param name="Rating">In matches of 1 minute a side.</param>
 /// <param name="Threads">Threads for both games of a match together, as the bot reported them.</param>
 /// <param name="IsBuiltIn">One of FlipSight's own bots: the site itself plays its moves.</param>
 /// <param name="MaxGames">How many matches the bot plays at once (set on the site).</param>
@@ -25,6 +26,12 @@ public sealed record FlipSightBotInfo(
     /// <summary>The standard deviation of the rating.</summary>
     public double? Deviation { get; init; }
 
+    /// <summary>The rating in automatic matches of 3 minutes a side, which the site keeps apart; null when it gives none.</summary>
+    public double? LongRating { get; init; }
+
+    /// <summary>The standard deviation of <see cref="LongRating"/>.</summary>
+    public double? LongDeviation { get; init; }
+
     public int? Wins { get; init; }
 
     public int? Losses { get; init; }
@@ -41,6 +48,18 @@ public sealed record FlipSightBotInfo(
 
     public bool IsBusy => MaxGames is int max && GamesNow >= max;
 
+    /// <summary>The rating that counts in a match.</summary>
+    public double? RatingIn(FlipSightMatch match) => match.HasLongRating ? LongRating ?? Rating : Rating;
+
+    /// <summary>With what only the public list has, or has newer.</summary>
+    internal FlipSightBotInfo With(FlipSightBotInfo listed) => this with
+    {
+        Rating = listed.Rating ?? Rating,
+        LongRating = listed.LongRating ?? LongRating,
+        LongDeviation = listed.LongDeviation ?? LongDeviation,
+        IsPaused = listed.IsPaused,
+    };
+
     internal static FlipSightBotInfo? From(JsonElement bot)
     {
         if (bot.Integer("id") is not long id || bot.Bool("deleted") == true)
@@ -48,7 +67,7 @@ public sealed record FlipSightBotInfo(
             return null;
         }
 
-        JsonElement? rating = bot.Get("rating"), env = bot.Get("env") ?? bot.Get("environment");
+        JsonElement? rating = bot.Get("rating"), longRating = bot.Get("variant_ratings")?.Get("std3"), env = bot.Get("env") ?? bot.Get("environment");
         return new FlipSightBotInfo(
             id,
             bot.Text("name") ?? $"Bot {id}",
@@ -64,6 +83,8 @@ public sealed record FlipSightBotInfo(
             env?.Text("cpu"))
         {
             Deviation = rating?.Number("rd"),
+            LongRating = longRating?.Number("rating"),
+            LongDeviation = longRating?.Number("rd"),
             Wins = (int?)rating?.Integer("wins"),
             Losses = (int?)rating?.Integer("losses"),
             Draws = (int?)rating?.Integer("draws"),
@@ -217,6 +238,9 @@ public sealed record FlipSightMatch(
     public int? Winner { get; init; }
 
     public bool IsHuman => Id < 0;
+
+    /// <summary>It counts for the rating of matches of 3 minutes, not for the usual one.</summary>
+    public bool HasLongRating => !IsHuman && TimeLimit > FlipSightRecord.UsualTime;
 
     public bool IsPending => Status == "pending";
 

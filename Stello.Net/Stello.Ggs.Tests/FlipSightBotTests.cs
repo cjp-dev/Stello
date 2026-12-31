@@ -502,6 +502,25 @@ public class FlipSightBotTests
         Assert.Equal("Random", h.Finished.ElementAt(3).Opponent);
     }
 
+    [Theory]
+    [InlineData(60, 1500, 1000)]
+    [InlineData(180, 1600, 1100)]
+    public async Task A_match_shows_and_changes_the_rating_of_its_time_limit(double seconds, double own, double other)
+    {
+        await using FlipSightHarness h = await FlipSightHarness.OnlineAsync(
+            options: new LocalServerOptions { ClockSeconds = seconds, Delay = TimeSpan.FromMilliseconds(5), Ping = TimeSpan.FromMilliseconds(200) });
+        Assert.Null(await h.Bot.ChallengeAsync(FlipSightLocalServer.RandomBot));
+        FlipSightMatchView? running = null;
+        await h.Until(() => (running = h.Bot.Matches.FirstOrDefault()) is not null, "the match");
+        Assert.Equal(other, running!.OpponentRating);
+        Assert.All(running.Games, g => Assert.Equal([own, other], g.Sides.OrderByDescending(s => s.Player.Rating).Select(s => s.Player.Rating)));
+
+        await h.NextFinishAsync();
+        FlipSightBotInfo info = h.Bot.Info!, listed = h.Bot.Bots.Single(b => b.Id == info.Id);
+        Assert.Equal((info.Rating, info.LongRating), (listed.Rating, listed.LongRating));
+        Assert.Equal((seconds == 60, seconds != 60), (info.Rating != 1500, info.LongRating != 1600));
+    }
+
     [Fact]
     public async Task An_answer_to_a_challenge_that_comes_after_the_match_is_not_waited_for()
     {

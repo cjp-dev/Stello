@@ -668,7 +668,7 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
         (match.Status, match.StartedMs) = ("running", now);
         for (int i = 0; i < 2; i++)
         {
-            match.Before[i] = match.Rated ? match.Players[i]?.Rating : null;
+            match.Before[i] = !match.Rated ? null : match.Seconds > 60 ? match.Players[i]?.LongRating : match.Players[i]?.Rating;
         }
 
         Say($"match {match.Id}: {match.Players[0]?.Name ?? "a person"} - {match.Players[1]?.Name ?? "a person"} starts");
@@ -783,7 +783,14 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
             {
                 double expected = 1 / (1 + Math.Pow(10, (match.Before[1 - i]!.Value - match.Before[i]!.Value) / 400));
                 match.After[i] = match.Before[i] + (20 * ((winner is null ? 0.5 : winner == i ? 1 : 0) - expected));
-                match.Players[i]!.Rating = match.After[i]!.Value;
+                if (match.Seconds > 60)
+                {
+                    match.Players[i]!.LongRating = match.After[i]!.Value;
+                }
+                else
+                {
+                    match.Players[i]!.Rating = match.After[i]!.Value;
+                }
             }
         }
 
@@ -971,6 +978,7 @@ public sealed class FlipSightLocalServer : IAsyncDisposable
         ["accept_bot_challenges"] = true,
         ["auto_match"] = true,
         ["rating"] = new JsonObject { ["rating"] = Math.Round(bot.Rating, 4), ["rd"] = 80 },
+        ["variant_ratings"] = new JsonObject { ["std3"] = new JsonObject { ["rating"] = Math.Round(bot.LongRating, 4), ["rd"] = 90 } },
         ["env"] = new JsonObject { ["threads_total"] = bot.Environment?["threads_total"]?.DeepClone() ?? (bot.IsBuiltIn ? 1 : null), ["cpu"] = bot.Environment?["cpu"]?.DeepClone() },
     };
 

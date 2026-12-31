@@ -22,11 +22,13 @@ public class FlipSightPagesTests
         Assert.True(p.App.SaveToken("  fsbm_stello\n"));
         await p.Do(() => p.App.ConnectCommand.ExecuteAsync(null));
         await p.Until(() => p.App.StatusText == "Online as stello" && p.App.Bots.Rows.Count > 0 && p.App.Bot!.IsReady);
-        Assert.Contains(p.App.Figures, f => f is { Label: "Rating", Value: "1500 ±80" });
+        Assert.Contains(p.App.Figures, f => f is { Label: "Rating 1 min", Value: "1500 ±80" });
+        Assert.Contains(p.App.Figures, f => f is { Label: "Rating 3 min", Value: "1600 ±90" });
 
         p.App.Bots.IsShown = true;
         FlipSightBotRow random = p.App.Bots.Rows.Single(r => r.Name == "Random"), me = p.App.Bots.Rows.Single(r => r.IsMe);
         Assert.Equal(("FlipSight", "online", null), (random.OwnerText, random.Status, random.Obstacle));
+        Assert.Equal(("1500 ±80", "1600 ±90"), (me.RatingText, me.LongRatingText));
         Assert.Equal("This is Stello.", me.Obstacle);
         Assert.False(p.App.Bots.ChallengeCommand.CanExecute(me));
         Assert.True(p.App.Bots.ChallengeCommand.CanExecute(random));

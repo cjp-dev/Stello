@@ -13,9 +13,12 @@ public sealed record FlipSightBotRow(FlipSightBotInfo Bot, bool IsMe)
 
     public double? Rating => Bot.Rating;
 
-    public string RatingText => Bot.Rating is double r
-        ? r.ToString("0", CultureInfo.CurrentCulture) + (Bot.Deviation is double d ? $" ±{d.ToString("0", CultureInfo.CurrentCulture)}" : "")
-        : "–";
+    public string RatingText => Text(Bot.Rating, Bot.Deviation);
+
+    /// <summary>In matches of 3 minutes.</summary>
+    public double? LongRating => Bot.LongRating;
+
+    public string LongRatingText => Text(Bot.LongRating, Bot.LongDeviation);
 
     public string Status => !Bot.IsOnline ? "offline" : Bot.IsBusy ? "playing" : Bot.IsPaused ? "paused" : "online";
 
@@ -46,6 +49,10 @@ public sealed record FlipSightBotRow(FlipSightBotInfo Bot, bool IsMe)
         : null;
 
     public bool CanChallenge => Obstacle is null;
+
+    internal static string Text(double? rating, double? deviation) => rating is double r
+        ? r.ToString("0", CultureInfo.CurrentCulture) + (deviation is double d ? $" ±{d.ToString("0", CultureInfo.CurrentCulture)}" : "")
+        : "–";
 }
 
 /// <summary>The Bots page: who is on the site, and challenging them.</summary>

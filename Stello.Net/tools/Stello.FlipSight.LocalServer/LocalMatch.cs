@@ -14,6 +14,11 @@ internal sealed class LocalBot(int id, string name, bool isBuiltIn)
 
     public double Rating { get; set; } = 1500;
 
+    private double? _longRating;
+
+    /// <summary>The rating in matches of more than a minute.</summary>
+    public double LongRating { get => _longRating ?? Rating + 100; set => _longRating = value; }
+
     public JsonObject? Environment { get; set; }
 
     /// <summary>The lines for the open stream; null without one.</summary>
