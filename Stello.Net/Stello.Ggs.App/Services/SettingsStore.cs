@@ -31,7 +31,7 @@ public static class AppPaths
     public static string ShippedBookFile => Path.Combine(AppContext.BaseDirectory, "Data", "OPENING");
 }
 
-/// <summary>The saved settings of both servers, with the password (if the user wants) and the token encrypted for this Windows user.</summary>
+/// <summary>The saved settings of both servers, with the passwords (if the user wants) and the token encrypted for this Windows user.</summary>
 public sealed class SavedSettings
 {
     public GgsSettings Ggs { get; set; } = new();
@@ -40,6 +40,9 @@ public sealed class SavedSettings
 
     /// <summary>DPAPI (CurrentUser) encrypted password, Base64.</summary>
     public string? ProtectedPassword { get; set; }
+
+    /// <summary>The chat login's password, encrypted in the same way.</summary>
+    public string? ProtectedChatPassword { get; set; }
 
     public FlipSightSettings FlipSight { get; set; } = new();
 
@@ -62,6 +65,11 @@ public static class SettingsStore
                 if (saved.ProtectedPassword is { Length: > 0 } secret)
                 {
                     saved.Ggs.Password = Dpapi.Unprotect(secret) ?? "";
+                }
+
+                if (saved.ProtectedChatPassword is { Length: > 0 } chatSecret)
+                {
+                    saved.Ggs.ChatPassword = Dpapi.Unprotect(chatSecret) ?? "";
                 }
 
                 saved.FlipSight ??= new FlipSightSettings();
@@ -88,6 +96,9 @@ public static class SettingsStore
         {
             settings.ProtectedPassword = settings.RememberPassword && settings.Ggs.Password.Length > 0
                 ? Dpapi.Protect(settings.Ggs.Password)
+                : null;
+            settings.ProtectedChatPassword = settings.RememberPassword && settings.Ggs.ChatPassword.Length > 0
+                ? Dpapi.Protect(settings.Ggs.ChatPassword)
                 : null;
             settings.ProtectedFlipSightToken = settings.FlipSight.Token.Length > 0 ? Dpapi.Protect(settings.FlipSight.Token) : null;
             Directory.CreateDirectory(AppPaths.DataFolder);

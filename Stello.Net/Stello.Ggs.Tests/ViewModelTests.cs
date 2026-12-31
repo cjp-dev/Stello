@@ -52,6 +52,20 @@ public class ViewModelTests
     }
 
     [Fact]
+    public async Task The_chat_login_is_no_opponent()
+    {
+        await using BotHarness h = await PlayersTests.LoadedAsync();
+        (PlayersViewModel players, GgsSettings settings, _) = await OpenAsync(h);
+        settings.ChatLogin = "ant";
+        await players.UpdateAsync();
+        Assert.DoesNotContain(players.Rows, r => r.Login == "ant");
+        Assert.StartsWith("13 opponents", players.UpdatedText);
+        settings.ChatLogin = "";
+        await players.UpdateAsync();
+        Assert.Contains(players.Rows, r => r.Login == "ant");
+    }
+
+    [Fact]
     public async Task Engine_marks_are_saved_and_filter_the_list()
     {
         await using BotHarness h = await PlayersTests.LoadedAsync();

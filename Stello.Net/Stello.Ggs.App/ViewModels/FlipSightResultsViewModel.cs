@@ -82,8 +82,20 @@ public sealed partial class FlipSightResultsViewModel(FlipSightResultStore store
     /// <summary>Opens a page in the browser.</summary>
     public Action<string>? OpenPage { get; set; }
 
+    /// <summary>Opens the window that replays a match.</summary>
+    public Action<FlipSightRecord>? ShowReplay { get; set; }
+
     [RelayCommand]
     private void Replay(FlipSightResultRow? row)
+    {
+        if (row is not null)
+        {
+            ShowReplay?.Invoke(row.Match);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSite(FlipSightResultRow? row)
     {
         if (row is { HasReplay: true })
         {

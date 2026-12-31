@@ -33,13 +33,16 @@ public sealed class GgsChatStore
     public int Version { get; private set; }
 
     /// <summary>Everyone Stello has talked with, and channels: the latest message first.</summary>
-    public IReadOnlyList<string> Conversations
+    public IReadOnlyList<string> Conversations => [.. Latest.Select(t => t.Conversation)];
+
+    /// <summary>The conversations with the time of their latest message, the latest first.</summary>
+    public IReadOnlyList<(string Conversation, DateTime Time)> Latest
     {
         get
         {
             lock (_lock)
             {
-                return [.. _talks.Where(t => t.Value.Lines.Count > 0).OrderByDescending(t => t.Value.Lines[^1].Time).Select(t => t.Key)];
+                return [.. _talks.Where(t => t.Value.Lines.Count > 0).Select(t => (t.Key, t.Value.Lines[^1].Time)).OrderByDescending(t => t.Time)];
             }
         }
     }

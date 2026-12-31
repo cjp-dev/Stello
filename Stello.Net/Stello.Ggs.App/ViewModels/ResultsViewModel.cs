@@ -49,7 +49,7 @@ public sealed record ResultRow(GgsMatchResult Match)
 
     private static string Number(double value) => value.ToString("0", CultureInfo.CurrentCulture);
 
-    private static string EndingOf(GgsGameResult game)
+    internal static string EndingOf(GgsGameResult game)
     {
         string text = game.Ending switch
         {
@@ -85,6 +85,18 @@ public sealed partial class ResultsViewModel(Func<GgsResultStore> store, Func<st
 
     /// <summary>Opens the window about a player.</summary>
     public Action<string>? ShowDetails { get; set; }
+
+    /// <summary>Opens the window that replays a match.</summary>
+    public Action<GgsMatchResult>? ShowReplay { get; set; }
+
+    [RelayCommand]
+    private void Replay(ResultRow? row)
+    {
+        if (row is not null)
+        {
+            ShowReplay?.Invoke(row.Match);
+        }
+    }
 
     [RelayCommand]
     private void Details(ResultRow? row)

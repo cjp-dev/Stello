@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Stello.Engine;
+using Stello.Ggs;
 
 namespace Stello.FlipSight;
 
@@ -9,7 +10,17 @@ namespace Stello.FlipSight;
 /// <param name="Status"><c>finished</c>, <c>timeout</c> or <c>stopped</c>.</param>
 /// <param name="Moves">The moves after the opening, two characters each; <c>pa</c> is a pass.</param>
 /// <param name="Evals">What each player sent with a move, from the player's own side; empty if nobody sent any.</param>
-public sealed record FlipSightRecordGame(bool StelloIsBlack, int Result, string Status, string Moves, IReadOnlyList<double?> Evals);
+public sealed record FlipSightRecordGame(bool StelloIsBlack, int Result, string Status, string Moves, IReadOnlyList<double?> Evals)
+{
+    /// <summary>Who made each move, <c>B</c> or <c>W</c>.</summary>
+    public string Colors { get; init; } = "";
+
+    /// <summary>The time each move took; null when not known.</summary>
+    public IReadOnlyList<TimeSpan?> Used { get; init; } = [];
+
+    /// <summary>The player's clock after each move.</summary>
+    public IReadOnlyList<TimeSpan?> Left { get; init; } = [];
+}
 
 /// <summary>The site's record of a finished match, seen from Stello's side: a line of the Results page.</summary>
 /// <param name="IsHuman">One game against a person; otherwise two against a bot. The site numbers them separately.</param>
@@ -58,10 +69,75 @@ public sealed record FlipSightRecord(
     /// <summary>The moves before the two games part.</summary>
     public string Opening { get; init; } = "";
 
+    /// <summary>The game: <c>std</c>, or a variant such as <c>anti</c>.</summary>
+    public string Mode { get; init; } = "std";
+
     /// <summary>Stello's lead in discs over both games.</summary>
     public int? Difference => Discs is var (mine, theirs) ? mine - theirs : null;
 
     public bool IsVoid => Outcome == "void";
+
+    /// <summary>The games to go through move by move, the opening included.</summary>
+    /// <param name="stello">Stello's name on the site.</param>
+    /// <exception cref="FormatException">They can't be shown: a variant, or moves that don't fit.</exception>
+    public IReadOnlyList<ReplayGame> Replay(string stello)
+    {
+        if (Mode != "std")
+        {
+            throw new FormatException("Only standard Othello can be shown.");
+        }
+
+        return [.. Games.Select(game => Replay(game, stello))];
+    }
+
+    private ReplayGame Replay(FlipSightRecordGame game, string stello)
+    {
+        var moves = new List<ReplayMove>();
+        Board board = Board.Initial;
+        Player mover = Player.Black;
+        Add(Opening, "", null);
+        Add(game.Moves, game.Colors, game);
+
+        GgsPlayer me = new(stello, RatingBefore ?? 0), other = new(Opponent, OpponentRating ?? 0);
+        GgsClock clock = GgsClock.Of(TimeLimit);
+        return new ReplayGame(game.StelloIsBlack ? me : other, game.StelloIsBlack ? other : me, "8", Board.Initial, Player.Black, moves)
+        {
+            Place = "FlipSight",
+            Date = GgfWriter.DateText(Time),
+            BlackClock = clock,
+            WhiteClock = clock,
+            BlackResult = IsVoid || game.Status == "stopped" ? null : game.StelloIsBlack ? game.Result : -game.Result,
+            Ending = game.Status switch { "finished" => GgsEnding.PlayedOut, "timeout" => GgsEnding.OutOfTime, _ => GgsEnding.BrokenOff },
+        };
+
+        void Add(string text, string colors, FlipSightRecordGame? times)
+        {
+            for (int i = 0; i < text.Length / 2; i++)
+            {
+                string name = text.Substring(2 * i, 2);
+                if (!GgsMove.TryParse(name, out GgsMove move))
+                {
+                    throw new FormatException($"Move '{name}' can't be read.");
+                }
+
+                mover = colors.ElementAtOrDefault(i) switch
+                {
+                    'B' => Player.Black,
+                    'W' => Player.White,
+                    // The site notes a pass as a move of its own, except in an opening.
+                    _ => move.Move.Square is { } s && !board.IsLegal(mover, s) ? mover.Opponent() : mover,
+                };
+                moves.Add(new ReplayMove(mover, move.Move, times?.Evals.ElementAtOrDefault(i), times?.Used.ElementAtOrDefault(i)?.TotalSeconds,
+                    times?.Left.ElementAtOrDefault(i), IsOpening: times is null));
+                if (move.Move.Square is { } square && board.IsLegal(mover, square))
+                {
+                    board = board.Play(mover, square);
+                }
+
+                mover = mover.Opponent();
+            }
+        }
+    }
 
     /// <summary>Reads a line of the site's records; null if it isn't one Stello knows.</summary>
     public static FlipSightRecord? Parse(string line)
@@ -110,6 +186,7 @@ public sealed record FlipSightRecord(
             FinishReason = record.Text("finish_reason"),
             Url = record.Text("url"),
             Opening = record.Text("opening") ?? "",
+            Mode = record.Text("game_mode") ?? "std",
         };
     }
 
@@ -127,6 +204,14 @@ public sealed record FlipSightRecord(
         }
 
         return new FlipSightRecordGame(black, (int)(black ? difference : -difference), status, leg.Text("moves") ?? "",
-            [.. leg.Items("evals").Select(e => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : (double?)null)]);
+            [.. leg.Items("evals").Select(e => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : (double?)null)])
+        {
+            Colors = leg.Text("colors") ?? "",
+            Used = Times("used_ms"),
+            Left = Times("left_ms"),
+        };
+
+        IReadOnlyList<TimeSpan?> Times(string name) =>
+            [.. leg.Items(name).Select(t => t.ValueKind == JsonValueKind.Number ? TimeSpan.FromMilliseconds(t.GetDouble()) : (TimeSpan?)null)];
     }
 }

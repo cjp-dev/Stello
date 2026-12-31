@@ -599,8 +599,62 @@ such wait, and never while a match runs. Checked with a local server that ends e
 real site at 22:19: the first match after connecting was rated and played to the end, with 10.9 and 14.6 s left. One good
 start doesn't prove that it can't happen again.
 
+## Game viewer: reading games (2026-12-31)
+
+The viewer has one form for a finished game, `ReplayGame`, whatever the source:
+
+| Source | Moves | Evaluations | Clocks |
+|---|---|---|---|
+| Stello's GGF files | yes | yes | worked out |
+| GGS's archive (`tell /os look .93715`) | yes | yes | worked out |
+| `games.txt`, when the GGF file is gone | yes | no | no |
+| FlipSight's records (`games.jsonl`) | yes, with the 8 opening moves | yes | given by the site |
+
+- **Clocks.** GGF has only the time of each move. The clock is worked out from the clock setting by GGS's rules, with increment and
+  extension. GGS leaves out times under 5 ms. A game without any times is shown without clocks.
+- **`look` doesn't name the match.** Its answer is only the GGF. So one match is asked for at a time, and an answer with other
+  players is ignored. Only rated matches are in the archive, for all players.
+- **Tournaments.** The schedule has no archive number. The match is found in the history of one of the players, by opponent, type and
+  result. If two players met several times with the same result, the order of the rounds decides.
+- **Checked:** every game in the captured sessions is read back unchanged. Both games of 29 public FlipSight matches of Stello's give the
+  site's own disc counts and results. The archive's answer comes from a rated tournament match on the private server.
+
+## Game viewer: the window (2026-12-31)
+
+- **One window for all sources.** `ReplayViewModel` has no WPF in it and is tested directly. The window uses the board, the player
+  rows and the graph of *Games*.
+- **A double-click now replays.** Until now it opened the opponent's details in GGS *Results* and the site's page in FlipSight
+  *Results*. Both are in the right-click menu.
+- **Checked in screenshots under Wine:** a GGS match, a FlipSight match, three window sizes, a match that can't be fetched because
+  Stello isn't connected, the menu, copying, and stepping with the keys.
+- **Checked with the real app against the private GGS server:** other players' rated games opened from a player's details and from a
+  tournament's list, a match lost on time without a move, and a round without an opponent (nothing opens).
+- **Autoplay stops by itself under Wine**, and so does the main window's own clock: Wine's timers stop firing after a while. The
+  program itself goes on and answers. This has to be checked on Windows.
+
+## The chat login (2026-12-31)
+
+**Decision by the owner:** the app has exactly two GGS logins, the bot and one that only chats. A list of logins with their own rules
+was planned first and dropped.
+
+- **`GgsChatClient`** is a small client of its own. It has no engine and no game code, so it can't play by mistake. It says
+  `open 0` and `request -`, and declines any request that still arrives. The chat code it shares with the bot is `GgsSentChat`.
+- **The public channel is one conversation, and one login listens at a time.** With both listening, every message would arrive twice.
+  The bot leaves `.chat` while the chat login is connected, and joins again afterwards.
+- **`open 0` doesn't hide a login.** It is still in the list of who is online, so the app leaves the chat login out of *Players*
+  itself.
+- **The logins must differ, also in more than upper and lower case:** each login's conversations are in a file with its name.
+- **Checked with the real app under Wine against the private GGS server:** settings from an older version, both passwords saved
+  encrypted, the chat login alone, both together, messages both ways, a message to nobody, and the bot leaving while the chat
+  login stays.
+
 ## Next
 
+- On Windows, enter a chat login in *GGS settings*, connect both, and write from one to the other. Close and start the program:
+  both connect without typing a password. Then connect FlipSight: the chat login stays connected.
+- On Windows, replay a match from GGS *Results* and one from FlipSight *Results*: the arrow keys, the play button until the
+  end, and **Save…**. Then replay another player's rated game from *Players* → **Details…**; that is the first use of
+  GGS's archive on the real server.
 - If a FlipSight match is ever lost within a second of its start again, look at that session's log first.
 - On Windows, FlipSight: paste the token on *My bot*, connect with *Practice* on, and challenge a bot. Then switch *Practice*
   off and let one automatic match run. Before that, set simultaneous games to 1 under *Manage* on the site (it is 2).

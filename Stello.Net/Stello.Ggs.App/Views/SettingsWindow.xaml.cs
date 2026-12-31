@@ -14,6 +14,7 @@ public partial class SettingsWindow : Window
         _form = new SettingsForm(current);
         DataContext = _form;
         Password.Password = current.Ggs.Password;
+        ChatPassword.Password = current.Ggs.ChatPassword;
         ShowFormulaEffect();
     }
 
@@ -34,7 +35,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        Result = _form.ToSettings(Password.Password);
+        Result = _form.ToSettings(Password.Password, ChatPassword.Password);
         DialogResult = true;
     }
 }
@@ -49,6 +50,8 @@ public sealed class SettingsForm(SavedSettings current)
     public int Port { get => _ggs.Port; set => _ggs.Port = value; }
 
     public string Login { get => _ggs.Login; set => _ggs.Login = value.Trim(); }
+
+    public string ChatLogin { get => _ggs.ChatLogin; set => _ggs.ChatLogin = value.Trim(); }
 
     public bool RememberPassword { get; set; } = current.RememberPassword;
 
@@ -140,9 +143,9 @@ public sealed class SettingsForm(SavedSettings current)
             return "The port must be 1–65535.";
         }
 
-        if (Login.Length > GgsSettings.MaxLoginLength || Login.Any(char.IsWhiteSpace))
+        if (GgsSettings.CheckLogins(Login, ChatLogin) is { } problem)
         {
-            return "The login has at most 8 characters and no spaces.";
+            return problem;
         }
 
         if (Threads is < 1 or > 256)
@@ -183,10 +186,11 @@ public sealed class SettingsForm(SavedSettings current)
         return null;
     }
 
-    public SavedSettings ToSettings(string password)
+    public SavedSettings ToSettings(string password, string chatPassword)
     {
         GgsSettings ggs = _ggs.Clone();
         ggs.Password = password;
+        ggs.ChatPassword = chatPassword;
         // Stays null (the formula on the server is left alone) until one is entered here.
         ggs.DeclineFormula = DeclineFormula.Trim() is { Length: > 0 } text ? text : _ggs.DeclineFormula is null ? null : "";
         return new SavedSettings { Ggs = ggs, RememberPassword = RememberPassword, FlipSight = current.FlipSight };

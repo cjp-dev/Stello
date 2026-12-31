@@ -14,6 +14,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly Dictionary<PlayerDetailsViewModel, PlayerDetailsWindow> _details = [];
+    private readonly Dictionary<object, ReplayWindow> _replays = [];
     private bool _isLeaving;
     private bool _mayClose;
 
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
         viewModel.FlipSight.Confirm = Confirm;
         viewModel.FlipSight.Results.OpenPage = OpenPage;
         viewModel.ShowDetails = ShowDetails;
+        viewModel.ShowReplay = ShowReplay;
         viewModel.Console.SetClipboard = SetClipboard;
         viewModel.Console.ChooseFile = ChooseFile;
         viewModel.Chat.Opened += () => Activate();
@@ -93,6 +95,24 @@ public partial class MainWindow : Window
             _details.Remove(details);
             _viewModel.CloseDetails(details);
         };
+        window.Show();
+    }
+
+    private void ShowReplay(ReplayViewModel replay)
+    {
+        if (_replays.TryGetValue(replay.Key, out ReplayWindow? open))
+        {
+            open.Activate();
+            return;
+        }
+
+        replay.OpenPage = OpenPage;
+        replay.SetClipboard = SetClipboard;
+        // No owner, so that the main window can be in front of it.
+        var window = new ReplayWindow(replay);
+        replay.ChooseFile = window.ChooseFile;
+        _replays[replay.Key] = window;
+        window.Closed += (_, _) => _replays.Remove(replay.Key);
         window.Show();
     }
 

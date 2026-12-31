@@ -1,9 +1,56 @@
 <UserControl x:Class="Stello.Ggs.App.Views.ChatView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels">
     <DockPanel>
     <Border DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
-        <TextBlock Text="Chat" Style="{StaticResource PageTitle}" />
+        <DockPanel>
+            <!-- With two logins: which they are, and whether they are connected. -->
+            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Logins}" Focusable="False" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:ChatLoginItem">
+                        <StackPanel Orientation="Horizontal" Margin="24,0,0,0" Background="Transparent">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="ToolTip" Value="Not connected" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:SectionState.Connecting}">
+                                            <Setter Property="ToolTip" Value="Connecting" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:SectionState.On}">
+                                            <Setter Property="ToolTip" Value="Connected" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource Muted}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding State}" Value="{x:Static vm:SectionState.Connecting}">
+                                                <Setter Property="Fill" Value="{StaticResource Warning}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="{x:Static vm:SectionState.On}">
+                                                <Setter Property="Fill" Value="{StaticResource Good}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Margin="0,0,6,0" />
+                            <TextBlock Text="{Binding Role, Mode=OneWay}" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Chat" Style="{StaticResource PageTitle}" />
+        </DockPanel>
     </Border>
     <Grid Margin="16,10,16,12">
         <Grid.ColumnDefinitions>
@@ -22,10 +69,14 @@
                     </TextBox.InputBindings>
                 </TextBox>
             </DockPanel>
-            <ListBox ItemsSource="{Binding Conversations}" SelectedItem="{Binding Selected}">
+            <ListBox ItemsSource="{Binding Conversations}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding Title}">
+                        <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Login.Name, Mode=OneWay}" Foreground="{StaticResource Muted}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"
+                                   ToolTip="The login this conversation belongs to"
+                                   Visibility="{Binding DataContext.HasTwoLogins, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -36,6 +87,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        </DockPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
@@ -44,7 +96,10 @@
         <GridSplitter Grid.Column="1" Width="9" HorizontalAlignment="Stretch" Background="Transparent" />
 
         <DockPanel Grid.Column="2">
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Hint}" Foreground="{StaticResource Error}" TextWrapping="Wrap" MinHeight="16" />
+            <Grid DockPanel.Dock="Bottom">
+                <TextBlock Text="{Binding Sender}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,2,0,0" />
+                <TextBlock Text="{Binding Hint}" Foreground="{StaticResource Error}" TextWrapping="Wrap" MinHeight="16" />
+            </Grid>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
                 <Button DockPanel.Dock="Right" Content="Send" Command="{Binding SendCommand}" Margin="6,0,0,0" />
                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" MaxHeight="80" SpellCheck.IsEnabled="False"

@@ -12,7 +12,7 @@ internal static class ChartKit
 
     public static readonly Brush Ink = Frozen("#ECEEF0"), Muted = Frozen("#9AA1AB"), Surface = Frozen("#1F2328");
 
-    public static readonly Pen Grid = FrozenPen("#343A42", 1), Zero = FrozenPen("#5A626C", 1), Crosshair = FrozenPen("#7A828C", 1), Ring = FrozenPen("#1F2328", 2), Border = FrozenPen("#4A525C", 1);
+    public static readonly Pen Grid = FrozenPen("#343A42", 1), Zero = FrozenPen("#5A626C", 1), Crosshair = FrozenPen("#7A828C", 1), Ring = FrozenPen("#1F2328", 2), Border = FrozenPen("#4A525C", 1), Mark = FrozenPen("#ECEEF0", 1);
 
     public static readonly Typeface Face = new("Segoe UI"), Strong = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 

@@ -17,6 +17,8 @@ internal static class RowClick
             {
                 case ButtonBase:
                     return null;
+                case ListBoxItem item:
+                    return item.DataContext as T;
                 case DataGridRow row:
                     return row.Item as T;
             }

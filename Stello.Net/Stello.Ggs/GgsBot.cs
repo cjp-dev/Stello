@@ -61,8 +61,11 @@ public enum GgsPlayersRefresh
 /// </summary>
 public sealed partial class GgsBot : IAsyncDisposable
 {
-    private static readonly TimeSpan[] ReconnectDelays =
+    internal static readonly TimeSpan[] ReconnectDelays =
         [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)];
+
+    /// <summary>Sent after every login: plain text, no bells, and only the messages the parser reads.</summary>
+    internal static readonly string[] SessionSetup = ["vt100 -", "bell -t -tc -tg -n -nc -ng -ni -nn", "verbose -news -faq -help -ack"];
 
     private static readonly TimeSpan PendingAcceptTimeout = TimeSpan.FromSeconds(20);
 
@@ -73,8 +76,8 @@ public sealed partial class GgsBot : IAsyncDisposable
 
     private static readonly TimeSpan DetailsTimeout = TimeSpan.FromSeconds(5);
 
-    // GGS answers a tell at once; an error that comes later is about something else.
-    private static readonly TimeSpan UndeliveredTimeout = TimeSpan.FromSeconds(10);
+    /// <summary>How long GGS may take to send an archived match.</summary>
+    private static readonly TimeSpan LookTimeout = TimeSpan.FromSeconds(8);
 
     // While Stello takes part in a tournament: a missed message must not keep it from taking other games afterwards.
     private static readonly TimeSpan TournamentCheckInterval = TimeSpan.FromMinutes(5);
@@ -129,6 +132,9 @@ public sealed partial class GgsBot : IAsyncDisposable
     private readonly HashSet<string> _awaitedDescriptions = [];
     private readonly List<PlayerFetch> _fetches = [];
     private readonly List<DetailsFetch> _detailsFetches = [];
+
+    // Only the first one has been asked for: the answers don't say which match they are.
+    private readonly Queue<GameFetch> _gameFetches = [];
     private GgsSavedPlayer? _own;
     private Dictionary<string, GgsWhoEntry>? _online;
     private GgsPlayersRefresh? _refresh;
@@ -137,9 +143,9 @@ public sealed partial class GgsBot : IAsyncDisposable
     private ITimer? _playersTimeout;
     private int _playersVersion;
 
-    // The conversations, and the messages sent a moment ago, which GGS may still refuse.
-    private readonly GgsChatStore _chat;
-    private readonly List<(string Target, long Ticks)> _sentChat = [];
+    // The conversations, and whether the chat login takes part in the public channel in Stello's place.
+    private readonly GgsSentChat _chat;
+    private bool _publicChatElsewhere;
 
     // The tournaments, the ones the user has opened (their schedule and ranking are kept up to date), and the live one
     // Stello is in. That one is remembered over a lost connection: its games go on without Stello.
@@ -167,11 +173,11 @@ public sealed partial class GgsBot : IAsyncDisposable
         GgsChatStore? chat = null)
     {
         _players = players ?? new GgsPlayerStore();
-        _chat = chat ?? new GgsChatStore();
         _settings = settings.Clone();
         _connectionFactory = connectionFactory;
         _engineFactory = engineFactory;
         _time = time ?? TimeProvider.System;
+        _chat = new GgsSentChat(chat ?? new GgsChatStore(), _time);
     }
 
     /// <summary>A line for the console.</summary>
@@ -546,6 +552,27 @@ public sealed partial class GgsBot : IAsyncDisposable
         return true;
     }
 
+    /// <summary>
+    /// The chat login is connected and takes part in the public channel, so Stello leaves it: otherwise every message there
+    /// would arrive twice. Private messages still arrive.
+    /// </summary>
+    public void SetPublicChatElsewhere(bool elsewhere)
+    {
+        lock (_lock)
+        {
+            if (_publicChatElsewhere == elsewhere)
+            {
+                return;
+            }
+
+            _publicChatElsewhere = elsewhere;
+            if (Status == GgsStatus.Ready && _settings.PublicChat)
+            {
+                SendChannelSetup();
+            }
+        }
+    }
+
     /// <summary>Sends a line typed in the console as it is.</summary>
     public void SendCommand(string line)
     {
@@ -743,6 +770,69 @@ public sealed partial class GgsBot : IAsyncDisposable
             Enqueue($"tell /os finger {login}");
             Enqueue($"finger {login}");
             return fetch.Done.Task;
+        }
+    }
+
+    /// <summary>Gets a rated match from GGS's archive.</summary>
+    /// <param name="archiveId">Its number, e.g. <c>.93715</c>.</param>
+    public Task<GgsReplay> FetchGameAsync(string archiveId, string player, string opponent)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready)
+            {
+                return Task.FromResult(GgsReplay.Fail("This match has to be fetched from GGS. Connect to GGS first."));
+            }
+
+            var fetch = new GameFetch(archiveId, player, opponent);
+            _gameFetches.Enqueue(fetch);
+            if (_gameFetches.Count == 1)
+            {
+                AskForGame(fetch);
+            }
+
+            return fetch.Done.Task;
+        }
+    }
+
+    private void AskForGame(GameFetch fetch)
+    {
+        fetch.Timeout = _time.CreateTimer(_ => EndGameFetch(fetch, GgsReplay.Fail("GGS did not send the match.")), null, LookTimeout, Timeout.InfiniteTimeSpan);
+        Enqueue($"tell /os look {fetch.ArchiveId}");
+    }
+
+    private void EndGameFetch(GameFetch fetch, GgsReplay replay)
+    {
+        lock (_lock)
+        {
+            if (!_gameFetches.TryPeek(out GameFetch? first) || first != fetch)
+            {
+                return;
+            }
+
+            fetch.Timeout?.Dispose();
+            _gameFetches.Dequeue();
+            fetch.Done.TrySetResult(replay);
+            if (_gameFetches.TryPeek(out GameFetch? next))
+            {
+                AskForGame(next);
+            }
+        }
+    }
+
+    private void HandleLook(string text)
+    {
+        if (!_gameFetches.TryPeek(out GameFetch? fetch))
+        {
+            return;
+        }
+
+        GgsReplay replay = GgsReplay.Read(text);
+        // The late answer to an earlier request, or to one from the console.
+        if (replay.Games.Count == 0 || replay.Games.All(g =>
+            (g.Black.Name == fetch.Player && g.White.Name == fetch.Opponent) || (g.Black.Name == fetch.Opponent && g.White.Name == fetch.Player)))
+        {
+            EndGameFetch(fetch, replay);
         }
     }
 
@@ -1055,7 +1145,7 @@ public sealed partial class GgsBot : IAsyncDisposable
             _pendingAccept = null;
             _ask = null;
             _refusedAsk = null;
-            _sentChat.Clear();
+            _chat.Forget();
             _playersTimeout?.Dispose();
             _playersTimeout = null;
             ClearRefresh();
@@ -1249,7 +1339,7 @@ public sealed partial class GgsBot : IAsyncDisposable
                 return true;
 
             case GgsChatMessage chat when Status == GgsStatus.Ready:
-                _chat.Add(new GgsChatLine(_time.GetUtcNow().UtcDateTime, chat.Channel ?? chat.From, chat.From, chat.Text));
+                _chat.Received(chat);
                 if (chat.Channel is null)
                 {
                     HandleInvitation(chat);
@@ -1258,7 +1348,7 @@ public sealed partial class GgsBot : IAsyncDisposable
                 return true;
 
             case GgsUndeliveredMessage undelivered:
-                return HandleUndelivered(undelivered);
+                return _chat.Undelivered(undelivered);
 
             case GgsStoredMessage stored when stored.Login == _settings.Login:
                 HandleStored(stored);
@@ -1291,6 +1381,14 @@ public sealed partial class GgsBot : IAsyncDisposable
             case GgsFingerMessage finger:
                 HandleFinger(finger);
                 return true;
+
+            case GgsLookMessage look:
+                HandleLook(look.Text);
+                return false;
+
+            case GgsErrorMessage error when _gameFetches.TryPeek(out GameFetch? fetch) && error.Text.Contains($"no archived match '{fetch.ArchiveId}'", StringComparison.Ordinal):
+                EndGameFetch(fetch, GgsReplay.Fail("GGS has no such match in its archive any more."));
+                return false;
 
             case GgsErrorMessage error when error.Text.StartsWith("dform ERR", StringComparison.Ordinal):
                 Note($"GGS does not accept Stello's decline formula ({error.Text["dform ERR".Length..].Trim()}); the previous one stays. Change it in Settings.",
@@ -1332,9 +1430,11 @@ public sealed partial class GgsBot : IAsyncDisposable
         _wasLoggedIn = true;
         _reconnectAttempt = 0;
         Note($"Logged in as {_settings.Login}.");
-        Enqueue("vt100 -");
-        Enqueue("bell -t -tc -tg -n -nc -ng -ni -nn");
-        Enqueue("verbose -news -faq -help -ack");
+        foreach (string line in SessionSetup)
+        {
+            Enqueue(line);
+        }
+
         SendChannelSetup();
         Enqueue($"chann + {GgsTournamentList.Channel}");
         SendServiceSetup();
@@ -1365,8 +1465,7 @@ public sealed partial class GgsBot : IAsyncDisposable
 
     // ---- chat -------------------------------------------------------------------------------------------------
 
-    // Said either way: a new login already listens to .chat, and GGS remembers what it was last told.
-    private void SendChannelSetup() => Enqueue($"chann {(_settings.PublicChat ? '+' : '-')} {GgsChat.PublicChannel}");
+    private void SendChannelSetup() => Enqueue(GgsChat.ChannelSetup(_settings.PublicChat && !_publicChatElsewhere));
 
     private void Tell(string target, string text, bool automatic = false)
     {
@@ -1374,25 +1473,7 @@ public sealed partial class GgsBot : IAsyncDisposable
         AddSentChat(target, text, automatic);
     }
 
-    private void AddSentChat(string target, string text, bool automatic)
-    {
-        _chat.Add(new GgsChatLine(_time.GetUtcNow().UtcDateTime, target, _settings.Login, text) { Sent = true, Automatic = automatic });
-        _sentChat.RemoveAll(s => _time.GetElapsedTime(s.Ticks) > UndeliveredTimeout);
-        _sentChat.Add((target, _time.GetTimestamp()));
-    }
-
-    private bool HandleUndelivered(GgsUndeliveredMessage message)
-    {
-        int index = _sentChat.FindLastIndex(s => s.Target == message.Target && _time.GetElapsedTime(s.Ticks) <= UndeliveredTimeout);
-        if (index < 0)
-        {
-            return false;
-        }
-
-        _sentChat.RemoveAt(index);
-        _chat.MarkUndelivered(message.Target, _time.GetUtcNow().UtcDateTime);
-        return true;
-    }
+    private void AddSentChat(string target, string text, bool automatic) => _chat.Sent(_settings.Login, target, text, automatic);
 
     // ---- players ----------------------------------------------------------------------------------------------
 
@@ -1610,6 +1691,15 @@ public sealed partial class GgsBot : IAsyncDisposable
         {
             EndFetch(fetch, false);
         }
+
+        // All at once, so that none is asked for on the lost connection.
+        GameFetch[] games = [.. _gameFetches];
+        _gameFetches.Clear();
+        foreach (GameFetch fetch in games)
+        {
+            fetch.Timeout?.Dispose();
+            fetch.Done.TrySetResult(GgsReplay.Fail("The connection to GGS was lost."));
+        }
     }
 
     // GGS's own services (/ams, /td…) are listed as players too.
@@ -1659,6 +1749,20 @@ public sealed partial class GgsBot : IAsyncDisposable
         public ITimer? Timeout { get; set; }
 
         public TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    /// <summary>A running <see cref="FetchGameAsync"/>.</summary>
+    private sealed class GameFetch(string archiveId, string player, string opponent)
+    {
+        public string ArchiveId { get; } = archiveId;
+
+        public string Player { get; } = player;
+
+        public string Opponent { get; } = opponent;
+
+        public ITimer? Timeout { get; set; }
+
+        public TaskCompletionSource<GgsReplay> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>A running <see cref="FetchDetailsAsync"/>.</summary>

@@ -194,8 +194,13 @@ public class FlipSightPagesTests
         Assert.Equal(4, results.Rows.Count);
         Assert.Equal(["", "70–58"], results.Rows.Take(2).Select(r => r.DiscsText));
         string? opened = null;
+        FlipSightRecord? replayed = null;
         results.OpenPage = page => opened = page;
+        results.ShowReplay = match => replayed = match;
         results.ReplayCommand.Execute(results.Rows[0]);
+        Assert.Same(results.Rows[0].Match, replayed);
+        Assert.Null(opened);
+        results.OpenSiteCommand.Execute(results.Rows[0]);
         Assert.Equal("https://othelloclub.com/x/4", opened);
     }
 

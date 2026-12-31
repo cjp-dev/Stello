@@ -18,6 +18,46 @@ public sealed record GgsChatLine(DateTime Time, string Conversation, string From
     public bool Undelivered { get; init; }
 }
 
+/// <summary>
+/// Writes a connection's messages to its login's conversations, and marks those that GGS refuses a moment later. Used
+/// under the connection's lock.
+/// </summary>
+internal sealed class GgsSentChat(GgsChatStore store, TimeProvider time)
+{
+    // GGS answers a tell at once; an error that comes later is about something else.
+    private static readonly TimeSpan UndeliveredTimeout = TimeSpan.FromSeconds(10);
+
+    // The messages sent a moment ago, which GGS may still refuse.
+    private readonly List<(string Target, long Ticks)> _sent = [];
+
+    public void Received(GgsChatMessage chat) =>
+        store.Add(new GgsChatLine(time.GetUtcNow().UtcDateTime, chat.Channel ?? chat.From, chat.From, chat.Text));
+
+    public void Sent(string login, string target, string text, bool automatic)
+    {
+        store.Add(new GgsChatLine(time.GetUtcNow().UtcDateTime, target, login, text) { Sent = true, Automatic = automatic });
+        _sent.RemoveAll(s => time.GetElapsedTime(s.Ticks) > UndeliveredTimeout);
+        _sent.Add((target, time.GetTimestamp()));
+    }
+
+    /// <summary>False if the error is not about a message sent a moment ago.</summary>
+    public bool Undelivered(GgsUndeliveredMessage message)
+    {
+        int index = _sent.FindLastIndex(s => s.Target == message.Target && time.GetElapsedTime(s.Ticks) <= UndeliveredTimeout);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _sent.RemoveAt(index);
+        store.MarkUndelivered(message.Target, time.GetUtcNow().UtcDateTime);
+        return true;
+    }
+
+    /// <summary>The connection is closed: no more answers come.</summary>
+    public void Forget() => _sent.Clear();
+}
+
 /// <summary>What GGS does with the text of a <c>tell</c> (Central's EXE_Client.C and SET_Alias.C).</summary>
 public static partial class GgsChat
 {
@@ -25,6 +65,9 @@ public static partial class GgsChat
 
     /// <summary>GGS stops handling <c>$</c> in lines of more than 1024 characters.</summary>
     public const int MaxLength = 900;
+
+    /// <summary>Joins or leaves the public channel. Said either way: a new login already listens to it, and GGS remembers what it was last told.</summary>
+    internal static string ChannelSetup(bool listen) => $"chann {(listen ? '+' : '-')} {PublicChannel}";
 
     /// <summary>Null if GGS can carry the text unchanged, otherwise why not.</summary>
     public static string? Check(string text)

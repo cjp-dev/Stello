@@ -10,14 +10,18 @@ namespace Stello.Ggs;
 /// </summary>
 public static class GgfWriter
 {
-    public static string Write(GgsGameRecord game)
+    /// <summary>The place of games on GGS's Othello service.</summary>
+    public const string GgsPlace = "GGS/os";
+
+    public static string Write(GgsGameRecord game) => Write(ReplayGame.From(game));
+
+    public static string Write(ReplayGame game)
     {
         var text = new StringBuilder();
         CultureInfo inv = CultureInfo.InvariantCulture;
-        text.Append("(;GM[Othello]PC[GGS/os]DT[")
-            .Append(game.StartedUtc.ToString("yyyy.MM.dd_HH:mm:ss", inv)).Append(".UTC]")
-            .Append("PB[").Append(game.Black.Name).Append(']')
-            .Append("PW[").Append(game.White.Name).Append(']')
+        text.Append("(;GM[Othello]PC[").Append(game.Place).Append("]DT[").Append(game.Date).Append(']')
+            .Append("PB[").Append(Safe(game.Black.Name)).Append(']')
+            .Append("PW[").Append(Safe(game.White.Name)).Append(']')
             .Append("RB[").Append(game.Black.Rating.ToString("0.00", inv)).Append(']')
             .Append("RW[").Append(game.White.Rating.ToString("0.00", inv)).Append(']');
 
@@ -38,18 +42,21 @@ public static class GgfWriter
             text.Append("KM[").Append(komi.ToString("0.000", inv)).Append(']');
         }
 
-        text.Append("RE[").Append(game.BlackResult is double r ? r.ToString("+0.000;-0.000;0.000", inv) : "?").Append(']');
+        text.Append("RE[").Append(game.BlackResult is double r ? r.ToString("+0.000;-0.000;0.000", inv) : "?")
+            .Append(game.Ending switch { GgsEnding.Resigned => ":r", GgsEnding.Agreed => ":s", GgsEnding.OutOfTime => ":t", _ => "" }).Append(']');
         text.Append("BO[8 ").Append(BoardText(game.StartBoard)).Append(' ').Append(game.StartToMove == Player.Black ? '*' : 'O').Append(']');
-
-        Player mover = game.StartToMove;
-        foreach (GgsMove move in game.Moves)
+        foreach (ReplayMove move in game.Moves)
         {
-            text.Append(mover == Player.Black ? 'B' : 'W').Append('[').Append(MoveText(move)).Append(']');
-            mover = mover.Opponent();
+            text.Append(move.Mover == Player.Black ? 'B' : 'W').Append('[').Append(MoveText(move)).Append(']');
         }
 
         return text.Append(";)").ToString();
     }
+
+    public static string DateText(DateTime utc) => utc.ToString("yyyy.MM.dd_HH:mm:ss", CultureInfo.InvariantCulture) + ".UTC";
+
+    /// <summary>GGF has no way to write these in a name.</summary>
+    private static string Safe(string name) => string.Concat(name.Select(c => c is '[' or ']' or ';' ? '_' : c));
 
     /// <summary>The 64 squares row by row: <c>*</c> Black, <c>O</c> White, <c>-</c> empty.</summary>
     public static string BoardText(Board board)
@@ -68,7 +75,7 @@ public static class GgfWriter
         return text.ToString();
     }
 
-    private static string MoveText(GgsMove move)
+    private static string MoveText(ReplayMove move)
     {
         string square = move.Move.Square is { } s ? s.ToString().ToUpperInvariant() : "PA";
         CultureInfo inv = CultureInfo.InvariantCulture;

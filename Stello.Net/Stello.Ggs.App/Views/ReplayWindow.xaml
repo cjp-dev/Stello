@@ -1,0 +1,164 @@
+<Window x:Class="Stello.Ggs.App.Views.ReplayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:Stello.Ggs.App.Views"
+        xmlns:vm="clr-namespace:Stello.Ggs.App.ViewModels"
+        Title="{Binding Title, Mode=OneWay}" Width="980" Height="860" MinWidth="880" MinHeight="620"
+        WindowStartupLocation="CenterScreen" PreviewKeyDown="OnKey"
+        Background="{StaticResource WindowBackground}" Foreground="{StaticResource Ink}">
+    <Window.Resources>
+        <!-- A move in the list: the shown one is marked, and the moves of the opening are grey. -->
+        <Style x:Key="MoveButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="ToolTip" Value="{Binding Info}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Back" Background="Transparent" CornerRadius="3" Padding="3,1">
+                            <TextBlock Text="{Binding Text}" FontFamily="Consolas" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{StaticResource HoverBackground}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsOpening}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{StaticResource SelectedBackground}" />
+                                <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="StepButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style x:Key="StepIcon" TargetType="Path">
+            <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="14" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource PageHeader}">
+            <StackPanel>
+                <TextBlock Text="{Binding Title, Mode=OneWay}" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
+            </StackPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0" Padding="16,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Copy moves" Command="{Binding CopyMovesCommand}" Focusable="False" ToolTip="The moves in one line, for other Othello programs. In a game with a random start they are of little use without the position: copy GGF then" />
+                    <Button Content="Copy GGF" Command="{Binding CopyGgfCommand}" Focusable="False" Margin="6,0,0,0" ToolTip="The whole match in GGF, with start position, evaluations and times" />
+                    <Button Content="Save…" Command="{Binding SaveCommand}" Focusable="False" Margin="6,0,0,0" ToolTip="Save the match as a GGF file" />
+                    <Button Content="Open on the site" Command="{Binding OpenSiteCommand}" Focusable="False" Margin="6,0,0,0" ToolTip="FlipSight's own page of this match"
+                            Visibility="{Binding HasPage, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Command="{Binding FirstCommand}" Style="{StaticResource StepButton}" ToolTip="To the start (Home)" AutomationProperties.Name="First">
+                        <Path Style="{StaticResource StepIcon}" Data="M0,0 H3 V14 H0 Z M16,0 V14 L5,7 Z" />
+                    </Button>
+                    <Button Command="{Binding BackCommand}" Style="{StaticResource StepButton}" ToolTip="Back one move (Left)" AutomationProperties.Name="Back">
+                        <Path Style="{StaticResource StepIcon}" Data="M14,0 V14 L3,7 Z M0,0" />
+                    </Button>
+                    <Button Command="{Binding PlayCommand}" Style="{StaticResource StepButton}" ToolTip="Play the moves one by one, or stop (space bar)" AutomationProperties.Name="Play">
+                        <Path>
+                            <Path.Style>
+                                <Style TargetType="Path" BasedOn="{StaticResource StepIcon}">
+                                    <Setter Property="Data" Value="M2,0 L15,7 L2,14 Z" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                            <Setter Property="Data" Value="M2,0 H6 V14 H2 Z M10,0 H14 V14 H10 Z" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                    </Button>
+                    <Button Command="{Binding ForwardCommand}" Style="{StaticResource StepButton}" ToolTip="Forward one move (Right)" AutomationProperties.Name="Forward">
+                        <Path Style="{StaticResource StepIcon}" Data="M2,0 V14 L13,7 Z M16,0" />
+                    </Button>
+                    <Button Command="{Binding LastCommand}" Style="{StaticResource StepButton}" ToolTip="To the end (End)" AutomationProperties.Name="Last">
+                        <Path Style="{StaticResource StepIcon}" Data="M13,0 H16 V14 H13 Z M0,0 V14 L11,7 Z" />
+                    </Button>
+                    <ComboBox ItemsSource="{Binding Speeds}" SelectedIndex="{Binding Speed}" Width="104" Margin="4,0,12,0" ToolTip="How fast the moves are played" />
+                    <TextBlock Text="{Binding PositionText}" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Foreground="{StaticResource Muted}" FontSize="11" Margin="16,0,16,6" TextTrimming="CharacterEllipsis">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Message}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <Grid Margin="8">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasGames}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Text="{Binding LoadText}" TextWrapping="Wrap" TextAlignment="Center" />
+                <Button Content="Try again" Command="{Binding LoadCommand}" HorizontalAlignment="Center" Margin="0,12,0,0" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding Games}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:ReplayGameViewModel">
+                        <views:GamePanel Margin="8,0">
+                            <ContentPresenter Content="{Binding Top}" ContentTemplate="{StaticResource PlayerRow}" />
+                            <views:BoardView />
+                            <ContentPresenter Content="{Binding Bottom}" ContentTemplate="{StaticResource PlayerRow}" />
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock DockPanel.Dock="Top" Text="{Binding Status, Mode=OneWay}" TextWrapping="Wrap" MinHeight="18" />
+                                <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Moves}" Focusable="False" Margin="-3,6,0,0">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:ReplayMoveItem">
+                                            <Button Style="{StaticResource MoveButton}" CommandParameter="{Binding}"
+                                                    Command="{Binding DataContext.ShowCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <views:EvalChart History="{Binding Evals, Mode=OneWay}" Marked="{Binding Position, Mode=OneWay}" EmptyText="The players sent no evaluations"
+                                                 Loaded="OnChartLoaded" Cursor="Hand" MinHeight="130" MaxHeight="300" VerticalAlignment="Stretch" Margin="0,8,0,0" />
+                            </DockPanel>
+                        </views:GamePanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+    </DockPanel>
+</Window>

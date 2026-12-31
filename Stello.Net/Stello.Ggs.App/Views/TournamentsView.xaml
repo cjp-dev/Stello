@@ -274,8 +274,8 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <TextBlock DockPanel.Dock="Bottom" Text="Results in discs from Black's side. A synchro match counts as one game: both games are played at once, and the result is their average." TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,10" />
-                        <DataGrid ItemsSource="{Binding Games}" RowStyle="{StaticResource StelloRow}" MaxWidth="640" HorizontalAlignment="Left">
+                        <TextBlock DockPanel.Dock="Bottom" Text="Double-click a finished game to replay it. Results in discs from Black's side. A synchro match counts as one game: both games are played at once, and the result is their average." TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,10" />
+                        <DataGrid ItemsSource="{Binding Games}" RowStyle="{StaticResource StelloRow}" MouseDoubleClick="OnGameDoubleClick" MaxWidth="640" HorizontalAlignment="Left">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Round" MinWidth="80" Binding="{Binding Round, Mode=OneWay}" />
                                 <DataGridTextColumn Header="Black" MinWidth="130" Binding="{Binding Black, Mode=OneWay}" />

@@ -114,6 +114,18 @@ public sealed partial class PlayerDetailsViewModel(
         return LoadAsync();
     }
 
+    /// <summary>Opens the window that replays a match.</summary>
+    public Action<GgsMatchResult>? ShowReplay { get; set; }
+
+    [RelayCommand]
+    private void Replay(ResultRow? row)
+    {
+        if (row is not null)
+        {
+            ShowReplay?.Invoke(row.Match);
+        }
+    }
+
     private bool CanRefresh() => !_isLoading && bot()?.Status == GgsStatus.Ready;
 
     [RelayCommand(CanExecute = nameof(CanChallenge))]

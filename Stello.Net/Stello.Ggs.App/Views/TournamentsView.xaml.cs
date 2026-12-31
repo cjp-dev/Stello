@@ -76,4 +76,7 @@ public partial class TournamentsView : UserControl
             CrossRow row => row.Login,
             _ => null,
         });
+
+    private void OnGameDoubleClick(object sender, MouseButtonEventArgs e) =>
+        _tournaments?.ReplayCommand.Execute(RowClick.Item<TournamentGameRow>(e));
 }

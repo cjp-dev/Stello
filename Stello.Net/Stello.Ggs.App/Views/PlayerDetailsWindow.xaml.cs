@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 using Stello.Ggs.App.ViewModels;
 
 namespace Stello.Ggs.App.Views;
@@ -12,4 +13,7 @@ public partial class PlayerDetailsWindow : Window
         DataContext = details;
         Loaded += async (_, _) => await details.LoadAsync();
     }
+
+    private void OnDoubleClick(object sender, MouseButtonEventArgs e) =>
+        (DataContext as PlayerDetailsViewModel)?.ReplayCommand.Execute(RowClick.Item<ResultRow>(e));
 }
