@@ -208,6 +208,11 @@ public sealed record GgsUndeliveredMessage(string Target);
 /// <summary><c>/os: ERR …</c> or <c>: ERR …</c>.</summary>
 public sealed record GgsErrorMessage(string Text);
 
+/// <summary>
+/// An archived match (<c>tell /os look .93715</c>) as GGF, both games of a synchro match. It doesn't say which match it is.
+/// </summary>
+public sealed record GgsLookMessage(string Text);
+
 /// <summary>Central's prompts and status lines that need no parsing beyond recognising them.</summary>
 public enum GgsPrompt
 {

@@ -73,6 +73,9 @@ public sealed partial class GgsBot : IAsyncDisposable
 
     private static readonly TimeSpan DetailsTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long GGS may take to send an archived match.</summary>
+    private static readonly TimeSpan LookTimeout = TimeSpan.FromSeconds(8);
+
     // GGS answers a tell at once; an error that comes later is about something else.
     private static readonly TimeSpan UndeliveredTimeout = TimeSpan.FromSeconds(10);
 
@@ -129,6 +132,9 @@ public sealed partial class GgsBot : IAsyncDisposable
     private readonly HashSet<string> _awaitedDescriptions = [];
     private readonly List<PlayerFetch> _fetches = [];
     private readonly List<DetailsFetch> _detailsFetches = [];
+
+    // Only the first one has been asked for: the answers don't say which match they are.
+    private readonly Queue<GameFetch> _gameFetches = [];
     private GgsSavedPlayer? _own;
     private Dictionary<string, GgsWhoEntry>? _online;
     private GgsPlayersRefresh? _refresh;
@@ -746,6 +752,69 @@ public sealed partial class GgsBot : IAsyncDisposable
         }
     }
 
+    /// <summary>Gets a rated match from GGS's archive.</summary>
+    /// <param name="archiveId">Its number, e.g. <c>.93715</c>.</param>
+    public Task<GgsReplay> FetchGameAsync(string archiveId, string player, string opponent)
+    {
+        lock (_lock)
+        {
+            if (Status != GgsStatus.Ready)
+            {
+                return Task.FromResult(GgsReplay.Fail("This match has to be fetched from GGS. Connect to GGS first."));
+            }
+
+            var fetch = new GameFetch(archiveId, player, opponent);
+            _gameFetches.Enqueue(fetch);
+            if (_gameFetches.Count == 1)
+            {
+                AskForGame(fetch);
+            }
+
+            return fetch.Done.Task;
+        }
+    }
+
+    private void AskForGame(GameFetch fetch)
+    {
+        fetch.Timeout = _time.CreateTimer(_ => EndGameFetch(fetch, GgsReplay.Fail("GGS did not send the match.")), null, LookTimeout, Timeout.InfiniteTimeSpan);
+        Enqueue($"tell /os look {fetch.ArchiveId}");
+    }
+
+    private void EndGameFetch(GameFetch fetch, GgsReplay replay)
+    {
+        lock (_lock)
+        {
+            if (!_gameFetches.TryPeek(out GameFetch? first) || first != fetch)
+            {
+                return;
+            }
+
+            fetch.Timeout?.Dispose();
+            _gameFetches.Dequeue();
+            fetch.Done.TrySetResult(replay);
+            if (_gameFetches.TryPeek(out GameFetch? next))
+            {
+                AskForGame(next);
+            }
+        }
+    }
+
+    private void HandleLook(string text)
+    {
+        if (!_gameFetches.TryPeek(out GameFetch? fetch))
+        {
+            return;
+        }
+
+        GgsReplay replay = GgsReplay.Read(text);
+        // The late answer to an earlier request, or to one from the console.
+        if (replay.Games.Count == 0 || replay.Games.All(g =>
+            (g.Black.Name == fetch.Player && g.White.Name == fetch.Opponent) || (g.Black.Name == fetch.Opponent && g.White.Name == fetch.Player)))
+        {
+            EndGameFetch(fetch, replay);
+        }
+    }
+
     /// <summary>Adjourns Stello's match. GGS keeps a rated match for later; an unrated one just ends without a result.</summary>
     public void Adjourn()
     {
@@ -1292,6 +1361,14 @@ public sealed partial class GgsBot : IAsyncDisposable
                 HandleFinger(finger);
                 return true;
 
+            case GgsLookMessage look:
+                HandleLook(look.Text);
+                return false;
+
+            case GgsErrorMessage error when _gameFetches.TryPeek(out GameFetch? fetch) && error.Text.Contains($"no archived match '{fetch.ArchiveId}'", StringComparison.Ordinal):
+                EndGameFetch(fetch, GgsReplay.Fail("GGS has no such match in its archive any more."));
+                return false;
+
             case GgsErrorMessage error when error.Text.StartsWith("dform ERR", StringComparison.Ordinal):
                 Note($"GGS does not accept Stello's decline formula ({error.Text["dform ERR".Length..].Trim()}); the previous one stays. Change it in Settings.",
                     GgsTrafficKind.Error);
@@ -1610,6 +1687,15 @@ public sealed partial class GgsBot : IAsyncDisposable
         {
             EndFetch(fetch, false);
         }
+
+        // All at once, so that none is asked for on the lost connection.
+        GameFetch[] games = [.. _gameFetches];
+        _gameFetches.Clear();
+        foreach (GameFetch fetch in games)
+        {
+            fetch.Timeout?.Dispose();
+            fetch.Done.TrySetResult(GgsReplay.Fail("The connection to GGS was lost."));
+        }
     }
 
     // GGS's own services (/ams, /td…) are listed as players too.
@@ -1659,6 +1745,20 @@ public sealed partial class GgsBot : IAsyncDisposable
         public ITimer? Timeout { get; set; }
 
         public TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    /// <summary>A running <see cref="FetchGameAsync"/>.</summary>
+    private sealed class GameFetch(string archiveId, string player, string opponent)
+    {
+        public string ArchiveId { get; } = archiveId;
+
+        public string Player { get; } = player;
+
+        public string Opponent { get; } = opponent;
+
+        public ITimer? Timeout { get; set; }
+
+        public TaskCompletionSource<GgsReplay> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>A running <see cref="FetchDetailsAsync"/>.</summary>

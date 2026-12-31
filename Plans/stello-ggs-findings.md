@@ -599,6 +599,26 @@ such wait, and never while a match runs. Checked with a local server that ends e
 real site at 22:19: the first match after connecting was rated and played to the end, with 10.9 and 14.6 s left. One good
 start doesn't prove that it can't happen again.
 
+## Game viewer: reading games (2026-12-31)
+
+The viewer has one form for a finished game, `ReplayGame`, whatever the source:
+
+| Source | Moves | Evaluations | Clocks |
+|---|---|---|---|
+| Stello's GGF files | yes | yes | worked out |
+| GGS's archive (`tell /os look .93715`) | yes | yes | worked out |
+| `games.txt`, when the GGF file is gone | yes | no | no |
+| FlipSight's records (`games.jsonl`) | yes, with the 8 opening moves | yes | given by the site |
+
+- **Clocks.** GGF has only the time of each move. The clock is worked out from the clock setting by GGS's rules, with increment and
+  extension. GGS leaves out times under 5 ms. A game without any times is shown without clocks.
+- **`look` doesn't name the match.** Its answer is only the GGF. So one match is asked for at a time, and an answer with other
+  players is ignored. Only rated matches are in the archive, for all players.
+- **Tournaments.** The schedule has no archive number. The match is found in the history of one of the players, by opponent, type and
+  result. If two players met several times with the same result, the order of the rounds decides.
+- **Checked:** every game in the captured sessions is read back unchanged. Both games of 29 public FlipSight matches of Stello's give the
+  site's own disc counts and results. The archive's answer comes from a rated tournament match on the private server.
+
 ## Next
 
 - If a FlipSight match is ever lost within a second of its start again, look at that session's log first.

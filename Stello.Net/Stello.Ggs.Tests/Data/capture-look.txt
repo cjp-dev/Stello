@@ -1,0 +1,18 @@
+   3.608 >> tell /os history alpha
+   4.210 << READY
+   4.210 << /os: history 1 alpha
+   4.210 << |.3       31 Dec 2026 08:03:34 1915 charlie  1720 alpha     -13.0 s8r20
+   4.210 << READY
+   4.210 >> tell /os look .3
+   4.812 << READY
+   4.812 << /os: look
+   4.812 << |2 (;GM[Othello]PC[GGS/os]DT[2026.12.31_08:03:34.+01]PB[charlie]PW[alpha]RB[1914.65]RW[1720]TI[01:00//00:20]TY[s8r20]RE[-10.000]BO[8 -------- -----*-- --*OO*-- --O**O-- --**O**- -*OOO*-- ---*---- -------- *]B[D2]W[B2]B[B7]W[H5]B[B4]W[A6]B[G4]W[D1]B[E2]W[E8]B[E1]W[H4]B[A7]W[G1]B[H6]W[A8]B[C8]W[B3]B[A3]W[G3]B[G2]W[G6]B[E7]W[C1]B[G7]W[F1]B[B8]W[A2]B[H3]W[C7]B[F7]W[F8]B[D8]W[C2]B[H1]W[A5]B[A4]W[H7]B[B1]W[H2]B[G8]W[B5]B[A1]W[H8];)(;GM[Othello]PC[GGS/os]DT[2026.12.31_08:03:34.+01]PB[alpha]PW[charlie]RB[1720]RW[1914.65]TI[01:00//00:20]TY[s8r20]RE[+16.000]BO[8 -------- -----*-- --*OO*-- --O**O-- --**O**- -*OOO*-- ---*---- -------- *]B[B5]W[G1]B[G4]W[C8]B[F1]W[E1]B[D2]W[A4]B[E7]W[G3]B[G2]W[F7]B[B7]W[A6]B[C7]W[G6]B[H3]W[B8]B[A8]W[C2]B[A5]W[E2]B[A7]W[B4]B[B3]W[H4]B[D8]W[B2]B[H5]W[E8]B[F8]W[G7]B[B1]W[H6]B[C1]W[H2]B[G8]W[H7]B[A3]W[A1]B[H1]W[A2]B[D1]W[PA]B[H8];)
+   4.812 << READY
+   4.812 >> tell /os look .99999
+   5.413 << READY
+   5.413 << /os: ERR no archived match '.99999' found.
+   5.413 << READY
+   5.413 >> tell /os look 
+   6.015 << READY
+   6.015 << /os: ERR no archived match '' found.
+   6.015 << READY

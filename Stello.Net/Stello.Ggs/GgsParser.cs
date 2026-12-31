@@ -133,6 +133,11 @@ public static partial class GgsParser
                 : null;
         }
 
+        if (body == "look")
+        {
+            return new GgsLookMessage(string.Join('\n', message.Lines));
+        }
+
         if (body.StartsWith("rating_update ", StringComparison.Ordinal))
         {
             return new GgsRatingUpdateMessage(Words(body)[1], message.Lines
