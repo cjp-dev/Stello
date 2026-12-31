@@ -627,6 +627,8 @@ The viewer has one form for a finished game, `ReplayGame`, whatever the source:
   *Results*. Both are in the right-click menu.
 - **Checked in screenshots under Wine:** a GGS match, a FlipSight match, three window sizes, a match that can't be fetched because
   Stello isn't connected, the menu, copying, and stepping with the keys.
+- **Checked with the real app against the private GGS server:** other players' rated games opened from a player's details and from a
+  tournament's list, a match lost on time without a move, and a round without an opponent (nothing opens).
 - **Autoplay stops by itself under Wine**, and so does the main window's own clock: Wine's timers stop firing after a while. The
   program itself goes on and answers. This has to be checked on Windows.
 
