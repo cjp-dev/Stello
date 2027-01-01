@@ -1,8 +1,10 @@
 # CTL-05 - Support and cost
 
+> **Suggested agent setup (optional, non-binding):** VS Code + Antigravity extension — `Gemini Neon Extra` (or `Gemini Carbon High`).
+
 Run **one checkpoint of CTL-05 only** under the [runbook](README.md) and [CTL-05 specification](../../Plans/stello-8-development-01-controls.md#ctl-05-support-and-cost). Decide whether the core can answer the matched question. Require [BASE](CTL-02.md), [STREAM](CTL-04.md), **O-T** for eligible views and **O-L** for the bounded audit and learning sheet on verified HOST-T and target. **No acquisition here.**
 
-**Evidence and inputs.** [E05-H/V](../../Plans/stello-8-replanning-findings.md#r05-e---how-much-evidence-is-there-for-buying-more-data): 81.9% of nodes grouped by root is not exposure at the evaluated board. Historical density and development losses do not price new labels. Bring the role trace, effective consumption, independent anchors, fixed and rotating exposed blocks, prior ledger and resource limits.
+**Evidence and inputs.** [E05-H/V](../../Plans/stello-8-replanning-findings.md#r05-e---how-much-evidence-is-there-for-buying-more-data) and [R10T-YIELD](../../Plans/stello-8-replanning-findings.md#r10t-yield---reconstructed-effective-inventory-and-selection): 81.9% of nodes grouped by root is not exposure at the evaluated board. Historical density and development losses do not price new labels. Reconstructed `TRAIN_CORE` holds `270.90M` unique bg + `16.79M` unique deep (`449k` unique deep boards/D and `9,975` unique parents/D across `7.4k-9.0k` effective families/D in `D24..39`; `0` deep `.lab` loss at `2M/D`, while the `2M/D` bg default drops `65.2%`), making `Quote(0)=0` additions the expected baseline pending `CTL-02` live exposure and `72,819`-row joint support. Bring the role trace, effective consumption, independent anchors, fixed and rotating exposed blocks, prior ledger and resource limits.
 
 **Tools and edits.** Analysis, preregistration and permitted local reports only. Use verified capture and stream tools. Neither `bench-gen` nor `eval-val` computes joined support or whole-job cost. Missing joins or accounting require approved tooling first; no new engine or model changes.
 

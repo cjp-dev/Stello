@@ -1,5 +1,7 @@
 # INT-07 - The only look
 
+> **Suggested agent setup (optional, non-binding):** `agy` CLI (VS Code closed for zero jitter during the single native look) — `Gemini Neon Medium` (or `Gemini Helium High`) for `open`/`execute`; `Gemini Neon Extra` for `score` final clustered bootstrap and verification.
+
 Run **one checkpoint of INT-07 only** using the [runbook](README.md) and [INT-07 specification](../../Plans/stello-8-development-03-integration.md#int-07-the-only-look). Decide one locked native package vs the actual incumbent. Require [signed LOCK](INT-06.md), matching explicit **O-F** for the entire schedule, named custodian, approved host, exact production hashes, remaining global right or the same in-progress debit, and private ledgers. Before access, any missing condition means HOLD. No other look.
 
 **Evidence and controls.** [R01-UNIT](../../Plans/stello-8-replanning-findings.md#r01-unit---reconstruction-and-uncertainty-u-unit-u-matrix): ordinary score and pair-disc can disagree. No opponent proxy, tuning, repeats for significance, recalibration, asset edits or Test. No component or web win.

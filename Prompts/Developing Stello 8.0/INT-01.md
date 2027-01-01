@@ -1,5 +1,7 @@
 # INT-01 - Bind the scorer
 
+> **Suggested agent setup (optional, non-binding):** VS Code + Antigravity extension — `Gemini Neon Extra` (or `Gemini Carbon High`) for `format`/`oracle`/`consumers`/`isolate`; `Orchestrator` (Planner: `Gemini Neon High`, Executor: `Gemini Helium High`) for `certify` test sweeps.
+
 Run **one checkpoint of INT-01 only** using the [runbook](README.md) and [INT-01 specification](../../Plans/stello-8-development-03-integration.md#int-01-bind-the-scorer). Prove that every consumer computes the intended integer result. Require [PICK](EV-08.md), [REF](CTL-01.md), the numerical contract, selected bytes, path matrix and finite **O-I** on pinned source/target hosts. A-only route: verify the existing binding, **no new loader**.
 
 **Evidence and controls.** [B04/I04](../../Plans/stello-8-replanning-findings.md#r04-i---numerical-contract-and-evaluator-coverage): direct evaluation misses search-specific paths; a heuristic distance is not a bound. Preserve v2-v4, actual incumbent and web A. For a new scorer start with full rebuild on demand and full scoring in value, screens and ordering, documenting existing exceptions. A cheaper ordering role spends the later dependent slot.

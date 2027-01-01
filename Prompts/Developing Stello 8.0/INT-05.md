@@ -1,5 +1,7 @@
 # INT-05 - Package and platforms
 
+> **Suggested agent setup (optional, non-binding):** VS Code + Antigravity extension — `Gemini Neon Extra` (or `Gemini Carbon High`) for `package`/`semantics`; `Orchestrator` (Planner: `Gemini Neon High`, Executor: `Gemini Helium High`) for `build`/`devices` matrix runs (close VS Code during clean wall-time measurements).
+
 Run **one checkpoint of INT-05 only** using the [runbook](README.md) and [INT-05 specification](../../Plans/stello-8-development-03-integration.md#int-05-package-and-platforms). Verify the precise candidate and unchanged **web A**. Require eligible [DELTA](INT-04.md) or signed bypass, REF, final role/table identities, applicable proof and risk results and **O-I** for the finite source, target and device matrix, absolute budgets and loads before outcomes. No release.
 
 **Evidence and controls.** [W04-M/F/W](../../Plans/stello-8-replanning-findings.md#r04-w---work-memory-and-delivery): logical bytes are not peak or transfer; V4 is not VNNI. [R08-DRIFT](../../Plans/stello-8-development-index.md#decision-record) requires current client stop semantics. Compare to each reproduced incumbent at matched load.

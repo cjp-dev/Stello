@@ -42,6 +42,7 @@ internal static class TrainerProgram
           eval-val [options]        Phase 5.1: Validation-only static, bucket, weight-range, and sibling regret audit.
           audit-stello16-val [opts] Phase 5.1: Validation-only stello16 LOO and 64-slot shape replacement audit.
           bench-gen [options]       Phase 5.1: Throughput estimator for d16 / exact data generation.
+          blind-audit [options]     Read-only blind inventory, provenance, M05-JOIN, effective-yield, and ref audit.
         """;
 
     public static int Main(string[] args)
@@ -81,6 +82,7 @@ internal static class TrainerProgram
                 "eval-val" => ValAuditCommand.RunEvalVal(options),
                 "audit-stello16-val" => ValAuditCommand.RunAuditStello16Val(options),
                 "bench-gen" => ValAuditCommand.RunBenchGen(options),
+                "blind-audit" => BlindAuditCommand.Run(options),
                 _ => Fail(Usage),
             };
         }

@@ -1,8 +1,10 @@
 # CTL-06 - One early change
 
+> **Suggested agent setup (optional, non-binding):** Bypass: VS Code or `agy` CLI — `Gemini Neon Medium` (or `Gemini Helium High`). If testing a solver change (`O-X`): VS Code — `Gemini Neon Extra` (or `Gemini Carbon High`) for `case`/`contrast`; `agy` CLI (VS Code closed) — `Gemini Neon Medium` for `price` batch timing.
+
 Run **one checkpoint of CTL-06@i only**. Follow the [runbook](README.md), [round form](Round-template.md) and [CTL-06 specification](../../Plans/stello-8-development-01-controls.md#ctl-06-one-early-change). Is there useful critical-path work that waiting would forfeit? Require `Quote(0)` from [CTL-05](CTL-05.md) or `Quote(i)` for `i>0` from [EV-07](EV-07.md), verified tuple and ledger. No valid quote: HOLD.
 
-**Evidence and inputs.** [W07-3](../../Plans/stello-8-replanning-findings.md#r07-cost---when-the-ordering-changes) and [H02-Z/F/A](../../Plans/stello-8-replanning-findings.md#r02-h---candidate-ledger): a proof win may save little in concurrent strict jobs. No indispensable priced lot, no credible upside, used global slot or no separate **O-X**: record **bypass** on unchanged search. Do not start an A/B.
+**Evidence and inputs.** [W07-3](../../Plans/stello-8-replanning-findings.md#r07-cost---when-the-ordering-changes), [H02-Z/F/A](../../Plans/stello-8-replanning-findings.md#r02-h---candidate-ledger) and [R10T-ANS](../../Plans/stello-8-replanning-findings.md#r10t-ans---plain-language-answers-and-unit-mapping): a proof win may save little in concurrent strict jobs. With `Quote(0)` expected at `0` additions and no per-`e` `20-23e` wall breakdown in saved `SP05` logs (only whole-batch `2h 08m`/`6h 18m` totals), `CTL-06@0` defaults to **bypass** unless `CTL-05` proves an unavoidable `>40 h`-class `20-23e` lot. No indispensable priced lot, no credible upside, used global slot or no separate **O-X**: record **bypass** on unchanged search. Do not start an A/B.
 
 **Tools and edits.** If tested, require O-X for one factor, target schedule, controls and reversal on S and the verified job host, existing O-T views and learning debits. Only that isolated prototype, tests and approved measurement hooks may change. `solve-bench` and `bench-gen` cannot replace verified strict batch accounting. No production adoption.
 

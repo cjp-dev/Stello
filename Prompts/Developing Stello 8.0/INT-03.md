@@ -1,8 +1,10 @@
 # INT-03 - Live risk
 
+> **Suggested agent setup (optional, non-binding):** `census`/`replay`/`risk` design and analysis: VS Code + Antigravity extension — `Gemini Neon Extra` (or `Gemini Carbon High`); heavy `truth` replay runs: `agy` CLI (VS Code closed) — `Gemini Neon Medium` (or `Gemini Helium High`).
+
 Run **one checkpoint of INT-03 only** using the [runbook](README.md) and [INT-03 specification](../../Plans/stello-8-development-03-integration.md#int-03-live-risk). Estimate added wrong cuts and propagated harm, not a fit. Require [PROFILE](INT-02.md), [STREAM](CTL-04.md) original-index proof, BIND isolation, disjoint exposed-only fit/audit populations, **O-T** views and finite **O-I** for target census, replay and truth. No mixed reader, unverified CSV, Test or confirmation.
 
-**Evidence and controls.** [B03-Q/C03-TRUTH](../../Plans/stello-8-replanning-findings.md#r03-q---calibrating-decisions-not-just-scores): a local repair can worsen the enclosing decision. Verify selective off, then hold actual old mid/end entries, roles and stage schedule identical. In a Stello match `mpc=100` means `t=1`, not off. Check actual static floors and separate admission from verification.
+**Evidence and controls.** [B03-Q/C03-TRUTH](../../Plans/stello-8-replanning-findings.md#r03-q---calibrating-decisions-not-just-scores) and [R10T-CHECKS](../../Plans/stello-8-replanning-findings.md#r10t-checks---verification-of-the-six-open-inventory-checks): a local repair can worsen the enclosing decision. `sp05-bin-v7` `Split.Mpc` is verified `<=203,546` rows/D (`0/52` above `500k`), with `9.33M` `MPC_EXPOSED` and `294k` `MPC_*_CONFIRM` interleaved (`575,552` transitions), so the `CTL-04` original-index join fix and explicit `MPC_EXPOSED` allow-list remain mandatory. Verify selective off, then hold actual old mid/end entries, roles and stage schedule identical. In a Stello match `mpc=100` means `t=1`, not off. Check actual static floors and separate admission from verification.
 
 **Tools and edits.** `mpc` and `mpc-end` are not this live audit. Only approved isolated census/replay instrumentation, independent truth tools, tests and local analysis. No production policy, table or model changes.
 

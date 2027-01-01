@@ -1,5 +1,7 @@
 # INT-02 - Reprofile the player
 
+> **Suggested agent setup (optional, non-binding):** Instrumentation/analysis: VS Code + Antigravity extension — `Orchestrator` (Planner: `Gemini Neon High`, Executor: `Gemini Helium High`); timed `HOST-B` runs: `agy` CLI (VS Code closed) — `Gemini Neon Medium` (or `Gemini Helium High`).
+
 Run **one checkpoint of INT-02 only** under the [runbook](README.md) and [INT-02 specification](../../Plans/stello-8-development-03-integration.md#int-02-reprofile-the-player). Reprofile the actual selected configuration before proposing any change. Require [BIND](INT-01.md), BASE, immutable incumbent, workload IDs, permitted exposure and finite **O-I** for matched target hardware, loads and clocks. No tuning.
 
 **Evidence and controls.** [E06-P/C](../../Plans/stello-8-replanning-findings.md#r06-e---what-the-existing-evidence-resolves): concurrency confounds apparent scaling, and shortening a lock can lose useful work. Repeat the [CTL-02 matrix](CTL-02.md) with selective off first, then identical actual mid/end tables. Separate the incumbent engine from any early change. Keep public diagnostics separate from authorized exposed development. No reserve use.

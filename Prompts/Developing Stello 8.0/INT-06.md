@@ -1,8 +1,10 @@
 # INT-06 - Lock or decline
 
+> **Suggested agent setup (optional, non-binding):** VS Code + Antigravity extension — `Gemini Neon Extra` (or `Gemini Carbon High`).
+
 Run **one checkpoint of INT-06 only** using the [runbook](README.md) and [INT-06 specification](../../Plans/stello-8-development-03-integration.md#int-06-lock-or-decline). Decide blind feasibility, **not** the outcome. Require [PKG](INT-05.md), updated custodian [INV](CTL-03.md) capacity and exposure attestations, all active ledgers and **O-I** for planning and rehearsal. Use the source and intended benchmark hosts plus O-T blind returns only. **No allocation or opening in this starter.**
 
-**Evidence and controls.** [R06-POWER/GUARD/RES](../../Plans/stello-8-replanning-findings.md#r06-rules---numerical-proposals-for-owner-decision-before-outcomes) with the [one-look decision](../../Plans/stello-8-development-index.md#native-play). The historical 587 starts represent 106 families; pair dispersion is not fresh family dispersion. Old panel sizes neither prove capacity nor assign rights.
+**Evidence and controls.** [R06-POWER/GUARD/RES](../../Plans/stello-8-replanning-findings.md#r06-rules---numerical-proposals-for-owner-decision-before-outcomes), [R10T-CHECKS](../../Plans/stello-8-replanning-findings.md#r10t-checks---verification-of-the-six-open-inventory-checks) and the [one-look decision](../../Plans/stello-8-development-index.md#native-play). `T-LOCK` verified `21,250` untouched reserve families (`16,500` primary, `1,761` check, `1,989` quality, `1,000` untouched `sp06`/`05b` pilots) plus `86` `MPC_*_CONFIRM` and `1,417` `TEST_SEALED` with zero intervening exposures attested at `2027-01-01`. Still re-attest the lock and validate stratified family SD on exposed aggregates: the historical 587 starts represent 106 families, pair dispersion is not fresh family dispersion, and old panel sizes neither prove capacity nor assign rights.
 
 **Tools and edits.** Lock, analysis validation and synthetic/exposed rehearsals only. No engine changes, scoring protected inputs or reading journals from a future look. `match --resume` and pair intervals cannot enforce a global debit, stratified power or exact recovery. Require validated private scheduling, analysis and custody tools before signing.
 

@@ -1,5 +1,7 @@
 # INT-08 - Record and readiness
 
+> **Suggested agent setup (optional, non-binding):** VS Code + Antigravity extension — `Gemini Neon Medium` (or `Gemini Helium High`) for `audit`/`readiness`; `Gemini Neon High` for `decision` closure synthesis.
+
 Run **one checkpoint of INT-08 only** using the [runbook](README.md) and [INT-08 specification](../../Plans/stello-8-development-03-integration.md#int-08-record-and-readiness). Close **any terminal record** on the source host with permitted attestations and the owner. Missing SP05, no fit, no package, no look and a completed [LOOK](INT-07.md) are all valid entries. Basic closure belongs to the originating approval; **O-R** for the owner's adoption/retention decision or separately priced reporting. No mandatory extra run.
 
 **Evidence and controls.** [R07-OUT](../../Plans/stello-8-replanning-findings.md#r07---owner-answers--2026-12-31--source-checkout): historical adoptions and release matrices grant no present permission. Obtain the terminal reason, parent chain, last verified tuple, incumbent identity, approvals, coverage, costs, exposure and rollback records. Do not manufacture missing upstream results.

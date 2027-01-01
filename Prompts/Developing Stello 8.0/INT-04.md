@@ -1,5 +1,7 @@
 # INT-04 - One dependent contrast
 
+> **Suggested agent setup (optional, non-binding):** Bypass: `Gemini Neon Medium` (or `Gemini Helium High`). If testing (`O-D`): VS Code + Antigravity extension — `Gemini Neon Extra` (or `Gemini Carbon High`), switching to `agy` CLI (VS Code closed) during timed `recheck` passes.
+
 Run **one checkpoint of INT-04 only** under the [runbook](README.md) and [INT-04 specification](../../Plans/stello-8-development-03-integration.md#int-04-one-dependent-contrast). Require [PROFILE](INT-02.md), [RISK](INT-03.md), BIND and eligibility verdict. On pinned source/benchmark hosts, plus approved O-T views if needed, require **O-D before any test**. This is one global slot, including a role change or table fit. No numeric lock, no test.
 
 **Evidence and controls.** [G07-ENGINE](../../Plans/stello-8-replanning-findings.md#r07-map---dependencies-not-plan-units) lists alternatives, not a queue. Require a measured bottleneck or isolated correctable risk, changed premise for any old rejection, fixed control, opportunity floor, claim, meaningful endpoint, precision, harm limits, price and full rechecks before outcomes. Without a test, only a qualifying unchanged configuration can bypass.

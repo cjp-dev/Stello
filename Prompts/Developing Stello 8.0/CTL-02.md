@@ -1,5 +1,7 @@
 # CTL-02 - Incumbent workloads
 
+> **Suggested agent setup (optional, non-binding):** `truth`/`stress` coding: VS Code + Antigravity extension — `Orchestrator` (Planner: `Gemini Neon High`, Executor: `Gemini Helium High`); `work`/`wall` timed runs: `agy` CLI (VS Code closed) — `Gemini Neon Medium` (or `Gemini Helium High`).
+
 Run **one checkpoint of CTL-02 only** under the [runbook](README.md) and [CTL-02 specification](../../Plans/stello-8-development-01-controls.md#ctl-02-incumbent-workloads). Measure current A and establish independent truth, not a new engine. Require [CTL-01](CTL-01.md) `REF` and **O-S** for each finite public schedule on the pinned source/benchmark host. A public proof study needs its own price. No private inputs, selection or training.
 
 **Evidence and inputs.** [E07-Y/N/C](../../Plans/stello-8-replanning-findings.md#r07-e---evidence-that-changes-the-choice): hard FFO gains barely transferred to small solves, and opponent comparisons changed concurrency. Freeze REF, actual tables, masks, sides, case IDs, clocks, order, admission, cold/retained policies and acceptable probe distortion before outcomes.
