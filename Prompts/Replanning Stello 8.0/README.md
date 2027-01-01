@@ -24,6 +24,8 @@ Use these prompts to **choose and write the next Stello 8 plan(s)**, not to deve
 | [R09 - Write execution prompts](R09%20-%20Write%20execution%20prompts.md) | R08 | Source | New execution pack and coverage map |
 | [R10 - Review and hand off](R10%20-%20Review%20and%20hand%20off.md) | R09 | Source, fresh reviewer | Ready or blocked, corrections and first eligible prompt |
 
+**Optional after R10:** On the owner's machine with the existing SP05 data, use [R10T - Finish the plan with existing training data](R10T%20-%20Finish%20the%20plan%20with%20existing%20training%20data.md) in a fresh chat. This focused resumption checks the six unanswered inventory questions and updates the plan with verified facts. It does not start development or replace its checks.
+
 ## Carry state between chats and hosts
 
 - **Source** means this checkout, the tracked results and pinned reference trees. Keep tagged 7.0 and pinned current `main` distinct. If a tree is missing, use a verifiable public revision or mark the evidence unavailable.
