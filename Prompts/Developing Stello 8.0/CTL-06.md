@@ -1,0 +1,15 @@
+# CTL-06 - One early change
+
+Run **one checkpoint of CTL-06@i only**. Follow the [runbook](README.md), [round form](Round-template.md) and [CTL-06 specification](../../Plans/stello-8-development-01-controls.md#ctl-06-one-early-change). Is there useful critical-path work that waiting would forfeit? Require `Quote(0)` from [CTL-05](CTL-05.md) or `Quote(i)` for `i>0` from [EV-07](EV-07.md), verified tuple and ledger. No valid quote: HOLD.
+
+**Evidence and inputs.** [W07-3](../../Plans/stello-8-replanning-findings.md#r07-cost---when-the-ordering-changes) and [H02-Z/F/A](../../Plans/stello-8-replanning-findings.md#r02-h---candidate-ledger): a proof win may save little in concurrent strict jobs. No indispensable priced lot, no credible upside, used global slot or no separate **O-X**: record **bypass** on unchanged search. Do not start an A/B.
+
+**Tools and edits.** If tested, require O-X for one factor, target schedule, controls and reversal on S and the verified job host, existing O-T views and learning debits. Only that isolated prototype, tests and approved measurement hooks may change. `solve-bench` and `bench-gen` cannot replace verified strict batch accounting. No production adoption.
+
+1. **case** - Lock disjoint hours `X` missed by waiting, old/new batch speed `s` and incremental cost `C` including lost overlap, engineering, ports, verification and repeated controls. Bound `sum X*(1-1/s) - C`; an upper bound <=0 closes the diversion. At 1.25x and cost 8, exactly 40 hours only breaks even. Exclude sunk or speculative work.
+2. **contrast** - Spend the one global slot on the registered factor only: provably redundant private fills, independent last-two flips **or** 7-12e setup reuse, **or** isolation-preserving 5-6e tail ordering. Check abort/resize, generation wrap and local resets, unchanged work for kernels, first cuts and certified witnesses for changed trees. Apply [PAR/PROOF](../../Plans/stello-8-development-index.md#parity-and-proof).
+3. **price** - Same immutable scalar and whole-parent queues, attained targets, masks, model, seeds, workers, pages and hash. Compare 1t/1w then actual concurrent 1t jobs; separate forced, ordinary, 20/21/22/23e and stragglers. Charge the complete pipeline including rejects, retries, writes, audits and revalidation. Require unchanged useful output, [R06-TIME](../../Plans/stello-8-development-index.md#wall-time) and **lower net saving >0** with adverse missing jobs. No credit for invalid, censored, ambiguous or failed tests.
+
+**Exit.** Only after owner acceptance freeze a new S and repeat affected controls, exposure, teacher bridge, approvals and quote. Otherwise strip the change and verify restoration. Save `EARLY(i)` with slot balance, evidence, bounds and effective quote. If still valid and affordable, [EV-01@i](EV-01.md); else [LAST](README.md#branch-rules). No second diversion.
+
+**Record/resume.** Append to `Plans\stello-8-development-findings.md` per [handoff rules](README.md#record-and-resume). Drain queues; verify completed batches and debits, quarantine partials. A resumed quote does not renew a test or acquisition slot. Stop.

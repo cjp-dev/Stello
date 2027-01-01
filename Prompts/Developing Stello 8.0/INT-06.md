@@ -1,0 +1,16 @@
+# INT-06 - Lock or decline
+
+Run **one checkpoint of INT-06 only** using the [runbook](README.md) and [INT-06 specification](../../Plans/stello-8-development-03-integration.md#int-06-lock-or-decline). Decide blind feasibility, **not** the outcome. Require [PKG](INT-05.md), updated custodian [INV](CTL-03.md) capacity and exposure attestations, all active ledgers and **O-I** for planning and rehearsal. Use the source and intended benchmark hosts plus O-T blind returns only. **No allocation or opening in this starter.**
+
+**Evidence and controls.** [R06-POWER/GUARD/RES](../../Plans/stello-8-replanning-findings.md#r06-rules---numerical-proposals-for-owner-decision-before-outcomes) with the [one-look decision](../../Plans/stello-8-development-index.md#native-play). The historical 587 starts represent 106 families; pair dispersion is not fresh family dispersion. Old panel sizes neither prove capacity nor assign rights.
+
+**Tools and edits.** Lock, analysis validation and synthetic/exposed rehearsals only. No engine changes, scoring protected inputs or reading journals from a future look. `match --resume` and pair intervals cannot enforce a global debit, stratified power or exact recovery. Require validated private scheduling, analysis and custody tools before signing.
+
+1. **design** - Choose one eligible native package or none on development alone. Freeze both production identities, A control, engines, options, actual tables, load, pages, clocks, balanced order blocks, paired slots, strata, weights, analysis, seed, all validity, fallback, retry, harm, precision and stop rules. One worker, 32 MiB each, 500 ms/move 1t primary, 500 ms 8t, 2 s 1t and current 15 s/game 1t guards.
+2. **capacity** - Reconcile distinct eligible families minus exposed, committed, spent and quarantined without double counting. Prefer one start per family. Prespecified guard overlap is correlated, not replication. Separate play, independent quality/truth and risk capacity and Test. Verify exclusions, selection-fresh vs demonstrably unseen by A, continuations, stage support and all legal children. No inherited assignments, borrowing or replacement starts.
+3. **precision** - Validate actual stratified power using permitted aggregates: 90% at 51.5% against a lower bound >50.5%, one primary. Check all guards (>48% each), dependence, safety and rare-event precision. Use the plan's formula; illustrative counts are not sample orders or joint power. Rehearse both missing-outcome extremes, colour/identity failures and exact-slot continuation. Price all games, audits, failures, resumes and reporting before access.
+4. **consent** - If feasible, present the immutable signed `LOCK` digest, design, debit balance, full price, named custodian and nonadaptive schedule. **Ask for O-F and wait**. Record the explicit answer for that exact lock. No optional extension.
+
+**Exit.** Only full feasibility and O-F make [INT-07](INT-07.md) eligible on separate request. Missing capacity, power, tooling or consent: no access; HOLD for a prospective decision or send a research-only decline to [INT-08](INT-08.md).
+
+**Record/resume.** Append to `Plans\stello-8-development-findings.md` per [handoff rules](README.md#record-and-resume). Recheck blind balances and lock hashes. A changed design requires a new pre-access decision, never a post-outcome repair. Stop.

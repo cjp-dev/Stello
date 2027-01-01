@@ -1,0 +1,132 @@
+# Stello 8 development 2: evaluation
+
+[Index and route](stello-8-development-index.md#route-map) | [Controls](stello-8-development-01-controls.md) | [Owner stops and limits](stello-8-development-index.md#owner-stops) | [Integration](stello-8-development-03-integration.md)
+
+**First find out whether interactions buy better decisions than an equally funded additive fit.** Try the small factorization machine (FM) first, then a compact neural correction on the same inputs **before** growing the corpus. The legacy player A is the adoption control, not a matched scientific control. A production port, a teacher switch and a player win are three different decisions.
+
+## Round contract
+
+Use [G07-FREEZE](stello-8-development-index.md#freezes-and-re-entry) on verified HOST-T. Each `@i` means a distinct, immutable comparison, not a rerun of a mutable directory. New tools on HOST-S require O-S; permitted views require O-T. **Every** fit, lot, qualification and distinguishing comparison here requires O-L and debits the same L07-CAP. No new per-part budget. There are no reserves in this part.
+
+| Record | Required contents |
+|---|---|
+| Entry | Parent ID or attested core, quote, previous good tuple, `S_i,P_i,T_i`, incumbent and roles, allowed IDs and exclusions, exact/proxy anchors, fixed and rotating exposed families, actual exposure weights and resource ledger |
+| Candidate | Provisional `D_i` and counterfactual views, scalar/parent/pair streams, acquisition and teacher lineages, consumed hashes, two seed maps, configuration, optimizer state and checkpoints, reloaded model bytes, integer oracle and validation results |
+| Exit | Per-contrast effects, upper harms, censored cases, support and drift, spend vs limits, **separate** student, teacher, policy, corpus and player-candidate decisions; accepted tuple or rollback, next ID or terminal record |
+
+`@0` uses the reconciled core unless CTL-05 proved an indispensable top-up. At most two paid acquisition attempts **including** that top-up. Charge a proposed lot at its first acquisition/qualification work, not again when the same lot reaches EV-01. Rejection, interruption or unused outputs do not refund the slot. `@1` and possibly `@2` are conditional new questions, never automatic repetitions. No work on an unapproved prefix.
+
+**Shared endpoint.** [L07-DEV and R06-STAT](stello-8-development-index.md#decisions-and-uncertainty) apply to every claimed student gain. Lock contrasts, looks, seeds, selection including ties, strata, credible precision and harm endpoints before learning. Use [tie-neutral loss](../Stello.Net/tools/Stello.Trainer/RegretCommand.cs#L23) and [fixed placements](../Stello.Net/tools/Stello.Trainer/RegretCommand.cs#L106) at h2 with independently certified true margins for **all** legal moves. Work in the mover's perspective, negate the child once. Score reloaded integer models, not checkpoints. Show raw and common exposure-weighted results by actual evaluated D, parity, class, support and role; `D_root+h` only on nonterminal placement lines. Report uncovered mass, no imputation. Compare h1/h3, single choice, best credit, tie frequency, loss tails, WLD reversals, repairs **and** regressions, MAE/RMSE, bias, clipping and seed spread. Do not select on the historical late-root probes, `starts-v6`, reporting data or the candidate's own labels.
+
+## EV-01 Seal the slice
+
+**Question.** Is there one lawful, comparable `D_i` for every arm? **Entry:** [CTL-06@i](stello-8-development-01-controls.md#ctl-06-one-early-change) result or signed bypass, current quote and attested stream. O-L for this instance; zero new positions on adequate core. No new jobs before a costed specification.
+
+**Basis.** [E05-M/V](stello-8-replanning-findings.md#r05-e---how-much-evidence-is-there-for-buying-more-data): [C2 vs C1](benchmark-results/match_sp05_dev200_s2c1clean_vs_s2c2.md) scored 200/400, while a [different shrunk C2 vs A](benchmark-results/match_sp05_dev200_A_vs_s2c2_k30mh.md) scored 192/400, -14 game Elo `[-31,+3]`. Neither proves saturation or a volume cure. A cap can remove old rows when new files appear.
+
+**Experiment.**
+
+1. Keep the original core's historical teacher lineage. For necessary new work start with reproduced A, 1t per engine. Freeze play and label options **separately**: verified Train-only prefixes, keyed seeds, source order, depth, exact thresholds, hash sizes, concurrency, resets, quotas, augmentation and inclusion probabilities. No defaults, book or match seeding. Specify all target IDs or a deterministic private acquisition list and ceilings before selection. In the first deficient cell use at most 4,096 scalar jobs **or** 256 complete parents. No hidden full campaign behind a sampled audit.
+2. Acquire only the approved increment under [CTL-04](stello-8-development-01-controls.md#ctl-04-stream-and-truth). For `@0` stop at the smallest registered prefix restoring support; if none does, stop. New boards at fixed depth and deeper targets for the **same** boards/whole parents are different views. At D38..42 an ordinary nominal d18 can mean d17..13, or a solve if the cutoff applies. Record forced crossings and actual searched depth. No upgrade for an unchanged attained target or an identical certified exact.
+3. Materialize nested active views separately from append-only storage. Against both the parent and all prior keys count retained, newly seen, displaced, repeated, re-entered, upgraded, teacher-only, weight-only and regressed scalars and parents. Keep background fixed in a pure volume comparison. Match actual D/source and branching distribution, weights, masks, exposure and optimizer work. In an upgrade contrast keep the IDs fixed. Reject changed old selections in a pure extension. Report a combined effect if factors cannot be separated.
+
+**Gate and exit.** Require zero unexplained coverage/lineage/label errors, all necessary staged cells and reliable parents at the locked support and precision, independent checks and full ledger reconciliation. Save candidate and counterfactual stream digests, admitted and rejected job counts, actual costs and active-view deltas. Provisional only: EV-02@i next. Failed, censored beyond the specified limit or infeasible: quarantine the lot, restore the last good tuple, LAST. Never fill a missing cell with easier jobs.
+
+## EV-02 Additive controls
+
+**Question.** What would the same training effort buy without interactions? **Entry:** EV-01@i. O-L covers both seeds, controls, baseline, support analysis, export and all planned arms, including unsuccessful fits.
+
+**Basis.** [C04-A/Q](stello-8-replanning-findings.md#r04-c---what-would-isolate-the-effect), [Y05-C/S/G/P/U](stello-8-replanning-findings.md#r05-y---effective-inventory-and-replacement-rules). Late exact loss can improve while earlier decisions get worse. Neither a legacy A comparison nor cleaner labels for just one arm identify an architecture effect.
+
+**Control and work.**
+
+- Fit fresh **L0**, full `stello16` plus 2D mobility. Recover actual source weights, smoothing, stage map, priors, Adam, stopping, shrinkage and rounding if claiming `W3_clean6`; otherwise register a new recipe. Preserve the unrounded raw sum of the **deployed integer base** and freeze its bytes within each seed. Clean R, C2, Tier 2 and A are diagnostics, not L0. A plus a correction is a legacy hybrid.
+- Fit **L+** from the same start with the same extra budget as a correction: additive-only refit and a same-input additive control using the contender's optimizer, stage freedom and mobility. Distinguish `correction vs L0` from `correction vs equally funded additive`. Give no arm a free second pass or a better teacher. Compare with A on development for opportunity cost, not causal attribution.
+- Reconcile [scalar and group loading](../Stello.Net/tools/Stello.Trainer/TrainCommand.cs#L1191) through the new effective-stream exporter, **including actual consumption**. Hash ordered IDs, targets, stage destinations, repeat counts, transformations, weights, parent boundaries, child squares, reliable pair masks and lambdas before shuffling and after replay. With child-side targets `y`, fit `y_a-y_b`; use `-y` for parent ranking. Require gap strictly above `max(pairMinGap,(uncA+uncB)/100)`. Check base lambda `pairWeight*dirScale/(n-1)` and restoration of retained count times base lambda in parent mode, not equal mass per parent. Record pair-only rows that receive no update and sibling-as-scalar overlap.
+- Across L+, FM and neural arms match two independent paired seeds, order, examples and whole-group transforms, scalar and sibling losses on the **combined prediction**, clipping, stopping and tuning opportunities, exposure and resource ceilings including retraining, export and reload. Stop on `VAL_EARLY_STOP`, decide on explicit exposed development only. Report work and time separately: equal epochs are not equal updates. Test a tiny deterministic optimizer and interrupted restart, including repeated indices, untouched momentum, bias correction, rate changes, clipping and decay. Touched-only is not dense AdamW. Save moments, row steps, schedule, sampler, RNG and cursor. No optimizer ablation hidden in a model contrast.
+
+**Gate and exit.** Zero consumption or integer-oracle differences, no unplanned cap, neighbour stage or validation fill. Match the declared resources and support, including both seeds, or mark infeasible, not a model loss. Save L0/L+ bytes, additive comparisons, common objective and development baselines. A weak L0 alone is not grounds for buying labels. EV-03@i next; if no matched control, discard this comparison and take LAST.
+
+## EV-03 Small FM
+
+**Question.** Do pairwise interactions improve decisions beyond additive effects? **Entry:** EV-02@i; O-L, F16 entry arm only, no rank or width search.
+
+**Basis.** [E07-F](stello-8-replanning-findings.md#r07-e---evidence-that-changes-the-choice). Stello B lost to Edax FM at 500 ms [1t](benchmark-results/match_p7_v7_vs_edax_fm_500ms_1t.md) and [8t](benchmark-results/match_p7_v7_vs_edax_fm_500ms_8t.md) by 19 and 25 game Elo. But [unrounded h1 regret](Stello%207%20Edax%20FM%20Evaluation.md#L52) was 3.047 vs A's 2.410 discs/root; rounded FM top sets changed under symmetry on 181/300 roots. Different base and search. Test Stello's own tied multiset.
+
+**Experiment.** Retain all L0 terms. Correct the 16 occurrences of the four complete `corner9`, `edge+2x`, `hv2`, `center10` orbits, phase-shared rank 8. Verify geometry and 72,819 folded rows, 120 unordered pairs, 582,552 signed-byte row bytes before overhead. Use shape plus folded representative, not packed offsets. Count duplicate occurrences, unsupported and rare joint inputs. Require exact D4 invariance, including reflection stabilizers.
+
+- For vectors `v_i`, `S=sum(v_i)`, `F=(S.S-sum(v_i.v_i))/2` discs; predict `L0_raw/u + F` with mobility. A row occurring `c` times has derivative `c*(S-v)`. Test explicit unordered pairs and central differences for scalar and pair losses with duplicates, empty, singleton and mixed inputs. Zero unseen rows. Initialize supported factors small, seeded and **nonzero**; an all-zero fit has zero gradient.
+- Lock scale `Q`, ticks per disc `u`, signed clipping and rounding before fitting. [I04-F](stello-8-replanning-findings.md#r04-i---numerical-contract-and-evaluator-coverage) gives a candidate contract: i8 `z=clip(roundAway(Q*v),-128,127)`, `Z=norm2(sum z)-sum norm2(z)`, one `roundAway(u*Z/(2*Q^2))` addition in raw ticks. Compare a signed 64-bit explicit-pair oracle. Prove all partial sums, reductions, multiplication, rescaling and `raw*100` before narrowing. Rank zero and nonzero rank with zero factors must reproduce L0 through the offline scorer now and all applicable search paths at INT-01, not just a disabled branch. Record clipping, zeroing and loss after reload.
+
+**Gate and exit.** Zero wrong integers or symmetry/gradient failures; use L07-DEV vs the frozen base and budget-matched additive controls for any interaction claim. Save both factor sets, basis, export/quantization checks, decision deltas including severe errors and projected traffic. A flat or inferior FM ends its growth, not the independent W32 question. Pass the fit or explicit failed-control record to EV-04@i. An isolated invalid arm is excluded, never scored as a loss; shared defect: LAST. No player promotion.
+
+## EV-04 Compact neural bridge
+
+**Question.** Does higher-order context help on those **same** occurrences? **Entry:** EV-03@i decision including a failed FM, valid EV-02 controls; O-L for the W32 entry. No new labels or policy between arms.
+
+**Basis.** [E07-N/W](stello-8-replanning-findings.md#r07-e---evidence-that-changes-the-choice), [EG8 probe](Investigation%20of%20Egaroucid%208%20and%20possible%20ideas%20for%20Stello%208%20and-or%20Stello%209.md#local-results-separate-evaluation-from-search). On the same exposed roots the full residual improved its own base MAE 7.233 to 5.634; h1/2/3 regret differences vs A were +0.321/-0.200/+0.179. All intervals included zero. Static improvement does not pay for online computation.
+
+**Experiment.** Fit a D4-tied signed-byte embedding sum on the F16 inputs over the same raw L0 and mobility. W32 means **width**, not 32 lookups. Clip and multiply corresponding halves, 16 products to 16 hidden units to one correction. No second embedding bank. Match stage freedom for the primary comparison, e.g. one shared head; untying 15 four-placement heads is a separate restriction test, not a free change. Keep base, target signs, scalar and group selection, seeds and budget identical. Compare with L+, L0 and the same-slice F16 or preserve its documented failure. Identical unordered bags can erase orientation for both models.
+
+Fix units, signedness, head map, bias, shifts including negative rounding, clip points, products, padding, scaling and addition before conversion. Require per-layer widened reference and independent managed integer scorer against exported bytes. Test zero output including biases, extrema, half ticks, odd tails, alternating signs, D4, duplicates and phase changes. Compare float, simulated and **reloaded** integers, activation saturation by support and rare-state divergence. The row payload is 2,330,208 B and logical reads 512 B/score vs F16's 128 B, not measured traffic, latency or peak memory.
+
+**Gate and exit.** Zero unintended saturation, overflow, export, integer or symmetry differences. Apply L07-DEV against matched controls. A claim over FM also requires the direct matched contrast; a failed FM is not a numerical comparator. A cheaper L+ explanation wins attribution over a more complex story. Save the common-slice bridge, archived scorer, training/validation spend and cost bounds. Flat, float-only or uneconomic: close this arm. If skipped for feasibility or by owner, record `not run` and no growth without a completed bridge; only independently supported cheaper results remain. EV-05@i or its bypass next; shared defect: LAST.
+
+## EV-05 One distinguishing check
+
+**Question.** Would removing one measured restriction change the decision? **Entry:** EV-04@i record and valid comparison. Bypass to EV-06@i unless a single prespecified trigger and contrast apply and O-L covers it. One slot **total**, no follow-on sweep after a negative or interruption.
+
+**Basis.** [H04-F/G/R/P/L](stello-8-replanning-findings.md#r04-h---models-counterfactuals-and-stopping-points), [E04-S](stello-8-replanning-findings.md#r04-e---claims-contrary-evidence-and-where-to-look). Capacity, coverage, weighting and rounding are plausible alternatives. More rank cannot separate identical bags, and better early MAE has coincided with worse regret.
+
+**Experiment.** Fix `D_i,S_i,P_i,T_i`, inputs except the one factor, work, both seeds, matched controls and integer tests. Select **one** row and **one** axis prospectively, or none:
+
+| Observed restriction | Permitted discriminator if registered | What it cannot show |
+|---|---|---|
+| FM cost, omitted interactions or saturation | K4 at 16 for cost, F64 K8 for omitted shapes, or K16 at 16 for supported rank | A 64-input neural result needs coverage-matched F64 and additive controls in the same priced contrast; otherwise no such claim. |
+| Phase signs, base interference or lost geometry | One phase split, matched joint refit, or D4-component permutation including fold and stabilizer; reprove gradients and invariance | Changing coverage and rank together is not an orientation test. |
+| Neural capacity or missing context | One bucket-head or width contrast, **or** narrow pattern replacement vs the same trunk as a residual if both cheap arms are inadequate | Charge all pretraining, phase bank, mobility, skip and remaining linear roles. No free XS-to-L ladder or changed orientation/objective. |
+| Supported additive bias or delivery cost | One reliability weight at fixed masses, reliable close-pair focus, shrinkage **or** rounding on identical raw counts, family-out-of-fold background denoising, **or** a per-shape net enumerated to v4 | Keep connected family/board/child origins out of their own teacher and exact targets untouched. Only shape, folded state and stage index a v4 cell; verify every serialized cell. |
+
+**Gate and exit.** Same L07-DEV, integer, support and cost rules as the parent contrast. Record trigger, counterfactual, actual costs and retained or rejected scorer. Failure or inconclusion: restore the simpler qualified control and close the restriction, not another axis. EV-06@i next; shared defect: LAST. A result belongs only to its slice; no unpriced refit or automatic extra arm later.
+
+## EV-06 Judge the round
+
+**Question.** Which effect survived fair accounting, and is another question worth buying? **Entry:** EV-05@i result or bypass, all arm records and counters. O-L includes this analysis; no new fit or sample by inspection.
+
+**Basis.** [E06-M](stello-8-replanning-findings.md#r06-e---what-the-existing-evidence-resolves) shows a displayed h2 gain of 0.045 concealing gains at D39-40 and harm at D41-43. [R05-DRIFT/LIMIT](stello-8-replanning-findings.md#r05-r---repeatable-fm-round-and-neural-handoff) calls for fixed and rotating families, not repeated selection on a single favorable block.
+
+**Comparison.** Reconcile predeclared contrasts, both seeds, uncertainty, support and L07-DEV for each claim. For later rounds compare the same student fit on the prior and proposed views, from common initialization. Separate nested-volume, same-ID upgrade, teacher and policy effects from best feasible student at equal **total** spend. For a teacher trial also require the EV-07 independent qualification and **better matched-spend student vs the old teacher**, not just better labels on a shorter list. Charge rejected work, qualification and all rematched controls in the marginal hours. Report effective families `(sum w)^2/sum(w^2)`, largest share, rare supported cells at equal volume, novelty, repeated and zero-pair parents, pair mass, inherited errors, clipping, severe tails and fixed vs rotating decisions.
+
+**Gate and exit.**
+
+- Accept the **view**, not the player, only on reconciled support and, for growth, replicated improvement clearing both the absolute and per-hour hurdles with stable coverage. Otherwise restore the prior `D,S,P,T` including all masks and masses. No switch on label gain without transfer. A positive teacher-only result can support labeling in qualified strata, not deployment. An expensive player candidate does not become a teacher.
+- A supported flat FM closes FM growth; a valid failed FM remains the control for the common comparison. If both interactions fail or L+ explains the gains, retain the best supported simpler result. No growth after weak, invalid, skipped-bridge or drift-frozen evidence. Record the one-check and consecutive-flat counters, not just the winning arm.
+- Only with a completed common comparison, a supported candidate, a specific independent remaining deficit or supervision signal, stable coverage, usable rotating families, remaining slots and a feasible all-in price may the owner consider **EV-07@j**, `j=i+1`. No evidence that another fit could change the decision means stop. Otherwise send the accepted bridge to EV-08 or take LAST. Save the round verdict, signed active-view digest, failure reasons, costs and remaining ledger.
+
+## EV-07 Price the next question
+
+**Question.** Should the next paid addition buy new positions, better labels, or a different trajectory distribution? **Entry:** EV-06@i positive eligibility, `j=i+1 <=2`, remaining shared attempt and resource limits, prospective O-L. One proposed teacher switch across all rounds. No generation just to decide what to measure.
+
+**Basis.** [H05-F/T/U and W05-C](stello-8-replanning-findings.md#r05-h---three-investments-on-the-same-budget), [C05-V/T/P/X](stello-8-replanning-findings.md#r05-c---separate-what-improves). Repeated fitting buys an option to stop, not better examples by itself. With illustrative 24 h matched fits and 12 h qualification, three fits leave 36 h for a switch vs 48 h with fixed supervision. A 1.25x cost per usable addition would require about 1.67x gain per addition under linear returns. These are not forecasts.
+
+**One treatment per quote.** Price one next nested prefix plus the controls, audits and rematched bridge. Keep a fixed ordinary distribution, independently randomized exploration and any targeted Train-only disagreement supplement separate. Lock source shares, rare/pass/nonpreferred coverage and exclusion digests in advance. Changing both labels and policy is not an identified teacher effect.
+
+| Choice | Required controlled comparison |
+|---|---|
+| Fixed first | Hold `S,P` and the teacher model fixed. For new coverage keep the full `T` and attained quality fixed. For an upgrade on identical boards/whole parents vary only the registered labeling effort. Depth and cutoff belong to [the `T` identity](stello-8-development-index.md#freezes-and-re-entry): pin both configurations before work, never overwrite one with the other. Charge each prefix comparison. A cap or identical proof delivering no new information stops the purchase. |
+| Teacher proposal | Freeze a representative list independent of either teacher: same oriented boards, complete legal children, sides, masks, seeds, depth, cutoff, clears, hash and workers. Compare stored labels on exposed nontraining anchors **outside both solve cutoffs**, including forced crossings separately. Use hidden independent cold exact or demonstrably stronger checked early anchors, not self-agreement. Measure actual child-label tie-neutral loss, bias, severe reversals, attained coverage and useful throughput. Do not purchase identical certified truths as improvement. |
+| Policy proposal | One fixed teacher, identical eligible Train origins, sides, seeds and exploration; vary only the move evaluator or only play depth. Key randomness by game, placement and purpose. Freeze both reaches, label shared boards once. Compare matched D/source/depth quotas and natural coverage, rejects, novelty, costs and downstream students on common development. |
+
+[Self-play](../Stello.Net/tools/Stello.Trainer/GenerateA1Command.cs#L350) uses one evaluator for [trajectory hb16](../Stello.Net/tools/Stello.Trainer/GenerateA1Command.cs#L535) and [root](../Stello.Net/tools/Stello.Trainer/GenerateA1Command.cs#L612) and [child](../Stello.Net/tools/Stello.Trainer/GenerateA1Command.cs#L667) labels. Fixed openings do not freeze subsequent boards. Require separate identity and replay tools; an unmodified evaluator swap tests a package. A new teacher needs a safe binding at its proposed budget. If missing, require separate O-I for that isolated binding and apply the integer, proof and applicable risk contracts **inside this comparison**. No dependency on a future player port or confirmation. If unavailable, no switch.
+
+**Gate and exit.** Require nonempty independent support and a prelocked useful anchored improvement with adjusted positive lower bound and L07-DEV harm checks for a proposed teacher. Lock exact teacher endpoint, threshold and uncovered strata before the comparison. No promotion by Elo. For target-only student refits hold IDs, scalar weights and common reliable pair masks/lambdas fixed; record induced filters separately. Preserve the old-teacher matched-spend counterfactual through EV-06@j. Reject unqualified teacher or unsupported policy; keep the old one. A fixed alternative needs its own independent premise, prior registration and remaining attempt, not a rescue purchase. No admissible contrast: EV-08. Otherwise save `Quote(j)`, anchor and acquisition digests, provisional factors, price and fallback; [CTL-06@j](stello-8-development-01-controls.md#ctl-06-one-early-change) next. No acquired view becomes active here.
+
+## EV-08 Provisional selection
+
+**Question.** Is one scorer worth integrating? **Entry:** accepted EV-06, declined next quote or LAST with a valid earlier bridge. O-L for closure only. No new look or data.
+
+**Basis.** [R07-LATER](stello-8-replanning-findings.md#r07-later---what-waits-for-results), [U04-2/3/4](stello-8-replanning-findings.md#r04-out---decisive-unknowns-for-r06). A better quantized decision may not pay for traffic or changed pruning. A proof or clock improvement can remain possible on A.
+
+**Control and gate.** Compare only supported same-slice results using the locked tie/selection rule and L07-DEV. Keep L0, L+, best credible FM or failure, W32 or explicit skip, and the one optional check distinct. No selecting a fortuitous seed, borrowing an old score across freezes or substituting a runner-up after confirmation. Require reproducible serialized bytes, a warranted incremental decision gain and plausible cost on at least the intended native roles. Preserve the fixed A comparison; offline success does not change the incumbent.
+
+**Exit.** Freeze at most one provisional scorer, base, roles, unchanged table control, last accepted tuple and separate teacher/policy decisions. Archive even rejected offline scorers and evidence where valid. Pass to [INT-01](stello-8-development-03-integration.md#int-01-bind-the-scorer) for the scorer, or for A only if independent, explicitly funded engine work merits reprofiling. If no case remains, retain A, roll back provisional views and go directly to [INT-08](stello-8-development-03-integration.md#int-08-record-and-readiness). No unused resource or family assignment transfers.

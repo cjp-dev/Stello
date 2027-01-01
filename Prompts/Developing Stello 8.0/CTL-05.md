@@ -1,0 +1,15 @@
+# CTL-05 - Support and cost
+
+Run **one checkpoint of CTL-05 only** under the [runbook](README.md) and [CTL-05 specification](../../Plans/stello-8-development-01-controls.md#ctl-05-support-and-cost). Decide whether the core can answer the matched question. Require [BASE](CTL-02.md), [STREAM](CTL-04.md), **O-T** for eligible views and **O-L** for the bounded audit and learning sheet on verified HOST-T and target. **No acquisition here.**
+
+**Evidence and inputs.** [E05-H/V](../../Plans/stello-8-replanning-findings.md#r05-e---how-much-evidence-is-there-for-buying-more-data): 81.9% of nodes grouped by root is not exposure at the evaluated board. Historical density and development losses do not price new labels. Bring the role trace, effective consumption, independent anchors, fixed and rotating exposed blocks, prior ledger and resource limits.
+
+**Tools and edits.** Analysis, preregistration and permitted local reports only. Use verified capture and stream tools. Neither `bench-gen` nor `eval-val` computes joined support or whole-job cost. Missing joins or accounting require approved tooling first; no new engine or model changes.
+
+1. **lock** - Start the [round form](Round-template.md). Before results fix mandatory cells, minimum support, precision and denominators, anchors, comparable workloads, masks, strata, arms, two seed maps, all possible contrasts/looks, tie rule, harms, optional discriminator trigger and stop routes. Identify missing decisions for the owner; do not supply arbitrary defaults.
+2. **support** - Reproduce BASE on target. Separate common exposure from induced trees. Join actual D x role x parity x source to Train-only zero/rare/common and joint support, independent families, complete reliable parents, weights and anchored losses. Reconcile displacement, repeats and pair-only zero updates. Correct a selection problem on existing inputs first, recording any treatment change. Never mine development into Train.
+3. **quote** - Adequate support means **zero additions**. Only a reproducible blocking deficit after reconciliation permits pricing the smallest ordered prefix in one cell. Compare new coverage vs attained upgrades separately against no addition. First cell at most 4,096 scalar jobs **or** 256 whole parents. Pin core, baseline S and A-based P/T for new work. Price critical hours, attempts, both seeds, controls, verification, failures, rollback and refits against the [shared limits](README.md#owner-stops).
+
+**Exit.** Save `Quote(0)` with support table, exposure/anchor digests, bill, headroom and signed learning/contrast sheet. Require all mandatory cells supported or a bounded, justified, affordable restoration plan. Even a zero quote goes to [CTL-06@0](CTL-06.md). Unknown support/precision: HOLD, not a deficit. If infeasible, narrow prospectively with approval or retain A and close at [INT-08](INT-08.md).
+
+**Record/resume.** Append to `Plans\stello-8-development-findings.md` per [handoff rules](README.md#record-and-resume). Recheck consumption, workload and ledger IDs after interruption. Reprice changed inputs under new authority; never revise thresholds after outcomes. Stop.
