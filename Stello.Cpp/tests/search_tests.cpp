@@ -1,6 +1,7 @@
 #include "tests/test_harness.hpp"
 
 #include "cli/bench.hpp"
+#include "cli/capture.hpp"
 #include "core/bits.hpp"
 #include "core/board.hpp"
 #include "core/cpu.hpp"
@@ -4517,6 +4518,52 @@ STELLO_TEST(phase7_sp04_gate_eg7_interruptions_only_moves_and_retry_invariants) 
                 STELLO_CHECK_EQ(after.score, truth20);
             }
         }
+    }
+}
+
+STELLO_TEST(ctl01_capture_sha256_and_validation) {
+    // NIST FIPS 180-4 test vectors for SHA-256.
+    {
+        const std::string_view empty = "";
+        STELLO_CHECK_EQ(
+            cli::sha256_hex(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(empty.data()), empty.size())),
+            std::string("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"));
+        const std::string_view abc = "abc";
+        STELLO_CHECK_EQ(
+            cli::sha256_hex(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(abc.data()), abc.size())),
+            std::string("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"));
+    }
+
+    // Fail-closed argument validation (none of these mutate forced CPU tier).
+    std::string err;
+    {
+        const std::array<std::string_view, 4> missing_cpu = {"--eval-mode", "embedded", "--out", "x.json"};
+        STELLO_CHECK(cli::cmd_capture(missing_cpu, err) != 0);
+        STELLO_CHECK(!err.empty());
+    }
+    {
+        const std::array<std::string_view, 6> auto_cpu = {"--cpu", "auto", "--eval-mode", "embedded", "--out", "x.json"};
+        STELLO_CHECK(cli::cmd_capture(auto_cpu, err) != 0);
+        STELLO_CHECK(!err.empty());
+    }
+    {
+        const std::array<std::string_view, 8> eval_default = {
+            "--cpu", "portable", "--eval-mode", "file", "--eval", "default", "--out", "x.json"
+        };
+        STELLO_CHECK(cli::cmd_capture(eval_default, err) != 0);
+        STELLO_CHECK(err.find("default") != std::string::npos);
+    }
+    {
+        const std::array<std::string_view, 6> missing_eval = {
+            "--cpu", "portable", "--eval-mode", "file", "--out", "x.json"
+        };
+        STELLO_CHECK(cli::cmd_capture(missing_eval, err) != 0);
+    }
+    {
+        const std::array<std::string_view, 8> forbidden_eval = {
+            "--cpu", "portable", "--eval-mode", "embedded", "--eval", "foo.bin", "--out", "x.json"
+        };
+        STELLO_CHECK(cli::cmd_capture(forbidden_eval, err) != 0);
     }
 }
 

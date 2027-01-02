@@ -616,6 +616,7 @@ public sealed class Sp05AuditTests
             Assert.Throws<InvalidDataException>(() => MatchJournal.Resume(gamesPath, badEvalB, starts));
 
             // 6B. MpcCommand --split mpc fails loudly when Split.Mpc is empty (even if Split.Test exists!)
+            //     and rejects invocations missing explicit --family-manifest / --allowed-roles MPC_EXPOSED / --out.
             string mpcDir = Path.Combine(temp, "mpc-data");
             Directory.CreateDirectory(mpcDir);
             var buf = new byte[Trainer::Stello.Trainer.Sample.Bytes];
@@ -623,13 +624,33 @@ public sealed class Sp05AuditTests
             File.WriteAllBytes(Path.Combine(mpcDir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Test, 20)), buf);
             File.WriteAllBytes(Path.Combine(mpcDir, Trainer::Stello.Trainer.TrainingData.FileName(Trainer::Stello.Trainer.Split.Test, 40)), buf);
 
-            Assert.Throws<InvalidDataException>(() =>
+            var exRunImplicit = Assert.Throws<Trainer::Stello.Trainer.StreamContractViolationException>(() =>
                 Trainer::Stello.Trainer.MpcCommand.Run(Trainer::Stello.BookTool.Options.Parse(
                     ["--data", mpcDir, "--split", "mpc", "--from", "20", "--to", "20"])));
+            Assert.Equal(Trainer::Stello.Trainer.StreamFaultCode.MixedOrImplicitReaderRejected, exRunImplicit.FaultCode);
 
-            Assert.Throws<InvalidDataException>(() =>
+            var exEndImplicit = Assert.Throws<Trainer::Stello.Trainer.StreamContractViolationException>(() =>
                 Trainer::Stello.Trainer.MpcCommand.RunEnd(Trainer::Stello.BookTool.Options.Parse(
                     ["--data", mpcDir, "--split", "mpc", "--from", "40", "--to", "40"])));
+            Assert.Equal(Trainer::Stello.Trainer.StreamFaultCode.MixedOrImplicitReaderRejected, exEndImplicit.FaultCode);
+
+            string mfPath = Path.Combine(temp, "mini-manifest.tsv");
+            var famKey = Trainer::Stello.Trainer.BoardKey.Of(Board.Initial.Black, Board.Initial.White);
+            File.WriteAllLines(mfPath, [
+                "fam_hash\tmin_own\tmin_opp\tv6_split\trole\td3_line",
+                $"{famKey.FamilyHash:x16}\t{famKey.MinOwn:x16}\t{famKey.MinOpp:x16}\tMpc\tMPC_EXPOSED\td3c5f6f5e6c6",
+            ]);
+            var miniManifest = Trainer::Stello.Trainer.FamilyPartitionManifest.Load(mfPath, requireComplete: false);
+
+            var exEmpty20 = Assert.Throws<Trainer::Stello.Trainer.StreamContractViolationException>(() =>
+                Trainer::Stello.Trainer.MpcCommand.LoadVerifiedMpcPositions(
+                    mpcDir, Trainer::Stello.Trainer.Split.Mpc, 20, 20, 10, miniManifest, [Trainer::Stello.Trainer.FamilyRole.MpcExposed]));
+            Assert.Equal(Trainer::Stello.Trainer.StreamFaultCode.MissingShard, exEmpty20.FaultCode);
+
+            var exEmpty40 = Assert.Throws<Trainer::Stello.Trainer.StreamContractViolationException>(() =>
+                Trainer::Stello.Trainer.MpcCommand.LoadVerifiedMpcPositions(
+                    mpcDir, Trainer::Stello.Trainer.Split.Mpc, 40, 40, 10, miniManifest, [Trainer::Stello.Trainer.FamilyRole.MpcExposed]));
+            Assert.Equal(Trainer::Stello.Trainer.StreamFaultCode.MissingShard, exEmpty40.FaultCode);
         }
         finally
         {

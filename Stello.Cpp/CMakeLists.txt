@@ -203,6 +203,7 @@ if(STELLO_BUILD_CLI AND NOT EMSCRIPTEN)
     add_executable(stello-cpp
         src/cli/main.cpp
         src/cli/bench.cpp
+        src/cli/capture.cpp
         $<TARGET_OBJECTS:stello_core_base>
         $<TARGET_OBJECTS:stello_core_isa>
     )
@@ -318,6 +319,7 @@ if(STELLO_BUILD_TESTS AND NOT EMSCRIPTEN)
         tests/wasm_protocol_tests.cpp
         src/wasm/protocol.cpp
         src/cli/bench.cpp
+        src/cli/capture.cpp
     )
     target_include_directories(stello_tests_base PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(stello_tests_base PRIVATE stello_core_config stello_warnings)

@@ -24,10 +24,14 @@ internal static class TrainerProgram
           report --model <file> [--data <folder>] [--max-per-discs N] [--name <name>]
                                     The model's error on the test positions per number of empty squares, next to
                                     Stello 1 (scaled).
-          mpc [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--split auto|mpc|test] [--workers N] [--out <file.csv>] | mpc --fit <file.csv>
-          mpc-end [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--split auto|mpc|test] [--workers N] [--out <file.csv>] | mpc-end --fit <file.csv>
-                                    Search test positions without selectivity to every depth and fit the Multi-ProbCut
-                                    error model (the spread of deep minus shallow values).
+          mpc --data <dir> --out <file.csv> --split mpc --family-manifest <tsv> --allowed-roles MPC_EXPOSED
+              [--mpc-partition <json> --mpc-half fit|audit] [--from 14] [--to 52] [--per-discs 100] [--max-depth 12] [--workers N]
+              | mpc --fit <file.csv> --fit-proof <proof.json>
+          mpc-end --data <dir> --out <file.csv> --split mpc --family-manifest <tsv> --allowed-roles MPC_EXPOSED
+              [--mpc-partition <json> --mpc-half fit|audit] [--from 38] [--to 50] [--per-discs 100] [--max-depth 10] [--solve-s 60] [--workers N]
+              | mpc-end --fit <file.csv> --fit-proof <proof.json>
+                                    Collect attested MPC_EXPOSED positions with exact original-index provenance join and
+                                    fit the Multi-ProbCut error model (blocks unproved CSV shortcuts and non-Exact solves).
           relabel-a1 [options]      Relabel Stage 0 positions with Stello deep search / exact endgame.
           selfplay-a1 [options]     Generate Stage 0-split self-play roots, sibling groups, book, and forced passes.
           verify-split-v6 [options] Verify 0 D4-canonical overlaps between corpus shards and Stage 0 Split.Test.
@@ -43,6 +47,43 @@ internal static class TrainerProgram
           audit-stello16-val [opts] Phase 5.1: Validation-only stello16 LOO and 64-slot shape replacement audit.
           bench-gen [options]       Phase 5.1: Throughput estimator for d16 / exact data generation.
           blind-audit [options]     Read-only blind inventory, provenance, M05-JOIN, effective-yield, and ref audit.
+          ctl04-faults [--json-out <file>]
+                                    CTL-04 synthetic fail-closed rehearsal for restricted stream reader and blind exclusion.
+          ctl04-join [--json-out <file>]
+                                    CTL-04 / join synthetic boundary & fail-closed rehearsal for M05-JOIN & MPC isolation.
+          ctl04-lineage --mode synthetic [--json-out <file>]
+          ctl04-lineage --mode host-t [--manifests <dir>] [--bg <dir>] [--deep <d1;d2;...>] [--raw-v0002 <dir>]
+                        [--v0002-train-per-disc 40] [--v0002-other-per-disc 10] [--v0002-fp-cap 1000]
+                        [--workers N] [--json-out <file>]
+                                    CTL-04 / lineage read-only synthetic rehearsal or HOST-T blind lineage & transposition audit.
+          ctl04-labels --mode synthetic [--json-out <file>]
+          ctl04-labels --mode host-t [--manifests <dir>] [--bg <dir>] [--deep <d1;d2;...>]
+                       [--eg8-exe <path>] [--eg8-resources <dir>] [--edax-exe <path>] [--edax-eval <path>]
+                       [--workers N] [--mid-ref-depth 10] [--max-oracle-evals 4000] [--json-out <file>]
+                                    CTL-04 / labels synthetic label-replay rehearsal or HOST-T quarantine & cold oracle audit.
+          ctl04-stream --mode synthetic [--json-out <file>]
+          ctl04-stream --mode host-t [--manifests <dir>] [--bg <dir>] [--deep <d1;d2;...>]
+                       [--workers N] [--pass2-workers N] [--json-out <file>]
+                                    CTL-04 / stream synthetic consumption replay rehearsal or HOST-T two-pass deterministic replay.
+          ctl05-support-join --mode synthetic [--json-out <file>]
+          ctl05-support-join --mode host-t --lock-json <file> --manifests <dir> --bg <dir> --deep <d1;d2;...>
+                             --exposure <f1.json;...> [--anchor-sib <f> --anchor-families <tsv> --anchor-cert <json>]
+                             [--model <bin>] [--json-out <file>]
+                                    CTL-05 / support 72,819-row F16/W32 + 120-pair joint support, displacement reconciliation,
+                                    inverse-probability exposure join, and R06-STAT PCG64 family-clustered anchor regret join.
+          ctl05-anchors --mode synthetic [--json-out <file>]
+          ctl05-anchors --mode split-pilot-host-t|certify-host-t|build-rot0-host-t [options]
+                                    CTL-05 / support deterministic exposed pilot split (PCG64 seed=60607) and cold dual-oracle
+                                    (Egaroucid 8.0.0 == Edax 4.7) exact anchor certification & DEV_ROT_0 construction.
+          ev02-rehearse --mode synthetic [--json-out <file>] [--emit-synthetic-host-t <dir>]
+                                    OS-PRE-2/2B strictly synthetic rehearsal suite for EV-02 stream, optimizer/restart, L0_raw,
+                                    L+ controls, independent integer anchor scorer, and synthetic HOST-T-layout fixture emitter.
+          ev02-train --mode replay-only|l0|lplus-refit|lplus-f16 --manifests <dir> --bg <dir> --deep <d1;d2;...> [options]
+                                    EV-02 offline HOST-T-layout multi-stage runner reusing StreamConsumptionReplay's tiered
+                                    blind exclusions (locked: --max-per-discs 10000000 --smooth 0 --dedup best
+                                    --pair-focus-norm parent, stello16 + 2D mobility, 60 stages, u=16, VAL_EARLY_STOP-only).
+          ev02-eval --model-a <bin> --anchor-sib <sib> --anchor-families <tsv> --anchor-cert <json> --allowed-role <role>
+                                    EV-02 independent reloaded integer anchor scorer (DEV_FIXED / DEV_ROT_0 h2 tie-neutral).
         """;
 
     public static int Main(string[] args)
@@ -83,6 +124,16 @@ internal static class TrainerProgram
                 "audit-stello16-val" => ValAuditCommand.RunAuditStello16Val(options),
                 "bench-gen" => ValAuditCommand.RunBenchGen(options),
                 "blind-audit" => BlindAuditCommand.Run(options),
+                "ctl04-faults" => Ctl04FaultsCommand.Run(options),
+                "ctl04-join" => Ctl04JoinCommand.Run(options),
+                "ctl04-lineage" => Ctl04LineageCommand.Run(options),
+                "ctl04-labels" => Ctl04LabelsCommand.Run(options),
+                "ctl04-stream" => Ctl04StreamCommand.Run(options),
+                "ctl05-support-join" => Ctl05SupportJoinCommand.Run(options),
+                "ctl05-anchors" => Ctl05AnchorsCommand.Run(options),
+                "ev02-rehearse" => Ev02Command.RunRehearse(options),
+                "ev02-train" => Ev02Command.RunTrain(options),
+                "ev02-eval" => Ev02Command.RunEval(options),
                 _ => Fail(Usage),
             };
         }
@@ -90,7 +141,7 @@ internal static class TrainerProgram
         {
             return Fail(exception.Message);
         }
-        catch (Exception exception) when (exception is InvalidDataException or FormatException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is InvalidDataException or FormatException or IOException or UnauthorizedAccessException or StreamContractViolationException)
         {
             return Fail(exception.Message);
         }

@@ -16,11 +16,14 @@ internal sealed class StelloLibrary : IDisposable
     private readonly DestroyDelegate _destroyEngine;
     private readonly EngineStatusDelegate _clearHash;
     private readonly SetThreadsDelegate _setThreads;
+    private readonly SetYbwcDelegate _setYbwc;
+    private readonly LargePagesDelegate _largePages;
     private readonly SearchDelegate _search;
     private readonly CreateSignalsDelegate _createSignals;
     private readonly DestroyDelegate _destroySignals;
     private readonly SignalsDelegate _resetSignals;
     private readonly SignalsDelegate _cancelSignals;
+    private readonly SignalsDelegate _moveNowSignals;
 
     private StelloLibrary(ModuleHandle module, string path, string sha256)
     {
@@ -38,11 +41,14 @@ internal sealed class StelloLibrary : IDisposable
         _destroyEngine = Export<DestroyDelegate>("stello_engine_destroy");
         _clearHash = Export<EngineStatusDelegate>("stello_engine_clear_hash");
         _setThreads = Export<SetThreadsDelegate>("stello_engine_set_threads");
+        _setYbwc = Export<SetYbwcDelegate>("stello_engine_set_ybwc");
+        _largePages = Export<LargePagesDelegate>("stello_engine_large_pages");
         _search = Export<SearchDelegate>("stello_engine_search");
         _createSignals = Export<CreateSignalsDelegate>("stello_signals_create");
         _destroySignals = Export<DestroyDelegate>("stello_signals_destroy");
         _resetSignals = Export<SignalsDelegate>("stello_signals_reset");
         _cancelSignals = Export<SignalsDelegate>("stello_signals_cancel");
+        _moveNowSignals = Export<SignalsDelegate>("stello_signals_move_now");
     }
 
     public string Path { get; }
@@ -261,9 +267,37 @@ internal sealed class StelloLibrary : IDisposable
         }
     }
 
-    public EngineHandle CreateEngine(int hashBits, bool selective = true)
+    public EngineHandle CreateEngine(int hashBits, bool selective = true) =>
+        CreateEngine(hashBits, selective, -1, -1, null, ybwc: true);
+
+    public EngineHandle CreateEngine(
+        int hashBits,
+        bool selective,
+        int probCutPercent,
+        int softTimePercent,
+        byte[]? evalBytes,
+        bool ybwc)
     {
-        nint pointer = _createEngine(hashBits, selective ? 1 : 0, -1, -1, 0, 0, out int status);
+        nint pointer;
+        int status;
+        if (evalBytes is not null && evalBytes.Length > 0)
+        {
+            GCHandle pinned = GCHandle.Alloc(evalBytes, GCHandleType.Pinned);
+            try
+            {
+                pointer = _createEngine(hashBits, selective ? 1 : 0, probCutPercent, softTimePercent,
+                    pinned.AddrOfPinnedObject(), (nuint)evalBytes.Length, out status);
+            }
+            finally
+            {
+                pinned.Free();
+            }
+        }
+        else
+        {
+            pointer = _createEngine(hashBits, selective ? 1 : 0, probCutPercent, softTimePercent, 0, 0, out status);
+        }
+
         if (pointer == 0)
         {
             throw new InvalidOperationException($"The Stello library could not create an engine (status {status}).");
@@ -274,6 +308,11 @@ internal sealed class StelloLibrary : IDisposable
         {
             Check(status);
             var engine = new EngineHandle(this, pointer, hashBits);
+            if (!ybwc)
+            {
+                Check(_setYbwc(engine, 0));
+            }
+
             owned = true;
             return engine;
         }
@@ -285,6 +324,8 @@ internal sealed class StelloLibrary : IDisposable
             }
         }
     }
+
+    public bool LargePages(EngineHandle engine) => _largePages(engine) != 0;
 
     public SignalsHandle CreateSignals()
     {
@@ -316,9 +357,23 @@ internal sealed class StelloLibrary : IDisposable
 
     public void ResetSignals(SignalsHandle signals) => _resetSignals(signals);
 
+    public void CancelSignals(SignalsHandle signals) => _cancelSignals(signals);
+
+    public void MoveNowSignals(SignalsHandle signals) => _moveNowSignals(signals);
+
     public int Search(EngineHandle engine, SignalsHandle signals, Board board, Player player, SearchLimits limits, out NativeSearchResult result) =>
+        Search(engine, signals, board, player, limits, onlyMoves: null, out result);
+
+    public int Search(
+        EngineHandle engine,
+        SignalsHandle signals,
+        Board board,
+        Player player,
+        SearchLimits limits,
+        ulong? onlyMoves,
+        out NativeSearchResult result) =>
         _search(engine, board.Black, board.White, (int)player, (int)limits.Mode, limits.Depth,
-            (long)limits.Time.TotalMilliseconds, 0, 0, signals, 0, 0, out result);
+            (long)limits.Time.TotalMilliseconds, onlyMoves ?? 0, onlyMoves is null ? 0 : 1, signals, 0, 0, out result);
 
     public void Dispose() => _module.Dispose();
 
@@ -437,6 +492,12 @@ internal sealed class StelloLibrary : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int SetThreadsDelegate(EngineHandle engine, int threads);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int SetYbwcDelegate(EngineHandle engine, int ybwc);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int LargePagesDelegate(EngineHandle engine);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int SearchDelegate(EngineHandle engine, ulong black, ulong white, int player, int mode, int depth, long timeMs,

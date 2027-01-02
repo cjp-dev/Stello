@@ -8,7 +8,7 @@
 | [2. Evaluation](stello-8-development-02-evaluation.md) | On one fixed slice compare additive controls, small FM, then compact neural correction. Buy no more data by default. | One provisional scorer and role map, or A; separate decisions on supervision and data |
 | [3. Integration](stello-8-development-03-integration.md) | Verify the actual paths, cost and selective risk, reconsider one dependent change at most, qualify the package | One native decision or no adoption, with a readiness or negative record |
 
-This index owns the [route](#route-map), [owner stops](#owner-stops), [freeze and restart rules](#freezes-and-re-entry), [evidence gates](#common-gates) and [item dispositions](#disposition-map). Parts are not release boundaries. No branch, implementation, run, allocation, asset change, publication or release follows from these documents.
+This index owns the [route](#route-map), [owner stops](#owner-stops), [freeze and restart rules](#freezes-and-re-entry), [evidence gates](#common-gates) and [item dispositions](#disposition-map). Parts are not release boundaries. No implementation, run, allocation, asset change, merge to `main`, publication or release follows from these documents alone.
 
 ## Decision record
 
@@ -84,6 +84,8 @@ Authority: [R07-DEC / R07-ANS, 2026-12-31](stello-8-replanning-findings.md#r07--
 **L07-CAP.** Across both architectures and all parts combined: **120 learning host-hours, 960 CPU core-hours, 60 GPU-hours, 32 GiB additional scratch, 100,000 trajectory games, 2,000,000 incremental labeling attempts including each child and retry, 50,000 parent attempts**. First limit binds. Count shared work once, all audits, failures, qualification, controls, exports and refits; log reserved, used and remaining before each action. Do not move learning work onto another budget. Tooling, early test, integration, dependent work and confirmation also require their own prior finite prices.
 
 Two entry arms plus controls, **two paired seeds**, at most **two acquisition attempts total** (including top-up or failed acquisition), **one proposed teacher switch**, **one predeclared distinguishing model check**. First deficient cell: at most **4,096 scalar jobs or 256 whole parents**, not both, not a target. No splitting a lot to evade a cap. Do not start work that cannot finish its required controls within the remaining limits.
+
+**Git policy.** Keep `main` immutable at the pre-development baseline (`bb5aa83f66a26d1779ecd75aa63776b1fdd741a5`). Authorized development work proceeds on branch `feature/stello-8.0`. Agents **may commit** verified checkpoint changes (authorized source/test/plan edits and blind-safe `Plans/stello-8-development-findings.md` handoffs) on `feature/stello-8.0`, strictly excluding `scratch/`, `Training data/`, model weights, and any private/protected artifacts, and **may push `feature/stello-8.0` only after asking the owner**. No commits to `main`, merges to `main`, tags, force-pushes, version bumps, or release actions without explicit owner approval (`O-R`).
 
 ## Freezes and re-entry
 

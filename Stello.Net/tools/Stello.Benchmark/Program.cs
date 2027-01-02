@@ -76,6 +76,10 @@ internal static class Program
                                     --clock-s: instead the time used with N s left for the game.
           ponder-load --games <file> [--time-ms 1000] [--threads N] [--positions 20]
                                     How much a thinking engine slows down when a second one ponders on as many threads.
+          capture --path managed-ffi|bx-ffi [--library <abs> --library-sha256 <hex>] --eval-mode file|embedded [--eval <file>]
+                  [--suite r06-par|custom] [--midgame <file>] [--ffo <file>] [--cases <tsv>] [--hash-bits 19] [--threads 1]
+                  [--selective on|off] [--probcut-pct 100] [--ybwc on|off] [--state cold|retained] [--run-id <id>] --out <file.json>
+                                    Capture canonical ctl01-capture-v1 results with per-instance attestation.
 
         Egaroucid 8.0.0 resources are read from Egaroucid-main/bin/resources in the repository, or from $EGAROUCID8_RESOURCES.
         The default files are in the Data folder next to the tool. match and mid-quality write their results to
@@ -120,6 +124,7 @@ internal static class Program
                 "parity-data" => ParityCommands.ParityData(options),
                 "ponder-replay" => PonderCommands.Replay(options),
                 "ponder-load" => PonderCommands.Load(options),
+                "capture" => CaptureCommands.Capture(options),
                 _ => Fail(Usage),
             };
         }

@@ -184,19 +184,10 @@ internal static class RegretCommand
         bool onlyExact = (options.Text("only-exact") ?? "off").Equals("on", StringComparison.OrdinalIgnoreCase);
         bool actualChoice = (options.Text("actual-choice") ?? "off").Equals("on", StringComparison.OrdinalIgnoreCase);
         string? sibPath = options.Text("regret-sib");
-        if (sibPath is null && !onlyExact)
-        {
-            string defaultSib = Path.Combine(TrainerProgram.RepositoryFolder(), "Training data", "stello-a1-v6", "test-regret-v6.sib");
-            if (File.Exists(defaultSib))
-            {
-                sibPath = defaultSib;
-            }
-        }
-
         string? midExactPath = options.Text("mid-exact");
-        if (midExactPath is null && sibPath is null)
+        if (sibPath is null && midExactPath is null && options.Text("lab-test") is null)
         {
-            midExactPath = Path.Combine(TrainerProgram.RepositoryFolder(), "Stello.Net", "tools", "Stello.Benchmark", "Data", "midgame-exact.txt");
+            throw new ArgumentException("eval-regret requires an explicit evaluation panel (--regret-sib or --mid-exact); implicit defaults are forbidden.");
         }
 
         int[] depths = ParseDepths(options.Text("depths") ?? "1,2,3");

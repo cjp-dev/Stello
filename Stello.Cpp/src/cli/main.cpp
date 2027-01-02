@@ -1,4 +1,5 @@
 #include "cli/bench.hpp"
+#include "cli/capture.hpp"
 #include "cli/options.hpp"
 #include "core/board.hpp"
 #include "core/cpu.hpp"
@@ -41,7 +42,12 @@ constexpr const char* kUsage =
     "            [--selective on|off] [--probcut-pct N] [--out <file.json>] [--cpu auto|portable|v3|v4] [--threads 1] [--ybwc on|off]\n"
     "                            Search midgame benchmark positions to a fixed depth.\n"
     "  microbench [--cpu auto|portable|v3|v4] [--repeats 500000] [--warmup 1000] [--only <name>] [--verbose on|off]\n"
-    "                            Measure per-primitive CPU cycles (min < mean +/- stddev < max).\n";
+    "                            Measure per-primitive CPU cycles (min < mean +/- stddev < max).\n"
+    "  capture --cpu portable|v3|v4 --eval-mode file|embedded [--eval <file>] [--suite r06-par|custom]\n"
+    "          [--midgame <file>] [--ffo <file>] [--cases <tsv>] [--hash-bits 19] [--threads 1]\n"
+    "          [--selective on|off] [--probcut-pct 100] [--ybwc on|off] [--state cold|retained]\n"
+    "          [--run-id <id>] --out <file.json>\n"
+    "                            Capture canonical ctl01-capture-v1 results with per-instance attestation.\n";
 
 constexpr uint64_t kFnvOffset = 14'695'981'039'346'656'037ULL;
 constexpr uint64_t kFnvPrime = 1'099'511'628'211ULL;
@@ -389,6 +395,8 @@ int main(int argc, char* argv[]) {
         rc = stello::cli::cmd_mid_bench(rest, error);
     } else if (cmd == "microbench") {
         rc = cmd_microbench(rest, error);
+    } else if (cmd == "capture") {
+        rc = stello::cli::cmd_capture(rest, error);
     } else {
         std::cerr << kUsage;
         return 1;
